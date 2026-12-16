@@ -9768,7 +9768,7 @@ static void raw_build(DkCmdBuf cb)
     if (!e) {
         return;
     }
-    uint32_t n = 0, lost = 0;
+    uint32_t n = 0, lost = 0, tex = 0;
     for (uint32_t i = 0, top = nvn_pools_top(); i < top; i++) {
         const NvnPoolHost *h = &g_nvn.pools[i];
         uint64_t c = (uint64_t)(uintptr_t)h->cpu;
@@ -9783,6 +9783,13 @@ static void raw_build(DkCmdBuf cb)
             continue;
         }
         for (const NvnRange *r = h->ranges; r; r = r->next) {
+            /* A texture's own block holds no address the game is told
+               (gmem_add_pool leaves it out too). With one per texture they
+               took the rows the buffers' blocks then lacked. */
+            if (r->fine) {
+                tex++;
+                continue;
+            }
             raw_add(e, &n, &lost, r->gpu, r->gpu + (r->hi - r->lo), r->gpu);
         }
         if (whole) {
@@ -9864,8 +9871,8 @@ static void raw_build(DkCmdBuf cb)
     if (m > told) {
         told = m * 2;
         O2N_INFO("NVN: raw global memory: pool table of %u block(s), window 0 from GPU 0x%lx, "
-                 "window 1 (%u of them) from 0x%lx",
-                 m, (unsigned long)base, m1, (unsigned long)base1);
+                 "window 1 (%u of them) from 0x%lx; %u texture blocks left out",
+                 m, (unsigned long)base, m1, (unsigned long)base1, tex);
     }
     if (lost && !told_lost) {
         told_lost = 1;
