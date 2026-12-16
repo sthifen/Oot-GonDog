@@ -2164,6 +2164,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              "compute shader keys, at most 8 such lines",
              O2N_GAME_INFO_NAME, gi->every_bad_line);
     }
+    if (gi->hold_bad_line) {
+        FAIL("%s line %u: gpu_dispatch_hold takes a number from 2 to 60, then 16-digit compute "
+             "shader keys, at most %u over lines of the same number",
+             O2N_GAME_INFO_NAME, gi->hold_bad_line, O2N_HOLD_KEYS);
+    }
     if (gi->mesh_thin_bad_line) {
         FAIL("%s line %u: gpu_mesh_thin takes a number from 2 to 255, then 16-digit mesh shader "
              "keys (64 in all)",
@@ -2998,6 +3003,12 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         o2n_nvn_set_every(gi->every, gi->every_n);
         O2N_INFO("%s: gpu_dispatch_every: %u round(s) of compute are made in one frame of some",
                  O2N_GAME_INFO_NAME, gi->every_n);
+    }
+    if (gi->hold_n) {
+        o2n_nvn_set_hold(gi->hold, gi->hold_n, gi->hold_every);
+        O2N_INFO("%s: gpu_dispatch_hold: a round of %u compute shaders is made in one frame of %u "
+                 "once its counters are known",
+                 O2N_GAME_INFO_NAME, gi->hold_n, gi->hold_every);
     }
     o2n_nvn_set_queue_times(gi->queue_times != 0);
     o2n_nvn_set_flow_half(gi->flow_half ? 1u << gi->flow_half : 0);

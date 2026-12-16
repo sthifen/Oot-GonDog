@@ -23919,8 +23919,90 @@ void o2n_nvn_set_every(const O2nEvery *lines, uint32_t n)
     memcpy(g_every, lines, g_every_n * sizeof(g_every[0]));
 }
 
+/* gpu_dispatch_hold (o2n/hold.h). Service thread. */
+static O2nHold g_hold;
+static uint32_t g_hold_lines; /* updates and buffers logged */
+#define HOLD_LINES 160u
+
+void o2n_nvn_set_hold(const uint64_t *keys, uint32_t n, uint32_t every)
+{
+    g_hold.n = n < O2N_HOLD_KEYS ? n : O2N_HOLD_KEYS;
+    g_hold.every = every;
+    memcpy(g_hold.key, keys, g_hold.n * sizeof(keys[0]));
+}
+
+/* A buffer update, clear or copy of the game's: whether it is left out with a
+   held round. */
+static bool hold_update(const NvnQueueHost *q, uint64_t a, uint64_t size)
+{
+    if (!g_hold.n) {
+        return false;
+    }
+    const uint64_t late = g_hold.late;
+    const bool out = o2n_hold_update(&g_hold, a, size, g_presents_seen);
+    if (g_hold_lines < HOLD_LINES) {
+        for (uint32_t i = 0; i < g_hold.was_n && g_hold_lines < HOLD_LINES; i++) {
+            if (o2n_hold_over(&g_hold.was[i], a, size)) {
+                g_hold_lines++;
+                O2N_INFO("NVN: gpu_dispatch_hold: present %lu queue %u: 0x%lx bytes at 0x%lx, in "
+                         "the round's buffer 0x%lx+0x%lx%s%s",
+                         (unsigned long)g_presents_seen, (uint32_t)(q - g_nvn.queues) + 1,
+                         (unsigned long)size, (unsigned long)a, (unsigned long)g_hold.was[i].addr,
+                         (unsigned long)g_hold.was[i].size, g_hold.was[i].args ? " (arguments)" : "",
+                         out                   ? ": left out"
+                         : g_hold.late != late ? ": after its first shader"
+                                               : "");
+            }
+        }
+    }
+    return out;
+}
+
+/* A dispatch: whether it is left out with a held round. The buffers that the
+   shader of a running round uses are noted; args: an indirect one's. */
+static bool hold_dispatch(const NvnQueueHost *q, const NvnShader *cs, uint64_t args)
+{
+    const int k = g_hold.n ? o2n_hold_key(&g_hold, cs->key) : -1;
+    if (k < 0) {
+        return false;
+    }
+    if (o2n_hold_dispatch(&g_hold, k, g_presents_seen)) {
+        return true;
+    }
+    for (uint32_t i = 0; i < cs->nsbuf; i++) {
+        const uint32_t slot = cs->sbuf[i].slot;
+        if (slot < 16) {
+            const uint64_t *b = q->rs.ssbo[NVN_STAGE_COMPUTE][slot];
+            o2n_hold_buffer(&g_hold, b[0], b[1], false);
+        }
+    }
+    o2n_hold_buffer(&g_hold, args, args ? 12 : 0, true);
+    return false;
+}
+
+static void hold_log(uint64_t n)
+{
+    if (!g_hold.n) {
+        return;
+    }
+    uint32_t args = 0, set = 0;
+    for (uint32_t i = 0; i < g_hold.was_n; i++) {
+        args += g_hold.was[i].args;
+        set += g_hold.was[i].args && g_hold.was[i].set;
+    }
+    O2N_INFO("frame pacing: gpu_dispatch_hold: the round of shader %016lx was due %lu times in %lu "
+             "frames and held %lu times (one of %u runs), %lu updates left out with it, %lu after "
+             "its first shader; %u rounds proven in a row, %u buffers, %u with arguments, %u of "
+             "them set back in the last round that ran",
+             (unsigned long)g_hold.key[0], (unsigned long)g_hold.rounds, (unsigned long)n,
+             (unsigned long)g_hold.left, g_hold.every, (unsigned long)g_hold.updates,
+             (unsigned long)g_hold.late, g_hold.proved, g_hold.was_n, args, set);
+    g_hold.rounds = g_hold.left = g_hold.updates = g_hold.late = 0;
+}
+
 static void flow_window_log(uint64_t n)
 {
+    hold_log(n);
     for (uint32_t i = 0; i < g_every_n; i++) {
         O2N_INFO("frame pacing: gpu_dispatch_every: the round of shader %016lx was due %lu times "
                  "in %lu frames and left out %lu times (one of %u runs)",
@@ -26245,6 +26327,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
         if (g_every_n && cs && o2n_every_skip(g_every, g_every_n, cs->key, g_presents_seen)) {
             break;
         }
+        if (cs && hold_dispatch(q, cs, 0)) {
+            break;
+        }
         if (g_flow_half && cs &&
             o2n_flow_skip(&g_flow, cs->key, (uint32_t)(q - g_nvn.queues), g_presents_seen)) {
             break;
@@ -26349,6 +26434,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     case OP_COPY_BUF: {
         ck_reset(q);
         const RecCopyBuf *r = pl;
+        if (hold_update(q, r->dst, r->size)) {
+            break;
+        }
         fp_note(q, true);
         if (g_fog_percent) {
             fog_update(r->dst, r->size);
@@ -26628,6 +26716,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     }
     case OP_CLEAR_BUF:
         ck_reset(q);
+        if (hold_update(q, ((const RecClearBuf *)pl)->dst, ((const RecClearBuf *)pl)->size)) {
+            break;
+        }
         clear_buffer(q, pl);
         break;
     case OP_DISPATCH_INDIRECT: {
@@ -26655,6 +26746,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             break;
         }
         if (g_every_n && cs && o2n_every_skip(g_every, g_every_n, cs->key, g_presents_seen)) {
+            break;
+        }
+        if (cs && hold_dispatch(q, cs, r->addr)) {
             break;
         }
         compute_wait(q, CW_DISPATCH);
@@ -26703,6 +26797,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     case OP_UPDATE_UBO: {
         const RecUpdateUbo *r = pl;
         ck_write(q, r->ubo + r->off, r->size);
+        if (hold_update(q, r->ubo + r->off, r->size)) {
+            break;
+        }
         if (g_fog_percent) {
             fog_update(r->ubo + r->off, r->size);
         }

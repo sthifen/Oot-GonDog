@@ -1969,6 +1969,19 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->every_bad_line) {
                 gi->every_bad_line = lineno;
             }
+        } else if (strcmp(key, "gpu_dispatch_hold") == 0) {
+            /* <n> <key> ...: the same n on each line. */
+            char *end = NULL;
+            unsigned long by = strtoul(val, &end, 10);
+            const uint32_t from = gi->hold_n;
+            if (end && end != val && (*end == ' ' || *end == '\t') && by >= 2 && by <= 60 &&
+                (!gi->hold_n || by == gi->hold_every) &&
+                o2n_bisect_add_keys(end, gi->hold, &gi->hold_n, O2N_HOLD_KEYS) &&
+                gi->hold_n > from) {
+                gi->hold_every = (uint32_t)by;
+            } else if (!gi->hold_bad_line) {
+                gi->hold_bad_line = lineno;
+            }
         } else if (strcmp(key, "gpu_fog_flat") == 0) {
             int i2 = lookup(val, k_onoff, 2);
             if (i2 >= 0) {
