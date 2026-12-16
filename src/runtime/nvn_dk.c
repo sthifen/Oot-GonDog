@@ -26145,6 +26145,12 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             if (g_skip_left_out++ == 0) {
                 O2N_INFO("NVN: gpu_skip: the first dispatch with a listed shader is left out");
             }
+            /* The light's dispatch starts the frame's smaller grid: without
+               it the mask after it found the frame before's buffer, and the
+               game's full grid stayed. */
+            if (g_fog_percent) {
+                fog_fill(q, cs);
+            }
             skip_log_dispatch(q, cs, r->words);
             break;
         }
