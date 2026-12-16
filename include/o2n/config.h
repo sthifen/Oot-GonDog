@@ -10,6 +10,7 @@
  * in config/settings.ini.example.
  */
 
+#include "o2n/every.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -906,6 +907,9 @@ typedef struct {
 #define O2N_FOG_GRID_ALTERNATE 70u
     uint32_t fog_grid;
     uint32_t fog_grid_alternate;
+    /* gpu_fog_flat = off | on: with a smaller grid, every pixel reads the
+       fog's nearest cell, so the volumes tint nothing (o2n/foggrid.h). */
+    uint32_t fog_flat;
     uint32_t queue_times;
     uint32_t flow_half;
     uint32_t queue_bad_line;
@@ -1107,6 +1111,12 @@ typedef struct {
     uint8_t mesh_thin_by[64];
     uint32_t mesh_thin_n;
     uint32_t mesh_thin_bad_line;
+    /* gpu_dispatch_every = <n> <key> ... (at most 8 lines of 8 keys; n from 2
+       to 60): the compute dispatches of these shaders run in one frame of n,
+       decided at the line's first shader (o2n/every.h). A bad line sets
+       every_bad_line; the boot refuses. */
+    O2nEvery every[O2N_EVERY_LINES];
+    uint32_t every_n, every_bad_line;
     /* gpu_marks = on | off: a diagnostic GPU timestamp before each draw and
        dispatch, named in GPU fault reports. A bad value sets
        marks_bad_line; the boot refuses. */

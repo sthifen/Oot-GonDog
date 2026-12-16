@@ -23838,8 +23838,30 @@ void o2n_nvn_set_flow_half(uint32_t every)
     g_flow.every = every;
 }
 
+void o2n_nvn_set_fog_flat(bool on)
+{
+    g_fog.flat = on;
+}
+
+/* gpu_dispatch_every (o2n/every.h). Service thread. */
+static O2nEvery g_every[O2N_EVERY_LINES];
+static uint32_t g_every_n;
+
+void o2n_nvn_set_every(const O2nEvery *lines, uint32_t n)
+{
+    g_every_n = n < O2N_EVERY_LINES ? n : O2N_EVERY_LINES;
+    memcpy(g_every, lines, g_every_n * sizeof(g_every[0]));
+}
+
 static void flow_window_log(uint64_t n)
 {
+    for (uint32_t i = 0; i < g_every_n; i++) {
+        O2N_INFO("frame pacing: gpu_dispatch_every: the round of shader %016lx was due %lu times "
+                 "in %lu frames and left out %lu times (one of %u runs)",
+                 (unsigned long)g_every[i].key[0], (unsigned long)g_every[i].rounds,
+                 (unsigned long)n, (unsigned long)g_every[i].left, g_every[i].every);
+        g_every[i].rounds = g_every[i].left = 0;
+    }
     if (!g_flow_half) {
         return;
     }
@@ -26154,6 +26176,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             skip_log_dispatch(q, cs, r->words);
             break;
         }
+        if (g_every_n && cs && o2n_every_skip(g_every, g_every_n, cs->key, g_presents_seen)) {
+            break;
+        }
         if (g_flow_half && cs &&
             o2n_flow_skip(&g_flow, cs->key, (uint32_t)(q - g_nvn.queues), g_presents_seen)) {
             break;
@@ -26561,6 +26586,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
                 O2N_INFO("NVN: gpu_skip: the first dispatch with a listed shader is left out");
             }
             skip_log_dispatch(q, cs, NULL);
+            break;
+        }
+        if (g_every_n && cs && o2n_every_skip(g_every, g_every_n, cs->key, g_presents_seen)) {
             break;
         }
         compute_wait(q, CW_DISPATCH);

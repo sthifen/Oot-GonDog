@@ -41,6 +41,9 @@ typedef struct {
     /* What the volumes hold: the cells of the game's own scale when they were
        last filled, and the percentage they were filled at (0: the game's). */
     uint32_t cells[3], percent;
+    /* Every pixel reads the corner cell of the nearest slice (gpu_fog_flat):
+       the environment's scale next to nothing, the fog's as it is. */
+    bool flat;
 } O2nFogGrid;
 
 typedef enum {
@@ -90,6 +93,13 @@ static inline void o2n_fog_smaller(const float v[3], const uint32_t cells[3], ui
             memcpy(&f, &bits, sizeof(bits));
         }
         out[i] = f;
+    }
+}
+
+static inline void o2n_fog_flatten(const O2nFogGrid *g, float e[3])
+{
+    for (uint32_t i = 0; i < 3 && g->flat; i++) {
+        e[i] *= 1.0f / 4096.0f;
     }
 }
 
@@ -163,6 +173,7 @@ static inline O2nFogResult o2n_fog_fill(O2nFogGrid *g, const float range_f[3],
     }
     o2n_fog_smaller(gf, cf, percent, f);
     o2n_fog_smaller(ge, ce, percent, e);
+    o2n_fog_flatten(g, e);
     o2n_fog_keep(g, O2N_FOG_IN_FOG, gf, f);
     o2n_fog_keep(g, O2N_FOG_IN_ENV, ge, e);
     return O2N_FOG_SMALL;
@@ -179,6 +190,7 @@ static inline bool o2n_fog_follow(O2nFogGrid *g, float e[3])
     memcpy(want, ge, sizeof(want));
     if (g->percent && o2n_fog_cells(ge, c) && !memcmp(c, g->cells, sizeof(c))) {
         o2n_fog_smaller(ge, c, g->percent, want);
+        o2n_fog_flatten(g, want);
         o2n_fog_keep(g, O2N_FOG_IN_ENV, ge, want);
     }
     if (!memcmp(want, e, sizeof(want))) {

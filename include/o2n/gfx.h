@@ -12,6 +12,7 @@
  * implemented in nvn.c and nvn_dk.c.
  */
 
+#include "o2n/every.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -392,6 +393,9 @@ void o2n_nvn_set_clear_known(uint32_t mode);
    turns with the game's own grid or not; timestamps on every queue in the
    timed frames. Boot, before the game. */
 void o2n_nvn_set_fog_grid(uint32_t percent, bool alternate);
+void o2n_nvn_set_fog_flat(bool on);
+/* gpu_dispatch_every (o2n/config.h, o2n/every.h). */
+void o2n_nvn_set_every(const O2nEvery *lines, uint32_t n);
 void o2n_nvn_set_queue_times(bool on);
 /* gpu_flow_half (o2n/config.h): the mist's velocity in one frame of `every`,
    0 in all. Boot, before the game. */

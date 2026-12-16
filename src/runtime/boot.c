@@ -1994,7 +1994,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     }
     if (gi->queue_bad_line) {
         FAIL("%s line %u: gpu_fog_grid must be off, %u to %u or alternate, gpu_queue_times "
-             "on or off, gpu_flow_half off, on or quarter",
+             "on or off, gpu_flow_half off, on or quarter, gpu_fog_flat on or off",
              O2N_GAME_INFO_NAME, gi->queue_bad_line, O2N_FOG_GRID_MIN, O2N_FOG_GRID_MAX);
     }
     if (gi->draw_timing_bad_line) {
@@ -2154,6 +2154,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     if (gi->skip_bad_line) {
         FAIL("%s line %u: gpu_skip takes 16-digit shader keys (64 in all)", O2N_GAME_INFO_NAME,
              gi->skip_bad_line);
+    }
+    if (gi->every_bad_line) {
+        FAIL("%s line %u: gpu_dispatch_every takes a number from 2 to 60, then one to 8 16-digit "
+             "compute shader keys, at most 8 such lines",
+             O2N_GAME_INFO_NAME, gi->every_bad_line);
     }
     if (gi->mesh_thin_bad_line) {
         FAIL("%s line %u: gpu_mesh_thin takes a number from 2 to 255, then 16-digit mesh shader "
@@ -2981,6 +2986,15 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     o2n_nvn_set_mesh_cull(gi->mesh_cull != 0);
     o2n_nvn_set_mesh_cond(gi->mesh_cond != 0);
     o2n_nvn_set_fog_grid(gi->fog_grid, gi->fog_grid_alternate != 0);
+    o2n_nvn_set_fog_flat(gi->fog_flat != 0);
+    if (gi->fog_flat) {
+        O2N_INFO("%s: the fog volumes tint nothing (gpu_fog_flat)", O2N_GAME_INFO_NAME);
+    }
+    if (gi->every_n) {
+        o2n_nvn_set_every(gi->every, gi->every_n);
+        O2N_INFO("%s: gpu_dispatch_every: %u round(s) of compute are made in one frame of some",
+                 O2N_GAME_INFO_NAME, gi->every_n);
+    }
     o2n_nvn_set_queue_times(gi->queue_times != 0);
     o2n_nvn_set_flow_half(gi->flow_half ? 1u << gi->flow_half : 0);
     if (gi->flow_half) {

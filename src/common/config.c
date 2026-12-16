@@ -1948,6 +1948,26 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->mesh_thin_bad_line) {
                 gi->mesh_thin_bad_line = lineno;
             }
+        } else if (strcmp(key, "gpu_dispatch_every") == 0) {
+            /* <n> <key> ...: n from 2 to 60, then one key at least. */
+            char *end = NULL;
+            unsigned long by = strtoul(val, &end, 10);
+            O2nEvery *e = &gi->every[gi->every_n < O2N_EVERY_LINES ? gi->every_n : 0];
+            if (gi->every_n < O2N_EVERY_LINES && end && end != val &&
+                (*end == ' ' || *end == '\t') && by >= 2 && by <= 60 &&
+                o2n_bisect_add_keys(end, e->key, &e->n, O2N_EVERY_KEYS) && e->n) {
+                e->every = (uint32_t)by;
+                gi->every_n++;
+            } else if (!gi->every_bad_line) {
+                gi->every_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_fog_flat") == 0) {
+            int i2 = lookup(val, k_onoff, 2);
+            if (i2 >= 0) {
+                gi->fog_flat = (uint32_t)i2;
+            } else if (!gi->queue_bad_line) {
+                gi->queue_bad_line = lineno;
+            }
         } else if (strcmp(key, "gpu_bisect_ms") == 0) {
             char *end = NULL;
             unsigned long v = strtoul(val, &end, 10);
