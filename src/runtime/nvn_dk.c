@@ -7380,6 +7380,7 @@ void o2n_nvn_set_swapchain_images(uint32_t n)
 #define RING_SPILL 128u
 #define RING_ALL (RING_SLICES + RING_SPILL)
 #define RING_SPILL_AFTER_MS 250u
+#define RING_SPILL_RETRY_MS 50 /* between tries for a spill slice when no memory is free */
 #define QB_OLD 8 /* replaced QueueBlock blocks a queue keeps until it closes */
 
 /* A GPU memory block of a queue's own (queue_block), its size, and the
@@ -7654,9 +7655,27 @@ static void ring_slice(NvnQueueHost *q, QueueRing *r, DkMemBlock *mem, uint32_t 
             g_rt_slice = s;
             __atomic_store_n(&g_rt_since, t0, __ATOMIC_RELEASE);
             /* EVT149: a bounded wait (none while spilling), then a spill
-               slice; a wait for good only when there is none. */
+               slice. With none to be had, both are tried in turns: the GPU
+               may be waiting for the game's CPU, which waits for this
+               service, while the supervisor is giving memory back. A wait
+               for good there stopped a load with 7 MiB free that had
+               370 MiB a little later. */
             bool passed = slice_wait(q, r, s, r->spilling ? 0 : (int32_t)RING_SPILL_AFTER_MS);
-            if (!passed && spill_take(r, mem, off)) {
+            bool spilled = !passed && spill_take(r, mem, off);
+            uint32_t tries = 0;
+            while (!passed && !spilled) {
+                passed = slice_wait(q, r, s, RING_SPILL_RETRY_MS);
+                spilled = !passed && spill_take(r, mem, off);
+                tries++;
+            }
+            if (tries && g_spill_lines < 32) {
+                g_spill_lines++;
+                O2N_INFO("NVN: queue %u: %s after %u tries, %lu ms (present %lu)", qn,
+                         passed ? "the GPU passed its slice" : "a spill slice was made", tries,
+                         (unsigned long)(armTicksToNs(armGetSystemTick() - t0) / 1000000ull),
+                         (unsigned long)g_presents_seen);
+            }
+            if (spilled) {
                 __atomic_store_n(&g_rt_since, 0, __ATOMIC_RELEASE);
                 g_ringwait_ticks += armGetSystemTick() - t0;
                 if (!r->spilling) {
@@ -7673,9 +7692,6 @@ static void ring_slice(NvnQueueHost *q, QueueRing *r, DkMemBlock *mem, uint32_t 
                     }
                 }
                 return;
-            }
-            if (!passed) {
-                slice_wait(q, r, s, -1);
             }
             __atomic_store_n(&g_rt_since, 0, __ATOMIC_RELEASE);
             g_ringwait_ticks += armGetSystemTick() - t0;
