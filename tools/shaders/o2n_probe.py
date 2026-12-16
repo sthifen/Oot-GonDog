@@ -11,6 +11,9 @@ leaves the mean is the same; from leaf to leaf the light varies a little more. T
 stay the same for a plant (the caller names them: its root's position, or a hash the shader has), so that a leaf
 keeps its probe while neither the camera nor the wind changes the weights.
 
+A vertex shader's vertices take the probe with the largest weight (o2n_vsprobe.py): neighbours share corners of
+big triangles, where a pick by the odds would show as blotches.
+
 The sums stay as they are, with the picked probe's numbers in all eight places: where the eight probes are equal,
 the results are the same bit for bit, which is what the proof checks.
 """
@@ -54,9 +57,10 @@ def _named(lines):
     return out, decl
 
 
-def one_probe(text, seeds):
+def one_probe(text, seeds, largest=False):
     """(the shader with its probe blocks cut to one probe, {facts}), or a Refused. text: a whole wrapped
-    shader whose body is o2n_mesh_body(); seeds: expressions of type int that stay the same for a leaf."""
+    shader whose body is o2n_mesh_body(); seeds: expressions of type int that stay the same for a leaf.
+    largest: the probe with the largest weight instead of a pick by the odds (no seeds then)."""
     m = re.search(r"^void o2n_mesh_body\(\)\n?\s*\{\n(.*?)^\}\n", text, re.M | re.S)
     if not m:
         raise Refused("no body")
@@ -157,15 +161,21 @@ def one_probe(text, seeds):
         sp = " " * deep
         nm = lambda x: "o2n_p%d%s" % (b, x)
         decl += ["    int %s;" % nm(x) for x in ("k", "i", "b", "a", "h")] + ["    precise float %s;" % nm(x) for x in ("u", "c")]
-        out = ["%s = %s;" % (nm("h"), " ^ ".join("(%s) * %d" % (x, (0x9E3779B1, 0x85EBCA77, 0xC2B2AE3D)[k % 3] - (1 << 32)) for k, x in enumerate(seeds))),
-               "%s = (%s ^ int(uint(%s) >> 15)) * -1153374643;" % (nm("h"), nm("h"), nm("h")),
-               "%s = (%s ^ int(uint(%s) >> 13)) * -1028477379;" % (nm("h"), nm("h"), nm("h")),
-               "%s = float(uint(%s) >> 8) * 5.9604644775390625e-08 * (%s);" % (nm("u"), nm("h"), " + ".join(w)),
-               "%s = %s;" % (nm("k"), probe[0][0]), "%s = %s;" % (nm("c"), w[0])]
-        for i in range(1, 8):
-            out += ["%s = %s >= %s ? %s : %s;" % (nm("k"), nm("u"), nm("c"), probe[i][0], nm("k"))]
-            if i < 7:
-                out += ["%s = %s + %s;" % (nm("c"), nm("c"), w[i])]
+        if largest:
+            out = ["%s = %s;" % (nm("k"), probe[0][0]), "%s = %s;" % (nm("c"), w[0])]
+            for i in range(1, 8):
+                out += ["%s = %s > %s ? %s : %s;" % (nm("k"), w[i], nm("c"), probe[i][0], nm("k")),
+                        "%s = max(%s, %s);" % (nm("c"), nm("c"), w[i])]
+        else:
+            out = ["%s = %s;" % (nm("h"), " ^ ".join("(%s) * %d" % (x, (0x9E3779B1, 0x85EBCA77, 0xC2B2AE3D)[k % 3] - (1 << 32)) for k, x in enumerate(seeds))),
+                   "%s = (%s ^ int(uint(%s) >> 15)) * -1153374643;" % (nm("h"), nm("h"), nm("h")),
+                   "%s = (%s ^ int(uint(%s) >> 13)) * -1028477379;" % (nm("h"), nm("h"), nm("h")),
+                   "%s = float(uint(%s) >> 8) * 5.9604644775390625e-08 * (%s);" % (nm("u"), nm("h"), " + ".join(w)),
+                   "%s = %s;" % (nm("k"), probe[0][0]), "%s = %s;" % (nm("c"), w[0])]
+            for i in range(1, 8):
+                out += ["%s = %s >= %s ? %s : %s;" % (nm("k"), nm("u"), nm("c"), probe[i][0], nm("k"))]
+                if i < 7:
+                    out += ["%s = %s + %s;" % (nm("c"), nm("c"), w[i])]
         for j in js:
             got, more, (x, y, _), a = rows[0, j]
             known = {x: nm("i"), y: nm("b"), a: nm("a")}

@@ -61,6 +61,20 @@ class OneProbe(unittest.TestCase):
         self.assertEqual([int(x[5:])-10 for x in order][:7],[int(x[5:])-30 for x in adds])
         self.assertEqual({int(x[5:])-10 for x in order},set(range(8)))
 
+    def test_a_vertex_takes_the_largest_weight(self):
+        t,_=op.one_probe(shader(),[],largest=True)
+        self.assertEqual(t.count('LoadMultiRawV4('),3)
+        self.assertNotIn('o2n_p0h =',t)
+        picks=[x.strip(' ;').split(' = ',1) for x in t.split('\n') if re.match(r'\s+o2n_p0[kc] = ',x)]
+        for best in range(8):
+            v={'temp_%d'%(30+i):(1.0 if i==best else i/16.0) for i in range(8)}
+            v.update({'temp_%d'%(10+i):i for i in range(8)})
+            for name,e in picks:
+                q=re.match(r'(\S+) > (\S+) \? (\S+) : (\S+)$',e)
+                m=re.match(r'max\((\S+), (\S+)\)$',e)
+                v[name]=(v[q[3]] if v[q[1]]>v[q[2]] else v[q[4]]) if q else max(v[m[1]],v[m[2]]) if m else v[e]
+            self.assertEqual(v['o2n_p0k'],best)
+
     def test_what_it_does_not_know_is_refused(self):
         base=shader()
         bad=[base.replace('temp_2 = 4096;','temp_2 = 4096;\n    temp_5 = temp_1011;'),           # read before its place
