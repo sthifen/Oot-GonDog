@@ -59,13 +59,12 @@ checksum. The same dump and the same libzstd give the same bytes.
 
 ## Copying it to the console
 
-The runtime looks for the image next to the update's `romfs` folder, so that
-folder must be there, empty:
+The runtime looks for the image where the update's `romfs` folder would be.
+That folder is not needed (versions up to EVT204 need it there, empty):
 
 | On the PC | On the SD card |
 |---|---|
 | `<work>/romfs.o2n-image/0`, `1`, ... | `/switch/ounce2nx/games/<folder>/updates/<version>/romfs.o2n-image/0`, `1`, ... |
-| (an empty folder) | `/switch/ounce2nx/games/<folder>/updates/<version>/romfs/` |
 
 With the card in the PC this takes minutes; over FTP, hours. The runtime's
 log names the image when it uses it (`romfs image: <folder>, N parts, ...`). Do not

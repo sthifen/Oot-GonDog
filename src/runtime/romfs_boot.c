@@ -345,7 +345,6 @@ static bool open_parts(FsFileSystem *sd, const char *path, const Walk *w, uint32
    more files than the walk takes (ROMFS_MAX_ENTRIES) or than a FAT32 folder holds (about 65536
    slots, three or more for a long name). romfs_hide does not apply to it; movies.pack does
    (image_overlay_start). */
-#define IMAGE_SUFFIX ".o2n-image"
 static FsFile g_image_files[O2N_ROMFS_PART_MAX];
 static O2nRomfsHandle g_image_parts[O2N_ROMFS_PART_MAX];
 static uint64_t g_image_sizes[O2N_ROMFS_PART_MAX];
@@ -457,7 +456,7 @@ static int image_start(const char *dir, const char *dev)
 {
     char path[FS_MAX_PATH];
     struct stat st;
-    int pl = snprintf(path, sizeof(path), "%s%s", dir, IMAGE_SUFFIX);
+    int pl = snprintf(path, sizeof(path), "%s%s", dir, O2N_ROMFS_IMAGE_SUFFIX);
     if (pl < 0 || (size_t)pl >= sizeof(path) || stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) {
         return -1;
     }

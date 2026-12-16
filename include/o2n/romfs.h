@@ -117,6 +117,9 @@ bool o2n_romfs_part_at(const uint64_t *sizes, uint32_t n, uint64_t off, uint32_t
              (relative to the romfs folder, '/'-separated, no NUL)
    The index ends with the last entry. */
 #define O2N_ROMFS_PACK_SUFFIX ".o2n-pack"
+/* An image of the whole RomFS: the folder <romfs folder>.o2n-image holds its
+   parts 0, 1, ... (src/runtime/romfs_boot.c, docs/romfs.md). */
+#define O2N_ROMFS_IMAGE_SUFFIX ".o2n-image"
 #define O2N_ROMFS_PACK_INDEX "index"
 #define O2N_ROMFS_PACK_MAGIC "O2NRPAK1"
 #define O2N_ROMFS_PACK_DIR 1u
