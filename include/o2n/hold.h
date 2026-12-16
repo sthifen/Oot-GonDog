@@ -16,8 +16,9 @@
  * and all others set back were the same as in the round before. Until then, and again when either
  * stops, every round runs, as without the switch.
  *
- * A round starts at the first such update or the line's first shader,
- * whichever comes first, and what was decided then holds to its end. An update
+ * A round starts at the first such update or the frame's first
+ * dispatch of any of the line's shaders (a place may not use them all), whichever
+ * comes first, and what was decided then holds to its end. An update
  * after the round's first shader may be the next round's: then nothing is held.
  *
  * Portable: tested on the host (tests/dispatch_hold.c).
@@ -41,10 +42,11 @@ typedef struct {
 } O2nHoldBuf;
 
 typedef struct {
-    uint64_t key[O2N_HOLD_KEYS]; /* key[0] starts a round */
+    uint64_t key[O2N_HOLD_KEYS];
     uint32_t n, every;
     bool open;    /* an update started the round, its first shader is to come */
     bool decided, skip;
+    uint64_t at;              /* the present of the last dispatch */
     uint64_t seen, ran;       /* the presents of the last round, of the last that ran */
     O2nHoldBuf was[O2N_HOLD_BUFS], now[O2N_HOLD_BUFS]; /* the proven round's, this one's */
     uint32_t was_n, now_n, proved;
@@ -159,14 +161,14 @@ static inline int o2n_hold_key(const O2nHold *h, uint64_t key)
 /* Whether the dispatch of the line's shader k is left out. */
 static inline bool o2n_hold_dispatch(O2nHold *h, int k, uint64_t present)
 {
-    if (!k) {
-        if (h->open) {
-            h->open = false;
-        } else if (!h->decided || h->seen != present) {
-            o2n_hold_start(h, present);
-        }
+    (void)k;
+    if (h->open) {
+        h->open = false;
+    } else if (!h->decided || (h->seen != present && h->at != present)) {
+        o2n_hold_start(h, present);
     }
-    return h->decided && h->skip;
+    h->at = present;
+    return h->skip;
 }
 
 /* A buffer that a dispatch of a running round uses. */

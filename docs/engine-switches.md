@@ -88,7 +88,7 @@ The first two need a pack built by `tools/shaders/o2n_meshbuild.py`.
 | `gpu_flow_half` | `off`, `on`, `quarter` | Zelda moves a map of low mist around the player every frame. Five of its compute passes make the mist's velocity, which is never seen itself; `on` runs them in every other frame, `quarter` in one frame of four. The passes that make the visible map run in every frame. |
 | `gpu_fog_flat` | `off`, `on` | With a smaller fog grid, every pixel reads the nearest cell of the fog, so the volumes tint nothing. For a profile that leaves out the light of the fog. |
 | `gpu_dispatch_every` | `<n> <key> ...` | The compute shaders named run in one frame of n (2 to 60), all or none; the first key starts the round. Up to 8 lines of 8 keys. For effects made anew every frame where an older picture would do. An odd n is safer, as maps may take turns. |
-| `gpu_dispatch_hold` | `<n> <key> ...` | A round of compute that adds to lists runs in one frame of n (2 to 60), and the small buffer updates that set its counters back are left out with it, so the last lists stay. For Zelda's plants. Up to 16 keys over lines of the same n; the first key starts the round. Every round runs until the log shows its counters are known. |
+| `gpu_dispatch_hold` | `<n> <key> ...` | A round of compute that adds to lists runs in one frame of n (2 to 60), and the small buffer updates that set its counters back are left out with it, so the last lists stay. For Zelda's plants. Up to 16 keys over lines of the same n. Every round runs until the log shows its counters are known. |
 
 ## What the game is told
 

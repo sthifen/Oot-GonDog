@@ -91,6 +91,23 @@ int main(void)
         o2n_hold_buffer(&l, 0x10000, 64, true);
         CHECK(!o2n_hold_update(&l, 0x10000, 16, p));
     }
+    /* A place without the line's first shader. */
+    O2nHold w = {.key = {1, 2, 3}, .n = 3, .every = 3};
+    left = 0;
+    for (uint64_t p = 1; p < 60; p++) {
+        if (!o2n_hold_update(&w, 0x10000, 16, p)) {
+            g_count = 0;
+        }
+        const bool out = o2n_hold_dispatch(&w, 1, p);
+        CHECK(o2n_hold_dispatch(&w, 2, p) == out);
+        if (!out) {
+            o2n_hold_buffer(&w, 0x10000, 12, true);
+            g_count += 5;
+        }
+        CHECK(g_count == 5);
+        left += out;
+    }
+    CHECK(left > 30);
     /* Counters set back in a way not seen: never held. */
     O2nHold u = {.key = {1, 2}, .n = 2, .every = 3};
     for (uint64_t p = 1; p < 60; p++) {
