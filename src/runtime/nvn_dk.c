@@ -6115,11 +6115,16 @@ static void shader_seen(uint64_t addr, uint64_t size)
  * as finalized pools are (lazy memory: unmapped; the game's own memory with
  * own-memory reclaims: o2n_gb_drop). Chunks under a GPU block of the pool stay (the
  * kernel keeps memory a device maps). A touch maps a chunk again as zero.
- * Service thread, after the texture's image is made. */
+ * Service thread, CUT_DELAY_NS after the texture's image is made: the game
+ * places other textures over those levels, mostly in the same load, and their
+ * own blocks then keep the data. Given back at once, they read zero there.
+ * Below CUT_DELAY_LOW free nothing waits. From WhiteCoreWebUI's fork
+ * (74f6a6d), with a lower limit: Ocarina of Time plays with about 340 MiB
+ * free, under that fork's 384. */
 static uint64_t g_cut_tex, g_cut_bytes, g_cut_given;
 static uint32_t g_cut_refused, g_cut_over;
 
-static void cut_drop(uint32_t slot, NvnPoolHost *h, uint64_t off, uint64_t lead)
+static void cut_drop_now(uint32_t slot, NvnPoolHost *h, uint64_t off, uint64_t lead)
 {
     const O2nCommit *c = &g_o2n_commit;
     uint64_t a = (uint64_t)(uintptr_t)h->cpu + off;
@@ -6172,6 +6177,78 @@ static void cut_drop(uint32_t slot, NvnPoolHost *h, uint64_t off, uint64_t lead)
                  "KiB of %lu KiB",
                  slot, (unsigned long)(got >> 10), (unsigned long)(lead >> 10));
     }
+}
+
+/* Drops that wait. An entry goes only while its texture is the same one, not
+   finalized, and its pool the same. Service thread only. */
+#define CUT_DELAY_NS (8ull * 1000000000ull)
+#define CUT_DELAY_LOW (192ull << 20)
+#define CUT_PENDING_MAX 8192u
+typedef struct {
+    const NvnTexHost *tex;
+    NvnPoolHost *pool;
+    uint64_t off, lead, at;
+    uint32_t slot, tex_gen, pool_serial;
+} CutPending;
+static CutPending g_cut_pend[CUT_PENDING_MAX];
+static uint32_t g_cut_pend_head, g_cut_pend_n;
+static uint64_t g_cut_delayed, g_cut_stale, g_cut_early;
+
+static bool cut_memory_low(void)
+{
+    u64 used = 0, total = 0;
+    svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    return total < used + CUT_DELAY_LOW;
+}
+
+/* Drops the entries that waited long enough, or all of them when memory is
+   short. */
+static void cut_pending_tick(void)
+{
+    if (!g_cut_pend_n) {
+        return;
+    }
+    uint64_t now = armTicksToNs(armGetSystemTick());
+    bool low = cut_memory_low();
+    while (g_cut_pend_n) {
+        const CutPending e = g_cut_pend[g_cut_pend_head];
+        bool waited = now - e.at >= CUT_DELAY_NS;
+        if (!low && !waited) {
+            break;
+        }
+        g_cut_pend_head = (g_cut_pend_head + 1) % CUT_PENDING_MAX;
+        g_cut_pend_n--;
+        const NvnTexHost *t = e.tex;
+        if (!t->used || t->fini || !t->cut || t->gen != e.tex_gen || !e.pool->used ||
+            e.pool->serial != e.pool_serial) {
+            g_cut_stale++;
+            continue;
+        }
+        g_cut_early += !waited;
+        cut_drop_now(e.slot, e.pool, e.off, e.lead);
+    }
+}
+
+static void cut_drop(const NvnTexHost *t, NvnPoolHost *h, uint64_t off, uint64_t lead)
+{
+    if (g_cut_pend_n == CUT_PENDING_MAX || cut_memory_low()) {
+        cut_pending_tick();
+        cut_drop_now(t->pool, h, off, lead);
+        return;
+    }
+    g_cut_pend[(g_cut_pend_head + g_cut_pend_n) % CUT_PENDING_MAX] = (CutPending){
+        .tex = t,
+        .pool = h,
+        .off = off,
+        .lead = lead,
+        .at = armTicksToNs(armGetSystemTick()),
+        .slot = t->pool,
+        .tex_gen = t->gen,
+        .pool_serial = h->serial,
+    };
+    g_cut_pend_n++;
+    g_cut_delayed++;
 }
 
 /* --- shader keys made ahead (nvn_pack.h O2N_PREKEY_NAME) ---------------------
@@ -6637,6 +6714,10 @@ static void cut_log(void)
              (unsigned long)(__atomic_load_n(&g_cut_given, __ATOMIC_RELAXED) >> 20),
              __atomic_load_n(&g_cut_refused, __ATOMIC_RELAXED), g_cut_over, g_fine_blocks,
              (unsigned long)(g_fine_bytes >> 20));
+    O2N_INFO("memory:   texture_size levels: %lu waited to be given back, %lu of them went early "
+             "(memory short), %lu stayed (texture or pool gone), %u wait now",
+             (unsigned long)g_cut_delayed, (unsigned long)g_cut_early, (unsigned long)g_cut_stale,
+             g_cut_pend_n);
 }
 
 static void top_log(void)
@@ -6850,7 +6931,7 @@ static void tex_cut_done(const NvnTexHost *h, NvnPoolHost *ph, uint64_t off, uin
     }
     __atomic_add_fetch(&g_cut_tex, 1, __ATOMIC_RELAXED);
     __atomic_add_fetch(&g_cut_bytes, lead, __ATOMIC_RELAXED);
-    cut_drop(h->pool, ph, off, lead);
+    cut_drop(h, ph, off, lead);
 }
 
 static uint32_t tex_init(NvnCall *c)
@@ -29195,6 +29276,7 @@ static uint32_t present(uint32_t qslot, uint32_t wslot, uint32_t idx, const int3
     bisect_tick(w->presents);
     g_sc_nimg = w->nimg;
     fp_present(qslot);
+    cut_pending_tick();
     ts_poll();
     o2n_saltynx_present();
     pass_present(w->presents);
