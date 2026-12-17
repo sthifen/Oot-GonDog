@@ -5,16 +5,17 @@
 // Same three sites as Hide small models (86): one of the two rows at a time.
 // The model's view record has, besides its size on screen (+0x5c), the
 // view-space z of its sphere's centre (+0x60), negative in front of the
-// camera. A model more than 60 units away that shows smaller than 0.05, or
-// more than 120 away and smaller than 0.10, is given no level of detail
-// left, and the game drops it: what the haze (o2n_farfog.py) covers costs
+// camera. A model more than 40 units away that shows smaller than 0.06, more
+// than 80 away and smaller than 0.14, or more than 160 away and smaller than
+// 0.30, is given no level of detail left, and the game drops it: what the haze (o2n_farfog.py) covers costs
 // nothing. Near models are never touched, whatever their size, nor large
 // ones (castle, mountains). Terrain and foliage have their own draw code.
 //
 // Only the top 16 bits compare. A negative float's grow with its size, so
-// 0xc270 (-60) and 0xc2f0 (-120) less 0xc000 fit the compare, and a z in
-// front of them, or positive, is below. The sizes are as in row 86: 0x3d4c
-// (0.05) and 0x3dcc (0.10) less 0x3000. w8 is written by the replaced load.
+// 0xc220 (-40), 0xc2a0 (-80) and 0xc320 (-160) less 0xc000 fit the compare,
+// and a z in front of them, or positive, is below. The sizes are as in row
+// 86: 0x3d75 (0.06), 0x3e0f (0.14) and 0x3e99 (0.30) less 0x3000. w8 is
+// written by the replaced load.
 //! base = 0x260
 //! option = farhide:off off Hide far models: Off
 //! option = farhide:on on Hide far models: On
@@ -28,17 +29,25 @@ a:
     ldr     w8, [x26, #0x60]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
-    cmp     w8, #0x270            // 60 units
+    cmp     w8, #0x220            // 40 units
     b.lt    a_out
-    cmp     w8, #0x2f0            // 120 units
+    cmp     w8, #0x320            // 160 units
+    b.ge    a_far
+    cmp     w8, #0x2a0            // 80 units
     ldr     w8, [x26, #0x5c]
     lsr     w8, w8, #16
     sub     w8, w8, #3, lsl #12
-    b.lt    a_mid
-    cmp     w8, #0xdcc            // 0.10
+    b.ge    a_mid
+    cmp     w8, #0xd75            // 0.06
     b       a_set
 a_mid:
-    cmp     w8, #0xd4c            // 0.05
+    cmp     w8, #0xe0f            // 0.14
+    b       a_set
+a_far:
+    ldr     w8, [x26, #0x5c]
+    lsr     w8, w8, #16
+    sub     w8, w8, #3, lsl #12
+    cmp     w8, #0xe99            // 0.30
 a_set:
     csinv   w9, w9, wzr, ge
 a_out:
@@ -48,17 +57,25 @@ b:
     ldr     w8, [x28, #0x60]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
-    cmp     w8, #0x270            // 60 units
+    cmp     w8, #0x220            // 40 units
     b.lt    b_out
-    cmp     w8, #0x2f0            // 120 units
+    cmp     w8, #0x320            // 160 units
+    b.ge    b_far
+    cmp     w8, #0x2a0            // 80 units
     ldr     w8, [x28, #0x5c]
     lsr     w8, w8, #16
     sub     w8, w8, #3, lsl #12
-    b.lt    b_mid
-    cmp     w8, #0xdcc            // 0.10
+    b.ge    b_mid
+    cmp     w8, #0xd75            // 0.06
     b       b_set
 b_mid:
-    cmp     w8, #0xd4c            // 0.05
+    cmp     w8, #0xe0f            // 0.14
+    b       b_set
+b_far:
+    ldr     w8, [x28, #0x5c]
+    lsr     w8, w8, #16
+    sub     w8, w8, #3, lsl #12
+    cmp     w8, #0xe99            // 0.30
 b_set:
     csinv   w9, w9, wzr, ge
 b_out:
@@ -68,17 +85,25 @@ c:
     ldr     w8, [x26, #0x60]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
-    cmp     w8, #0x270            // 60 units
+    cmp     w8, #0x220            // 40 units
     b.lt    c_out
-    cmp     w8, #0x2f0            // 120 units
+    cmp     w8, #0x320            // 160 units
+    b.ge    c_far
+    cmp     w8, #0x2a0            // 80 units
     ldr     w8, [x26, #0x5c]
     lsr     w8, w8, #16
     sub     w8, w8, #3, lsl #12
-    b.lt    c_mid
-    cmp     w8, #0xdcc            // 0.10
+    b.ge    c_mid
+    cmp     w8, #0xd75            // 0.06
     b       c_set
 c_mid:
-    cmp     w8, #0xd4c            // 0.05
+    cmp     w8, #0xe0f            // 0.14
+    b       c_set
+c_far:
+    ldr     w8, [x26, #0x5c]
+    lsr     w8, w8, #16
+    sub     w8, w8, #3, lsl #12
+    cmp     w8, #0xe99            // 0.30
 c_set:
     csinv   w9, w9, wzr, ge
 c_out:

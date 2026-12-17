@@ -2893,9 +2893,12 @@ static uint64_t g_skip_left_out, g_skip_draws_left_out; /* dispatches, draws */
 static uint64_t g_skip_mesh_left_out; /* mesh draws (EVT183) */
 static bool g_skip_last; /* draw_ready refused the draw for gpu_skip */
 /* Mesh draws left out by each listed shader, and whether the D-pad's left
-   and right have them drawn for now (skip_toggle). */
+   and right have them drawn for now (g_show_mode 2). */
 static uint64_t g_skip_mesh_by[O2N_SKIP_MAX];
 static bool g_skip_show;
+/* What the D-pad's left and right are showing (skip_toggle): 0 the game as
+   set up, 1 with nothing left out for being hidden, 2 gpu_skip's work too. */
+static uint32_t g_show_mode;
 void o2n_nvn_set_skip(const uint64_t *keys, uint32_t n)
 {
     if (n > O2N_SKIP_MAX) {
@@ -12794,7 +12797,7 @@ static bool draw_ready(NvnQueueHost *q, uint32_t prim)
     }
     vtx_check(q);
     g_skip_last = false;
-    if (g_skip_n && skip_leaves_out(&q->rs)) {
+    if (g_skip_n && !g_skip_show && skip_leaves_out(&q->rs)) {
         if (g_skip_draws_left_out++ == 0) {
             O2N_INFO("NVN: gpu_skip: the first draw with a listed shader is left out");
         }
@@ -14371,7 +14374,7 @@ static bool hp_make(void)
 static void hp_reset(const NvnQueueHost *q)
 {
     if (g_hp_px && q == &g_nvn.queues[0]) {
-        g_hp_mode = HP_OPEN;
+        g_hp_mode = g_show_mode ? HP_OUT : HP_OPEN;
         g_hp_slot = HP_NONE;
     }
 }
@@ -15697,7 +15700,7 @@ static bool mh_state(const NvnReplayState *rs)
    of the steps of a batch opened after it. */
 static bool mh_draw(NvnQueueHost *q, NvnShader *ms, uint32_t *w)
 {
-    if (!g_mh_on) {
+    if (!g_mh_on || g_show_mode) {
         return false;
     }
     if (!ms->mh_listed) {
@@ -15852,7 +15855,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         g_mb_alone[alone]++;
         return 0;
     }
-    const bool gate = ts && g_mesh_cond && rs->render_cond;
+    const bool gate = ts && g_mesh_cond && rs->render_cond && !g_show_mode;
     /* gpu_mesh_batch_ind: an indirect draw is one step of each kind, its
        counts from the game's record (meshfix, in the batch's MB_FIX step),
        with the room of its largest count, as mesh_draw gives it. */
@@ -16487,7 +16490,7 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
         if (ts) {
             /* The task shader's workgroups: their payloads and the mesh
                workgroups they launch (tools/shaders/o2n_mesh.py wrap_task). */
-            const bool gate = g_mesh_cond && targs && rs->render_cond;
+            const bool gate = g_mesh_cond && targs && rs->render_cond && !g_show_mode;
             uint32_t tw[16] = {r->ind ? 0u : r->first + done, 0, gate ? 0u : nt, tn};
             tw[14] = cap;
             tw[15] = tpw;
@@ -20604,19 +20607,22 @@ static void leaf_post(uint64_t n);
 static uint64_t g_ptw_last;
 static uint32_t g_ptw_made;
 
-/* The D-pad's left and right together: gpu_skip's mesh draws are drawn until
-   they are pressed again, to see in play what the list leaves out. */
+/* The D-pad's left and right together: the next g_show_mode, with a label in
+   the picture's corner, to find in play what hides something. */
 static void skip_toggle(uint64_t n)
 {
     static bool held;
-    if (!g_skip_n) {
-        return;
-    }
     bool now = dd_pad_in(HidNpadButton_Left | HidNpadButton_Right) > 0;
     if (now && !held) {
-        g_skip_show = !g_skip_show;
-        O2N_INFO("NVN: gpu_skip: at present %lu the listed mesh draws are %s", (unsigned long)n,
-                 g_skip_show ? "drawn (D-pad left and right)" : "left out again");
+        g_show_mode = (g_show_mode + 1u) % 3u;
+        g_skip_show = g_show_mode == 2;
+        if (!g_bisect_n) {
+            g_bisect_phases = 3; /* the label is bisect's: a bit a square */
+        }
+        O2N_INFO("NVN: shown (D-pad left and right) from present %lu: %s", (unsigned long)n,
+                 g_show_mode == 0   ? "0, as set up"
+                 : g_show_mode == 1 ? "1, what is hidden too"
+                                    : "2, what is hidden and gpu_skip's work too");
     }
     held = now;
 }
@@ -24886,7 +24892,7 @@ static void state_op(NvnQueueHost *q, const RecWords *r)
            first. */
         g_rc_sets_window++;
         uint64_t a = r->n > 3 ? (uint64_t)r->words[2] | (uint64_t)r->words[3] << 32 : 0;
-        if (!g_render_cond) {
+        if (!g_render_cond || g_show_mode) {
             /* Off: draws always (a condition set while it was on ends). */
             rc_off(q);
             rs->render_off = 0;
@@ -27024,7 +27030,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             g_bisect_left_out++;
             break;
         }
-        if (g_skip_n && cs && skip_shader(cs)) {
+        if (g_skip_n && !g_skip_show && cs && skip_shader(cs)) {
             if (g_skip_left_out++ == 0) {
                 O2N_INFO("NVN: gpu_skip: the first dispatch with a listed shader is left out");
             }
@@ -27457,7 +27463,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             g_bisect_left_out++;
             break;
         }
-        if (g_skip_n && cs && skip_shader(cs)) {
+        if (g_skip_n && !g_skip_show && cs && skip_shader(cs)) {
             if (g_skip_left_out++ == 0) {
                 O2N_INFO("NVN: gpu_skip: the first dispatch with a listed shader is left out");
             }
@@ -29974,7 +29980,7 @@ static bool bisect_labels(void)
    corner (q->cb, after the game's picture). */
 static void bisect_record(NvnQueueHost *q, const DkImageView *screen, const NvnWinHost *w)
 {
-    if (!g_bisect_n || w->width < BIS_W || w->height < BIS_H || !bisect_labels()) {
+    if ((!g_bisect_n && !g_show_mode) || w->width < BIS_W || w->height < BIS_H || !bisect_labels()) {
         return;
     }
     NvnGuard g;
@@ -29985,7 +29991,7 @@ static void bisect_record(NvnQueueHost *q, const DkImageView *screen, const NvnW
         return;
     }
     dkCmdBufBarrier(q->cb, DkBarrier_Full, 0);
-    DkCopyBuf src = {dkMemBlockGetGpuAddr(g_bis.mem) + (DkGpuAddr)g_bisect_phase * BIS_SLOT, 0,
+    DkCopyBuf src = {dkMemBlockGetGpuAddr(g_bis.mem) + (DkGpuAddr)(g_bisect_n ? g_bisect_phase : g_show_mode) * BIS_SLOT, 0,
                      0};
     DkImageRect r = {0, 0, 0, BIS_W, BIS_H, 1};
     dkCmdBufCopyBufferToImage(q->cb, &src, screen, &r, 0);
