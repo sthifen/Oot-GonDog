@@ -977,6 +977,74 @@ Result __wrap_nvGpuChannelAppendEntry(NvGpuChannel *c, iova_t start, size_t num_
     return __real_nvGpuChannelAppendEntry(c, start, num_cmds, flags, flush_threshold);
 }
 
+/* Time in the GPU driver's part of making a block, since the start: [0]
+   nvMapCreate, [1] a mapping at any address, [2] at a given one, [3] a range
+   of addresses, [4] an unmap; from any thread. */
+static uint64_t g_nvt_ticks[5], g_nvt_n[5];
+static Result nvt_done(uint32_t k, uint64_t t0, Result rc)
+{
+    __atomic_add_fetch(&g_nvt_ticks[k], armGetSystemTick() - t0, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&g_nvt_n[k], 1, __ATOMIC_RELAXED);
+    return rc;
+}
+
+Result __real_nvMapCreate(NvMap *m, void *cpu, u32 size, u32 align, NvKind kind, bool cached);
+Result __wrap_nvMapCreate(NvMap *m, void *cpu, u32 size, u32 align, NvKind kind, bool cached)
+{
+    const uint64_t t0 = armGetSystemTick();
+    return nvt_done(0, t0, __real_nvMapCreate(m, cpu, size, align, kind, cached));
+}
+
+Result __real_nvAddressSpaceMap(NvAddressSpace *a, u32 h, bool cached, NvKind kind, iova_t *out);
+Result __wrap_nvAddressSpaceMap(NvAddressSpace *a, u32 h, bool cached, NvKind kind, iova_t *out)
+{
+    const uint64_t t0 = armGetSystemTick();
+    return nvt_done(1, t0, __real_nvAddressSpaceMap(a, h, cached, kind, out));
+}
+
+Result __real_nvAddressSpaceMapFixed(NvAddressSpace *a, u32 h, bool cached, NvKind kind, iova_t at);
+Result __wrap_nvAddressSpaceMapFixed(NvAddressSpace *a, u32 h, bool cached, NvKind kind, iova_t at)
+{
+    const uint64_t t0 = armGetSystemTick();
+    return nvt_done(2, t0, __real_nvAddressSpaceMapFixed(a, h, cached, kind, at));
+}
+
+Result __real_nvAddressSpaceAlloc(NvAddressSpace *a, bool sparse, u64 size, iova_t *out);
+Result __wrap_nvAddressSpaceAlloc(NvAddressSpace *a, bool sparse, u64 size, iova_t *out)
+{
+    const uint64_t t0 = armGetSystemTick();
+    return nvt_done(3, t0, __real_nvAddressSpaceAlloc(a, sparse, size, out));
+}
+
+Result __real_nvAddressSpaceUnmap(NvAddressSpace *a, iova_t at);
+Result __wrap_nvAddressSpaceUnmap(NvAddressSpace *a, iova_t at)
+{
+    const uint64_t t0 = armGetSystemTick();
+    return nvt_done(4, t0, __real_nvAddressSpaceUnmap(a, at));
+}
+
+static void nvt_log(void)
+{
+    static uint64_t t[5], n[5];
+    static const char *const what[5] = {"nvMapCreate", "map", "map at", "range", "unmap"};
+    char s[240];
+    size_t at = 0;
+    for (uint32_t k = 0; k < 5; k++) {
+        const uint64_t dt = __atomic_load_n(&g_nvt_ticks[k], __ATOMIC_RELAXED) - t[k];
+        const uint64_t dn = __atomic_load_n(&g_nvt_n[k], __ATOMIC_RELAXED) - n[k];
+        t[k] += dt;
+        n[k] += dn;
+        if (dn && at < sizeof(s)) {
+            at += (size_t)snprintf(s + at, sizeof(s) - at, "%s%s %lu of %lu us", at ? ", " : "",
+                                   what[k], (unsigned long)dn,
+                                   (unsigned long)(armTicksToNs(dt) / 1000 / dn));
+        }
+    }
+    if (at) {
+        O2N_INFO("frame pacing: GPU driver calls, us each: %s", s);
+    }
+}
+
 static void guard_log(const char *what)
 {
     if (g_guard_expected) {
@@ -2316,6 +2384,7 @@ static void flush_missing(void)
    it, ticks), the loads, the loads that reused a loaded shader (sh_keep),
    and the time making GPU memory blocks: the frame pacing report. */
 static uint64_t g_ld_ticks, g_ld_read_ticks, g_ld_n, g_ld_reused, g_blk_ticks;
+static uint64_t g_blk_commit, g_blk_make; /* of g_blk_ticks (range_make) */
 
 /* Loaded shaders by key, kept for the run: games free their programs and
    make them again, and each load would read the pack entry from the SD card
@@ -5016,6 +5085,8 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
         }
         return NULL;
     }
+    const uint64_t t1 = armGetSystemTick();
+    g_blk_commit += t1 - t0;
     DkMemBlockMaker mm;
     dkMemBlockMakerDefaults(&mm, g_nvn.dev, (uint32_t)(hi - lo));
     mm.storage = h->cpu + lo;
@@ -5033,6 +5104,7 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
         g_space_pool = slot;
         mb = memblock_create(&mm);
     }
+    g_blk_make += armGetSystemTick() - t1;
     if (!mb) {
         O2N_ERR("NVN: memory pool %u: deko3d memory block over pool offsets 0x%lx..0x%lx failed",
                 slot, (unsigned long)lo, (unsigned long)hi);
@@ -6146,13 +6218,27 @@ static uint64_t cut_drop_pages(const NvnPoolHost *h, uint64_t a, uint64_t end, u
     const uint64_t page = O2N_COMMIT_PAGE, cpu = (uint64_t)(uintptr_t)h->cpu;
     const uint64_t lo = (a + page - 1) & ~(page - 1), hi = end & ~(page - 1);
     uint64_t got = 0;
-    for (uint64_t ca = lo & ~(chunk - 1); ca < hi && chunk <= 64 * page; ca += chunk) {
+    /* The blocks near it, found once: a pool of textures has thousands. With
+       more than fit here nothing goes. */
+    const NvnRange *near[64];
+    uint32_t n = 0;
+    const uint64_t first = lo & ~(chunk - 1), last = (hi + chunk - 1) & ~(chunk - 1);
+    for (const NvnRange *e = h->ranges; e; e = e->next) {
+        if (cpu + e->lo < last && cpu + e->hi > first) {
+            if (n == 64) {
+                return 0;
+            }
+            near[n++] = e;
+        }
+    }
+    for (uint64_t ca = first; ca < hi && chunk <= 64 * page; ca += chunk) {
         if (!o2n_commit_mapped(&g_o2n_commit, ca)) {
             continue;
         }
         const uint64_t from = lo > ca ? lo : ca, to = hi < ca + chunk ? hi : ca + chunk;
         uint64_t busy = 0; /* a bit a page of the chunk */
-        for (const NvnRange *e = h->ranges; e; e = e->next) {
+        for (uint32_t i = 0; i < n; i++) {
+            const NvnRange *e = near[i];
             const uint64_t elo = cpu + e->lo > ca ? cpu + e->lo : ca;
             const uint64_t ehi = cpu + e->hi < ca + chunk ? cpu + e->hi : ca + chunk;
             for (uint64_t p = elo & ~(page - 1); p < ehi; p += page) {
@@ -9853,7 +9939,7 @@ static void raw_build(DkCmdBuf cb)
         if ((h->flags & NVN_POOL_VIRTUAL) || !c) {
             continue;
         }
-        for (const NvnRange *r = h->ranges; r; r = r->next) {
+        for (const NvnRange *r = h->nranges ? h->ranges : NULL; r; r = r->next) {
             /* A texture's own block holds no address the game is told
                (gmem_add_pool leaves it out too). With one per texture they
                took the rows the buffers' blocks then lacked. */
@@ -10209,7 +10295,9 @@ static bool gmem_add_pool(O2nGmemList *map, const NvnPoolHost *h, uint32_t slot,
             return false;
         }
     }
-    for (const NvnRange *r = h->ranges; r; r = r->next) {
+    /* nranges leaves out textures' own blocks: a pool of only those (5000 of
+       them in one) has nothing here. */
+    for (const NvnRange *r = h->nranges ? h->ranges : NULL; r; r = r->next) {
         uint64_t size = r->hi - r->lo;
         if (!r->mb || !r->gpu || !size) {
             continue;
@@ -10293,12 +10381,27 @@ static void gmem_probe_read(const GmemSnapshot *s)
     }
 }
 
+/* Blocks of snapshots the GPU is done with, for the next ones (service
+   thread): with the 10,000 blocks of Zelda's field, making a GPU block took 5
+   ms of a frame and the table needed a new one whenever a buffer block came or
+   went. All have GMEM_BLOCK bytes, room for a whole table and its log. */
+#define GMEM_LOG_MAX ((O2N_GMEM_MAX_ENTRIES / 32u) * 4u + LOG_PROBE_BYTES)
+#define GMEM_BLOCK O2N_ALIGN_UP(O2N_GMEM_TABLE_WORDS * 4u + GMEM_LOG_MAX, DK_MEMBLOCK_ALIGNMENT)
+#define GMEM_SPARE 8u
+static DkMemBlock g_gmem_spare[GMEM_SPARE];
+static uint32_t g_gmem_spares;
+static uint64_t g_gmem_block_made, g_gmem_block_again;
+
 static void gmem_snapshot_free(void *ctx, O2nGmemSnapshot *node)
 {
     (void)ctx;
     GmemSnapshot *snapshot = (GmemSnapshot *)node;
     gmem_probe_read(snapshot);
-    dkMemBlockDestroy(snapshot->mem);
+    if (g_gmem_spares < GMEM_SPARE) {
+        g_gmem_spare[g_gmem_spares++] = snapshot->mem;
+    } else {
+        dkMemBlockDestroy(snapshot->mem);
+    }
     free(snapshot);
 }
 
@@ -10346,13 +10449,22 @@ static O2nGmemSnapshot *gmem_snapshot_create(void *ctx, const void *data, uint32
        work/shdbg-make.py). */
     uint32_t log_bytes = ((words[7] + 31) / 32) * 4 + LOG_PROBE_BYTES;
     DkMemBlockMaker maker;
-    dkMemBlockMakerDefaults(&maker, g_nvn.dev, O2N_ALIGN_UP(log_offset + log_bytes, DK_MEMBLOCK_ALIGNMENT));
+    dkMemBlockMakerDefaults(&maker, g_nvn.dev, GMEM_BLOCK);
     maker.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+    if (log_offset + log_bytes > GMEM_BLOCK) {
+        return NULL;
+    }
     GmemSnapshot *snapshot = calloc(1, sizeof(*snapshot));
     if (!snapshot) {
         return NULL;
     }
-    snapshot->mem = memblock_create(&maker);
+    if (g_gmem_spares) {
+        snapshot->mem = g_gmem_spare[--g_gmem_spares];
+        g_gmem_block_again++;
+    } else {
+        snapshot->mem = memblock_create(&maker);
+        g_gmem_block_made++;
+    }
     if (!snapshot->mem) {
         free(snapshot);
         ONCE("NVN: no GPU memory for a global-address snapshot; raw-memory draws are skipped");
@@ -10459,8 +10571,17 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
         }
         O2nGmemMap map = {g_gmem_ranges, 0, O2N_GMEM_MAX_ENTRIES - 1};
         uint32_t needed = 0;
-        bool ok = o2n_gmem_build(&map, &g_gmem_list, g_gmem_scratch, &needed) &&
+        /* Not while it has about the pieces it did not fit with. */
+        static uint32_t over_pieces, over_needed;
+        const bool still_over = g_gmem_no_cpu && over_pieces && g_gmem_list.n + 256u > over_pieces;
+        bool ok = !still_over && o2n_gmem_build(&map, &g_gmem_list, g_gmem_scratch, &needed) &&
                   o2n_gmem_write(&map, g_gmem_words, O2N_GMEM_MAX_ENTRIES * O2N_GMEM_ENTRY_WORDS);
+        if (still_over) {
+            needed = over_needed;
+        } else if (!ok && needed > O2N_GMEM_MAX_ENTRIES - 1) {
+            over_pieces = g_gmem_list.n;
+            over_needed = needed;
+        }
         /* Too many ranges for the shaders' table (their lookup takes 13 bits
            of row): the table again without the pieces that send pools' CPU
            addresses, about half of them. The game's raw-memory shaders get
@@ -15646,10 +15767,53 @@ typedef struct {
 static MbSteps g_mb_steps[2];
 static uint32_t g_mb_over_logged;
 
+/* GPU time of the mesh step by mesh shader, from the batches of one draw (in
+   the others the draws' steps run at once); since the last summary. */
+#define MB_SOLO 48u
+static struct {
+    uint64_t key, n, ticks, groups;
+} g_mb_solo[MB_SOLO];
+static uint64_t g_mb_solo_ticks; /* of the batch just read; its draw is next */
+
+static void mb_solo_add(uint64_t key, uint64_t ticks, uint64_t groups)
+{
+    for (uint32_t i = 0; i < MB_SOLO; i++) {
+        if (g_mb_solo[i].key == key || !g_mb_solo[i].n) {
+            g_mb_solo[i].key = key;
+            g_mb_solo[i].n++;
+            g_mb_solo[i].ticks += ticks;
+            g_mb_solo[i].groups += groups;
+            return;
+        }
+    }
+}
+
+static void mb_solo_log(uint64_t frames)
+{
+    for (uint32_t line = 0; line < 14; line++) {
+        uint32_t b = 0;
+        for (uint32_t i = 1; i < MB_SOLO; i++) {
+            b = g_mb_solo[i].ticks > g_mb_solo[b].ticks ? i : b;
+        }
+        if (!g_mb_solo[b].ticks) {
+            break;
+        }
+        const uint64_t n = g_mb_solo[b].n, us = gpu_us(g_mb_solo[b].ticks);
+        O2N_INFO("frame pacing: mesh step of %016lx alone in its batch: %lu us a frame, %lu draws "
+                 "of %lu us and %lu mesh workgroups",
+                 (unsigned long)g_mb_solo[b].key, (unsigned long)(us / frames), (unsigned long)n,
+                 (unsigned long)(us / n), (unsigned long)(g_mb_solo[b].groups / n));
+        g_mb_solo[b].ticks = 0;
+    }
+    memset(g_mb_solo, 0, sizeof(g_mb_solo));
+}
+
 static void mb_read(uint32_t d)
 {
     const TtDraw *t = &g_tt_d[d];
     const volatile TtMark *m = g_tt_cpu + d * TT_STEPS;
+    const uint64_t solo = g_mb_solo_ticks;
+    g_mb_solo_ticks = 0;
     MbSteps *s = &g_mb_steps[t->batch != 0];
     uint64_t prev = m[0].ts;
     for (uint32_t k = 1; k < TT_STEPS; k++) {
@@ -15664,6 +15828,11 @@ static void mb_read(uint32_t d)
     }
     if (t->batch == TT_BATCH) {
         s->batches++;
+        if (t->n == 1 && m[3].ts) {
+            const uint64_t from = tt_step_made(t, 2) && m[2].ts ? m[2].ts
+                                  : tt_step_made(t, 1) && m[1].ts ? m[1].ts : m[0].ts;
+            g_mb_solo_ticks = m[3].ts > from ? m[3].ts - from : 0;
+        }
         return;
     }
     s->n++;
@@ -15680,6 +15849,9 @@ static void mb_read(uint32_t d)
                                                 (t->par - dkMemBlockGetGpuAddr(g_c0_ring))))[3];
     }
     s->counted++;
+    if (solo && t->batch == TT_BATCHED) {
+        mb_solo_add(t->mesh_key, solo, launched);
+    }
     s->launched += launched;
     s->room += t->n;
     s->most = launched > s->most ? launched : s->most;
@@ -15715,6 +15887,9 @@ static void mb_harvest(void)
 /* With each frame pacing summary of frames frames. */
 static void mb_window_log(uint64_t frames)
 {
+    if (frames) {
+        mb_solo_log(frames);
+    }
     uint64_t alone = 0;
     for (uint32_t i = 0; i < MB_ALONE_N; i++) {
         alone += g_mb_alone[i];
@@ -33132,6 +33307,14 @@ static void fp_window_log(void)
              "reused a shader loaded before (%u kept)",
              (unsigned long)g_fp.w.ld_n, X10(ld), X10(ldr), (unsigned long)g_fp.w.blocks, X10(bk),
              (unsigned long)g_ld_reused, (unsigned long)g_ld_n, g_sh_table_n);
+    nvt_log();
+    static uint64_t ct0, gct0, sm0, sa0;
+    O2N_INFO("frame pacing: of making GPU blocks: mapping their memory %lu.%lu ms a frame, deko3d's "
+             "block %lu.%lu; raw-address tables: %lu blocks made, %lu used again",
+             X10(armTicksToNs(g_blk_commit - ct0) / n / 100000ull),
+             X10(armTicksToNs(g_blk_make - gct0) / n / 100000ull),
+             (unsigned long)(g_gmem_block_made - sm0), (unsigned long)(g_gmem_block_again - sa0));
+    ct0 = g_blk_commit, gct0 = g_blk_make, sm0 = g_gmem_block_made, sa0 = g_gmem_block_again;
     if (g_pf.up) {
         mutexLock(&g_pf.lock);
     }

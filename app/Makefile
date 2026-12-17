@@ -46,6 +46,9 @@ DK_BLIT2D     := _ZN2dk6detail12Blit2DEngineEPNS0_6CmdBufERKNS0_9ImageInfoES5_RK
 FRONT_LDFLAGS := -Wl,--wrap=__libnx_exception_entry -Wl,--wrap=nvioctlChannel_KickoffPb \
                  -Wl,--wrap=nvGpuChannelAppendEntry \
                  -Wl,--wrap=dkMemBlockDestroy -Wl,--wrap=nvioctlChannel_AllocGpfifoEx2 \
+                 -Wl,--wrap=nvMapCreate -Wl,--wrap=nvAddressSpaceMap \
+                 -Wl,--wrap=nvAddressSpaceMapFixed -Wl,--wrap=nvAddressSpaceAlloc \
+                 -Wl,--wrap=nvAddressSpaceUnmap \
                  -Wl,--wrap=nvFenceWait -Wl,--wrap=viOpenDisplay -Wl,--wrap=$(DK_BLIT2D)
 # GLSL compiled for Maxwell with uam and embedded (*_vsh.glsl vertex,
 # *_fsh.glsl fragment, *_gsh.glsl geometry, *_csh.glsl compute): the
