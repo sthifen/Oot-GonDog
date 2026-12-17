@@ -38,6 +38,7 @@ the vertices that are seen in it (o2n_hidden.py light_step), where the runtime's
 
 --one-probe=<list>: the mesh shaders of the list ("<key> <seed>; <seed>..." a line, # comments) take their
 light from one probe of the eight around a leaf (o2n_probe.py); the seeds are expressions of the shader's.
+"<key> largest" takes the probe with the largest weight, with no seeds.
 
 --maxregs=<list>: the compute shaders of the list ("<key> <n>" a line) get at most n registers; what does
 not fit goes to the GPU's local memory. A partition of the Maxwell GPU holds 512 registers a thread's lane: a
@@ -96,7 +97,7 @@ def build(uam, gdir, out, j, indexed=False, direct=False, direct_task=False, fas
     text = om.wrap_compute(src, i, direct, fast, flat)
     if probe and k in probe:
         try:
-            text, facts = op.one_probe(text, probe[k])
+            text, facts = op.one_probe(text, *(([], True) if probe[k] == ["largest"] else (probe[k],)))
         except op.Refused as e:
             raise ValueError("--one-probe: %s" % e)
         print("%s: %d probe blocks, %d reads left out" % (k, facts["probe blocks"], facts["reads left out"]))

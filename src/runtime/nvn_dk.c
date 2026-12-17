@@ -2892,6 +2892,10 @@ static uint32_t g_skip_n, g_skip_logged;
 static uint64_t g_skip_left_out, g_skip_draws_left_out; /* dispatches, draws */
 static uint64_t g_skip_mesh_left_out; /* mesh draws (EVT183) */
 static bool g_skip_last; /* draw_ready refused the draw for gpu_skip */
+/* Mesh draws left out by each listed shader, and whether the D-pad's left
+   and right have them drawn for now (skip_toggle). */
+static uint64_t g_skip_mesh_by[O2N_SKIP_MAX];
+static bool g_skip_show;
 void o2n_nvn_set_skip(const uint64_t *keys, uint32_t n)
 {
     if (n > O2N_SKIP_MAX) {
@@ -2899,6 +2903,19 @@ void o2n_nvn_set_skip(const uint64_t *keys, uint32_t n)
     }
     memcpy(g_skip_keys, keys, n * sizeof(keys[0]));
     g_skip_n = n;
+}
+
+/* Counts a mesh draw gpu_skip is about to leave out; false when it is to be
+   drawn after all. */
+static bool skip_mesh_now(const NvnShader *s)
+{
+    for (uint32_t i = 0; i < g_skip_n; i++) {
+        if (g_skip_keys[i] == s->key) {
+            g_skip_mesh_by[i]++;
+            break;
+        }
+    }
+    return !g_skip_show;
 }
 
 static bool skip_shader(NvnShader *s)
@@ -16199,6 +16216,12 @@ static void mb_window_log(uint64_t frames)
                  "dispatches left out",
                  (unsigned long)g_skip_mesh_left_out, (unsigned long)g_skip_draws_left_out,
                  (unsigned long)g_skip_left_out);
+        for (uint32_t i = 0; i < g_skip_n; i++) {
+            if (g_skip_mesh_by[i]) {
+                O2N_INFO("frame pacing: gpu_skip: the game asked for %lu mesh draws of %016lx",
+                         (unsigned long)g_skip_mesh_by[i], (unsigned long)g_skip_keys[i]);
+            }
+        }
     }
     if (g_skip_shadow) {
         O2N_INFO("frame pacing: gpu_skip_shadow since the start: %lu draws and %lu mesh draws into "
@@ -16293,7 +16316,8 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
     NvnShader *ts = p->mi.task_i ? p->sh[p->mi.task_i - 1] : NULL;
     /* gpu_skip: a listed mesh or task shader leaves the mesh draw out, as it
        does the other draws (draw_ready) and dispatches (EVT183). */
-    if (g_skip_n && (skip_shader(ms) || (ts && skip_shader(ts)))) {
+    if (g_skip_n && (skip_shader(ms) || (ts && skip_shader(ts))) &&
+        skip_mesh_now(skip_shader(ms) ? ms : ts)) {
         if (g_skip_mesh_left_out++ == 0) {
             O2N_INFO("NVN: gpu_skip: the first mesh draw with a listed mesh shader %016lx is left "
                      "out",
@@ -20580,8 +20604,26 @@ static void leaf_post(uint64_t n);
 static uint64_t g_ptw_last;
 static uint32_t g_ptw_made;
 
+/* The D-pad's left and right together: gpu_skip's mesh draws are drawn until
+   they are pressed again, to see in play what the list leaves out. */
+static void skip_toggle(uint64_t n)
+{
+    static bool held;
+    if (!g_skip_n) {
+        return;
+    }
+    bool now = dd_pad_in(HidNpadButton_Left | HidNpadButton_Right) > 0;
+    if (now && !held) {
+        g_skip_show = !g_skip_show;
+        O2N_INFO("NVN: gpu_skip: at present %lu the listed mesh draws are %s", (unsigned long)n,
+                 g_skip_show ? "drawn (D-pad left and right)" : "left out again");
+    }
+    held = now;
+}
+
 static void ptw_pre(uint64_t n)
 {
+    skip_toggle(n);
     if (g_ptw_want || g_ptw_made >= PTW_MAX || g_rb_state || !g_pass_first ||
         (g_ptw_last && n < g_ptw_last + PTW_GAP)) {
         return;
