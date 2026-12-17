@@ -2174,7 +2174,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              O2N_GAME_INFO_NAME, gi->hold_bad_line, O2N_HOLD_KEYS);
     }
     if (gi->hide_pieces_bad_line) {
-        FAIL("%s line %u: gpu_hide_pieces takes off or a number from 2 to 16",
+        FAIL("%s line %u: gpu_hide_pieces takes off or a number of pixels from 1 to 999",
              O2N_GAME_INFO_NAME, gi->hide_pieces_bad_line);
     }
     if (gi->mesh_thin_bad_line) {
@@ -3299,7 +3299,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     }
     if (gi->hide_pieces) {
         o2n_nvn_set_hide_pieces(gi->hide_pieces);
-        O2N_INFO("%s: gpu_hide_pieces: a piece that showed no pixel is tried again one frame in %u",
+        O2N_INFO("%s: gpu_hide_pieces: pieces that show fewer than %u pixels are left out",
                  O2N_GAME_INFO_NAME, gi->hide_pieces);
     }
     if (gi->mesh_thin_n) {

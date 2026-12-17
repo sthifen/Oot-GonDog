@@ -1961,7 +1961,7 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             unsigned long by = strtoul(val, &end, 10);
             if (strcmp(val, "off") == 0) {
                 gi->hide_pieces = 0;
-            } else if (end && end != val && !*end && by >= 2 && by <= 16) {
+            } else if (end && end != val && !*end && by >= 1 && by <= 999) {
                 gi->hide_pieces = (uint32_t)by;
             } else if (!gi->hide_pieces_bad_line) {
                 gi->hide_pieces_bad_line = lineno;

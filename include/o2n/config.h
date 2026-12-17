@@ -1120,11 +1120,13 @@ typedef struct {
     uint8_t mesh_thin_by[64];
     uint32_t mesh_thin_n;
     uint32_t mesh_thin_bad_line;
-    /* gpu_hide_pieces = off | <n>, n 2 to 16 (off): a piece the game draws
+    /* gpu_hide_pieces = off | <px>, 1 to 999 (off): a piece the game draws
        inside an occlusion count (an indexed draw, its depth pass) that
-       showed no pixel is left out, on the GPU, until it is tried again one
-       frame in n (nvn_dk.c hp_*). What comes into view can be up to n - 1
-       frames late. A bad value sets hide_pieces_bad_line; the boot refuses. */
+       showed fewer than px pixels several times in a row is left out, depth
+       and colour, until a try that draws nothing finds px or more
+       (nvn_dk.c hp_*). 1 hides only what showed none. What comes into view
+       can be some frames late. A bad value sets hide_pieces_bad_line; the
+       boot refuses. */
     uint32_t hide_pieces;
     uint32_t hide_pieces_bad_line;
     /* gpu_dispatch_every = <n> <key> ... (at most 8 lines of 8 keys; n from 2
