@@ -14367,6 +14367,10 @@ static void hp_other(const NvnQueueHost *q)
         g_hp_slot = HP_NONE;
         if (g_hp_mode == HP_OPEN) {
             g_hp_mode = HP_OUT;
+        } else if (g_hp_mode == HP_BLIND) {
+            /* This work shows: its count must stay, or its depth would be
+               left with no colour over it. */
+            g_hp_mode = HP_DRAW;
         }
     }
 }
@@ -14418,6 +14422,8 @@ static void hp_read(HpModel *m, uint32_t now)
         if (!p[1]) {
             if (now - m->tried > HP_LOST) {
                 m->pending = 0;
+                m->hidden = 0; /* not to stay out with no try that ends */
+                m->low = 0;
                 g_hp_w.lost++;
             }
             return;
@@ -14425,7 +14431,8 @@ static void hp_read(HpModel *m, uint32_t now)
         most = p[0] > most ? p[0] : most;
     }
     m->pending = 0;
-    if (most >= g_hp_px) {
+    /* Out under the limit, back at twice as many: no coming and going near it. */
+    if (most >= (m->hidden ? 2u * g_hp_px : g_hp_px)) {
         g_hp_w.shown += m->hidden;
         m->hidden = 0;
         m->low = 0;
