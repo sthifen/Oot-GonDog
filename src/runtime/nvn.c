@@ -1781,7 +1781,7 @@ static void pkg_copy(uint64_t dst, size_t n)
 #define RAW_LOG_FIRST 8u
 #define RAW_LOG_MORE 32u /* lines for rarer events (raw_init, raw_flush) */
 #define RAW_BIND_WHOLE 4u
-#define RAW_GOBS 65536u       /* hashes: 32 MiB of textures converted at a bind */
+#define RAW_GOBS 262144u      /* hashes: 128 MiB of textures converted at a bind */
 #define RAW_BIND_SAMPLES 16u /* raw_bind_sample */
 
 /* What converted storage reads as (raw_mark, raw_holds). */
@@ -1839,7 +1839,7 @@ static uint32_t g_raw_gob[RAW_GOBS];
 static uint64_t g_raw_gob_used[RAW_GOBS / O2N_RAWGOB_RUN / 64u];
 /* Under g_raw_lock, for the log: textures converted at a bind, GOBs exchanged
    for them, looks that found newly written GOBs in one already converted,
-   textures with no room for their hashes, looks left out as the lock was
+   looks at textures with no room for their hashes, looks left out as the lock was
    held, textures over storage converted before, images that were candidates;
    o2n_rawgob_edge's sums. */
 static uint64_t g_raw_bind_n, g_raw_bind_gobs, g_raw_bind_more, g_raw_bind_full, g_raw_bind_busy,
@@ -2468,9 +2468,10 @@ bool o2n_nvn_raw_bound(uint32_t slot, NvnTexHost *t, uint64_t n)
                 e->whole = RAW_BIND_WHOLE;
             }
             if (e->gob < 0) {
-                /* Not looked at again (its data stays in the wrong order). */
+                /* Looked at again at a later present's bind: others give their
+                   hashes back when they end. Until then its data stays in the
+                   wrong order (Zelda's ground: ridges and gaps between tiles). */
                 g_raw_bind_full++;
-                __atomic_store_n(&t->raw, NVN_RAW_INIT, __ATOMIC_RELAXED);
             } else {
                 bool had = e->bound;
                 done = raw_gob_pass(e, s);
@@ -4682,13 +4683,7 @@ static uint32_t tex_cut(const NvnTex *t, const DkImageLayout *full, uint64_t *sk
     bool compressed = f->image >= DkImageFormat_RGB_BC1 &&
                       f->image <= DkImageFormat_RGBA_ASTC_12x12_sRGB;
     bool depth = f->image >= DkImageFormat_S8 && f->image <= DkImageFormat_ZF32_X24S8;
-    /* Numbers, not a picture: a height map at half its size gives two
-       vertices in a row one height, and its edges no longer meet the next
-       tile's. */
-    bool data = f->image == DkImageFormat_R16_Unorm || f->image == DkImageFormat_R16_Float ||
-                f->image == DkImageFormat_R32_Float || f->image == DkImageFormat_RG16_Unorm ||
-                f->image == DkImageFormat_RG16_Float;
-    if (depth || data || (!t->has_layout && !compressed) ||
+    if (depth || (!t->has_layout && !compressed) ||
         (t->flags & (NVN_TEX_LINEAR | NVN_TEX_LINEAR_RENDER_TARGET | NVN_TEX_COMPRESSIBLE |
                      NVN_TEX_DISPLAY | NVN_TEX_VIDEO_DECODE)) ||
         ((t->flags & NVN_TEX_IMAGE) && !compressed) ||

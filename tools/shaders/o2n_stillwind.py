@@ -1,17 +1,22 @@
-"""Rebuilds Ocarina of Time's plant compute shaders with the wind's clock at one value, into a fix pack.
+"""Rebuilds Ocarina of Time's plant compute shaders so that the plants stand still, into a fix pack.
 
-usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--uam PATH] [--gfx-scratch-max N]
+usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--far F] [--uam PATH] [--gfx-scratch-max N]
 
-The plants are bent by compute shaders (ApplicationPackage, SHAB@0xfe3000) whose waves all run on
-one number, y of row 7 of uniform buffer 3: the wind's phase from 0 to 1. The same row
-holds the wind's strength (x) and direction (z, w), which change with the place and the weather:
-with the clock alone fixed, plants still leaned to and fro. With no wind they stand still; their place, size, distance and the test for what is in
-sight do not read it. The work dir must be of the game's profile (o2n_shbuild.py --profile) and may
-hold only these shaders. Write the pack outside the source tree; it holds game data.
+The plants are bent by compute shaders (ApplicationPackage). About 130 of them have the
+wind's waves, and which ones run depends on the place, so every shader of the work dir is looked at
+(translate all of ApplicationPackage's) and those with the waves' formula are rebuilt. What moves a plant:
+- row 7 of uniform buffer 3: the wind's strength (x), phase (y) and direction (z, w);
+- a texture around the camera with the push of things that pass (x, y) and its height (w).
+Phase and direction are set to one value, strength and push to 0. --far F multiplies the distance up to
+which plants are drawn (w of row 16); they fade out over the last 10 units as before. The work dir
+must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the source tree; it
+holds game data.
 """
 import argparse
+import concurrent.futures
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -21,18 +26,25 @@ sys.path.insert(0, os.path.join(HERE, "..", "host"))
 import o2n_rawflat as rf  # noqa: E402
 import o2n_shpack as sp  # noqa: E402
 
-KEYS = """510c344f1b4e4e55 58f47abfa0a84773 5a2e37058f21c8a5 60dd0e6eac91f712 83df46a0b1b379b4
-88ad7608996cac4a 92247831f700213f cee08c634ef1f343 e855420a39e60874 ef4bdc971d323ee0""".split()
+WAVES = "403.677948"  # the waves' speed: only the plants' shaders have it
 CLOCK = "cp_c3.data[7].y"
 STILL = {CLOCK: "0.37", "cp_c3.data[7].x": "0.0", "cp_c3.data[7].z": "0.0", "cp_c3.data[7].w": "0.0"}
+PUSH = re.compile(r"( = textureLod\(cp_t_tcb_8, [^;]*, 0\.0\)\.xyw);")
+FAR = "cp_c3.data[16].w"
 
 
-def still(glsl):
-    """(the shader with the clock at one value and no wind, how many reads of the clock)."""
+def still(glsl, far=1.0):
+    """(the shader with no wind and no push, reads of the clock, reads of the push, of the distance)."""
+    if WAVES not in glsl:
+        return glsl, 0, 0, 0
     n = glsl.count(CLOCK)
     for what, value in STILL.items():
         glsl = glsl.replace(what, value)
-    return glsl, n
+    glsl, push = PUSH.subn(r"\1 * vec3(0.0, 0.0, 1.0);", glsl)
+    dist = glsl.count(FAR) if far != 1.0 else 0
+    if dist:
+        glsl = glsl.replace(FAR, "(%s * %s)" % (FAR, repr(float(far))))
+    return glsl, n, push, dist
 
 
 def main():
@@ -41,19 +53,17 @@ def main():
     ap.add_argument("--base", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--uam", default=os.path.join(HERE, "..", "..", "external", "bin", "o2n-uam"))
+    ap.add_argument("--far", type=float, default=1.0)
     ap.add_argument("--gfx-scratch-max", type=lambda s: int(s, 0))
     opts = ap.parse_args()
     sp.GFX_SCRATCH_MAX = opts.gfx_scratch_max
     entries, _ = sp.read_pack(opts.base)
     out = os.path.join(os.path.dirname(os.path.abspath(opts.out)), "stillwind")
     os.makedirs(out, exist_ok=True)
-    for key in KEYS:
-        glsl = rf.read_glsl(opts.work, key)
-        if glsl is None:
-            sys.exit("%s: not in the work dir" % key)
-        text, n = still(glsl)
+    def build(key):
+        text, n, push, dist = still(rf.read_glsl(opts.work, key), opts.far)
         if not n:
-            sys.exit("%s: does not read the clock" % key)
+            return None
         src, dst = os.path.join(out, key + ".glsl"), os.path.join(out, key + ".dksh")
         with open(src, "w") as f:
             f.write(text)
@@ -61,8 +71,16 @@ def main():
         if r.returncode != 0:
             sys.exit("%s: uam: %s" % (key, (r.stdout + r.stderr)[:400]))
         with open(os.path.join(opts.work, "glsl", key + ".json")) as m, open(dst, "rb") as f:
-            entries[key] = sp.entry(json.load(m), f.read())[0]
-        print("%s: %d reads of the clock" % (key, n))
+            return key, sp.entry(json.load(m), f.read())[0], n, push, dist
+
+    work = sorted({f[:16] for f in os.listdir(os.path.join(opts.work, "glsl")) if f.endswith(".json")})
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        done = [d for d in pool.map(build, work) if d]
+    for key, entry, n, push, dist in done:
+        entries[key] = entry
+        print("%s: %d reads of the clock, %d of the push, %d of the distance" % (key, n, push, dist))
+    if not done:
+        sys.exit("no shader with the waves in the work dir")
     keys = sorted(entries, key=lambda k: int(k, 16))
     sp.write_part(opts.out, keys, [entries[k] for k in keys])
     print("%s: %d entries" % (opts.out, len(keys)))
