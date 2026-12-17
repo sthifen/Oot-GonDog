@@ -1272,6 +1272,9 @@ bool o2n_dk_fence_semaphore(const DkFence *f, volatile uint32_t **sem, uint32_t 
 #define NVN_SPAN_OFF_NONE UINT32_MAX
 extern O2nSpanSet g_nvn_gpu_spans;
 void o2n_nvn_gpu_span_add(uint32_t slot, uint64_t gpu, uint64_t size, uint64_t off);
+/* The pool windows' table (raw_build) is out of date: blocks other than
+   textures' own came or went. */
+void o2n_nvn_raw_changed(void);
 void o2n_nvn_gpu_span_drop(uint32_t slot);
 /* Buffer addresses in 2 MiB the game's pool memory shares (game threads add
    up; the frame pacing report reads them): looked up, found by the index's

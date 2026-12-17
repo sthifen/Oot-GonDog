@@ -18,6 +18,10 @@ typedef struct {
     void (*retire)(void *ctx, O2nGmemSnapshot *snapshot);
     bool (*done)(void *ctx, O2nGmemSnapshot *snapshot);
     void (*destroy)(void *ctx, O2nGmemSnapshot *snapshot);
+    /* Whether the current snapshot holds the bytes asked for, without reading
+       them: on the console they are in memory the CPU does not cache, where
+       comparing 256 KiB takes tens of milliseconds. NULL: compared. */
+    bool (*same)(void *ctx, const O2nGmemSnapshot *snapshot);
 } O2nGmemCacheOps;
 
 /* A failed allocation leaves the current table valid and unretired. */

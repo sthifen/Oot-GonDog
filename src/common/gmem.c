@@ -108,24 +108,39 @@ size_t o2n_gmem_build_scratch(uint32_t n)
     return (size_t)n * 2 * sizeof(uint32_t);
 }
 
-/* Heap sort of piece indices by start. */
-static void sift_start(uint32_t *a, uint32_t root, uint32_t n, const O2nGmemRange *p)
+/* Piece indices by start, in place of order: radix sort, a byte at a time,
+   leaving out the bytes every start shares. A heap sort read the pieces all
+   over the list, some 200,000 times for 8000 of them. tmp: n more indices. */
+static void sort_start(uint32_t *order, uint32_t *tmp, uint32_t n, const O2nGmemRange *p)
 {
-    for (;;) {
-        uint32_t child = root * 2 + 1;
-        if (child >= n) {
-            return;
+    uint64_t any = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        order[i] = i;
+        any |= p[i].start ^ p[0].start;
+    }
+    uint32_t *from = order, *to = tmp;
+    for (uint32_t shift = 0; shift < 64; shift += 8) {
+        if (!(any >> shift & 0xFF)) {
+            continue;
         }
-        if (child + 1 < n && p[a[child + 1]].start > p[a[child]].start) {
-            child++;
+        uint32_t at[256] = {0}, sum = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            at[p[i].start >> shift & 0xFF]++;
         }
-        if (p[a[root]].start >= p[a[child]].start) {
-            return;
+        for (uint32_t k = 0; k < 256; k++) {
+            const uint32_t c = at[k];
+            at[k] = sum;
+            sum += c;
         }
-        uint32_t t = a[root];
-        a[root] = a[child];
-        a[child] = t;
-        root = child;
+        for (uint32_t i = 0; i < n; i++) {
+            to[at[p[from[i]].start >> shift & 0xFF]++] = from[i];
+        }
+        uint32_t *t = from;
+        from = to;
+        to = t;
+    }
+    for (uint32_t i = 0; from != order && i < n; i++) {
+        order[i] = from[i];
     }
 }
 
@@ -167,19 +182,7 @@ bool o2n_gmem_build(O2nGmemMap *map, const O2nGmemList *list, void *scratch, uin
     const O2nGmemRange *p = list->items;
     uint32_t n = list->n;
     uint32_t *order = scratch, *heap = order + n, hn = 0;
-    for (uint32_t i = 0; i < n; i++) {
-        order[i] = i;
-    }
-    for (uint32_t i = n / 2; i-- > 0;) {
-        sift_start(order, i, n, p);
-    }
-    for (uint32_t end = n; end > 1;) {
-        end--;
-        uint32_t t = order[0];
-        order[0] = order[end];
-        order[end] = t;
-        sift_start(order, 0, end, p);
-    }
+    sort_start(order, heap, n, p); /* the sweep's heap starts empty */
     /* Sweep: the piece that counts changes only where a later piece starts
        or where the one that counts ends. */
     uint32_t count = 0, next = 0;

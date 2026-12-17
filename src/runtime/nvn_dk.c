@@ -4890,6 +4890,7 @@ static NvnRange *share_range(uint32_t slot, NvnPoolHost *h)
     e->share = k + 1;
     e->share_uc = uc;
     o2n_nvn_gpu_span_add(slot, e->gpu, size, 0);
+    o2n_nvn_raw_changed();
     e->next = h->ranges;
     h->ranges = e;
     o2n_nvn_gmem_changed();
@@ -5055,7 +5056,9 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
     e->next = h->ranges;
     h->ranges = e;
     if (!fine) {
-        o2n_nvn_gmem_changed(); /* a texture's own block is not in the table */
+        /* a texture's own block is in neither table */
+        o2n_nvn_raw_changed();
+        o2n_nvn_gmem_changed();
     }
     if (fine) {
         g_nvn_blocks_made++;
@@ -5816,11 +5819,15 @@ static uint32_t pool_block(uint32_t slot, bool destroy);
 /* Blocks came or went: raw global memory's table is out of date (raw_stage). */
 static uint32_t g_raw_gen = 1;
 
+void o2n_nvn_raw_changed(void)
+{
+    __atomic_add_fetch(&g_raw_gen, 1, __ATOMIC_RELEASE);
+}
+
 /* Service thread. A span the set refuses (no room, or an overlap that
    should not happen) makes every lookup walk the pools again. */
 void o2n_nvn_gpu_span_add(uint32_t slot, uint64_t gpu, uint64_t size, uint64_t off)
 {
-    __atomic_add_fetch(&g_raw_gen, 1, __ATOMIC_RELEASE);
     uint32_t grown = g_nvn_gpu_spans.grown;
     const uint32_t aux = (off & 0xFFF) || (off >> 12) >= NVN_SPAN_OFF_NONE
                              ? NVN_SPAN_OFF_NONE
@@ -5844,7 +5851,7 @@ void o2n_nvn_gpu_span_add(uint32_t slot, uint64_t gpu, uint64_t size, uint64_t o
 
 void o2n_nvn_gpu_span_drop(uint32_t slot)
 {
-    __atomic_add_fetch(&g_raw_gen, 1, __ATOMIC_RELEASE);
+    o2n_nvn_raw_changed();
     (void)o2n_spanset_drop(&g_nvn_gpu_spans, slot);
 }
 
@@ -6523,6 +6530,7 @@ static uint32_t pool_block(uint32_t slot, bool destroy)
         h->mb = NULL;
         h->gpu = NVN_SHADER_POOL_GPU(slot); /* nvn_priv.h */
         o2n_nvn_gpu_span_add(slot, h->gpu, h->size, 0);
+    o2n_nvn_raw_changed();
         __atomic_store_n(&h->state, 1, __ATOMIC_RELEASE);
         if (parts) {
             O2N_INFO("NVN: memory pool %u (0x%lx bytes of lazy memory, flags 0x%x): the game asks "
@@ -6595,6 +6603,7 @@ static uint32_t pool_block(uint32_t slot, bool destroy)
     h->gpu = dkMemBlockGetGpuAddr(mb);
     o2n_nvn_gmem_changed();
     o2n_nvn_gpu_span_add(slot, h->gpu, h->size, 0);
+    o2n_nvn_raw_changed();
     g_nvn.pool_bytes += h->size;
     g_nvn.pools_made++;
     __atomic_store_n(&h->state, 1, __ATOMIC_RELEASE);
@@ -9798,6 +9807,7 @@ static DkMemBlock g_raw_mb;
 static bool g_raw_failed;
 static uint32_t g_raw_built, g_raw_slot, g_raw_n[RAW_TABLES];
 static uint64_t g_raw_frame = ~0ull, g_raw_base, g_raw_base1;
+static uint64_t g_rawb_ticks, g_rawb_n; /* raw_build: time and builds since the start */
 
 static void raw_add(RawEnt *e, uint32_t *n, uint32_t *lost, uint64_t lo, uint64_t hi,
                     uint64_t gpu)
@@ -9976,7 +9986,10 @@ static bool raw_refresh(DkCmdBuf cb)
     if (gen != g_raw_built && g_raw_frame != g_presents_seen) {
         g_raw_built = gen;
         g_raw_frame = g_presents_seen;
+        const uint64_t t0 = armGetSystemTick();
         raw_build(cb);
+        g_rawb_ticks += armGetSystemTick() - t0;
+        g_rawb_n++;
     }
     return true;
 }
@@ -10084,6 +10097,7 @@ typedef struct GmemSnapshot {
     DkMemBlock mem;
     DkBufExtents map, log;
     DkFence done;
+    uint64_t build; /* g_gmem_builds when its words were made */
 } GmemSnapshot;
 
 typedef struct GmemContext {
@@ -10100,6 +10114,8 @@ uint64_t g_o2n_gmem_gen = 1;
 /* Table lookups (raw-memory draws and dispatches) since the last frame pacing
    summary, and those that walked the pools (the rest reused the table). */
 static uint64_t g_gmem_lookups, g_gmem_walks;
+/* Time in those walks. */
+static uint64_t g_gmem_ticks;
 
 static GmemContext *g_gmem_contexts;
 static O2nGmemRange *g_gmem_ranges;
@@ -10311,6 +10327,15 @@ static void gmem_snapshot_retire(void *ctx, O2nGmemSnapshot *node)
     dkCmdBufSignalFence(context->cb, &((GmemSnapshot *)node)->done, true);
 }
 
+/* The words of one build are the same for every command buffer. They were
+   compared with the snapshot's own, a byte at a time in memory the CPU does
+   not cache: with 8191 rows, at every buffer block made or freed. */
+static bool gmem_snapshot_same(void *ctx, const O2nGmemSnapshot *node)
+{
+    (void)ctx;
+    return ((const GmemSnapshot *)node)->build == g_gmem_builds;
+}
+
 static O2nGmemSnapshot *gmem_snapshot_create(void *ctx, const void *data, uint32_t bytes)
 {
     GmemContext *context = ctx;
@@ -10342,6 +10367,7 @@ static O2nGmemSnapshot *gmem_snapshot_create(void *ctx, const void *data, uint32
     memset(cpu + log_offset, 0, log_bytes);
     snapshot->snapshot.data = cpu;
     snapshot->snapshot.bytes = bytes;
+    snapshot->build = g_gmem_builds;
     snapshot->map = (DkBufExtents){dkMemBlockGetGpuAddr(snapshot->mem), bytes};
     snapshot->log = (DkBufExtents){snapshot->map.addr + log_offset, log_bytes};
     __atomic_thread_fence(__ATOMIC_RELEASE);
@@ -10354,6 +10380,7 @@ static const O2nGmemCacheOps g_gmem_ops = {
     .retire = gmem_snapshot_retire,
     .done = gmem_snapshot_done,
     .destroy = gmem_snapshot_free,
+    .same = gmem_snapshot_same,
 };
 
 static void gmem_drop(DkCmdBuf cb)
@@ -10389,6 +10416,7 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
         }
     }
     g_gmem_walks++;
+    const uint64_t t0 = armGetSystemTick();
     if (!g_gmem_ranges) {
         g_gmem_ranges = calloc(O2N_GMEM_MAX_ENTRIES - 1, sizeof(*g_gmem_ranges));
     }
@@ -10527,13 +10555,11 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
         ctx->next = g_gmem_contexts;
         g_gmem_contexts = ctx;
     }
-    /* The table this command buffer reads now holds its own address there. */
-    const uint64_t own = ctx->cache.current ? ((GmemSnapshot *)ctx->cache.current)->map.addr : 0;
-    memcpy(g_gmem_words + 4, &own, sizeof(own));
     GmemSnapshot *got = (GmemSnapshot *)o2n_gmem_cache_get(&ctx->cache, g_gmem_words,
                                                            (uint32_t)(words * 4), &g_gmem_ops, ctx);
     ctx->gen = gen;
     ctx->gen_valid = got != NULL;
+    g_gmem_ticks += armGetSystemTick() - t0;
     return got;
 }
 
@@ -15473,6 +15499,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         if (td < TT_SLOTS) {
             TtDraw *t = &g_tt_d[td];
             t->batch = TT_BATCHED;
+            t->ind = ind; /* its launches are in the parameter block */
             t->pass = mesh_pass_mark(qi);
             t->task = ts != NULL;
             t->task_key = ts ? ts->key : 0;
@@ -32798,16 +32825,23 @@ static void fp_window_log(void)
                           "it waiting for command ring slices), most first: %s",
                           (unsigned long)(all10 / 10), (unsigned long)(all10 % 10),
                           (unsigned long)(rw10 / 10), (unsigned long)(rw10 % 10), line);
-            static uint64_t gl0, gw0;
+            static uint64_t gl0, gw0, gt0, rt0, rn0;
             uint64_t gl = g_gmem_lookups - gl0, gw = g_gmem_walks - gw0;
             gl0 = g_gmem_lookups;
             gw0 = g_gmem_walks;
             O2N_INFO("frame pacing: raw-address table: %lu.%lu lookups a frame (raw-memory draws "
                      "and dispatches), %lu.%lu of them walked the pools (a pool changed); "
-                     "generation %lu",
+                     "generation %lu; %lu us a frame in those walks; the windows' table made %lu "
+                     "times, %lu us a frame",
                      (unsigned long)(gl * 10 / nf / 10), (unsigned long)(gl * 10 / nf % 10),
                      (unsigned long)(gw * 10 / nf / 10), (unsigned long)(gw * 10 / nf % 10),
-                     (unsigned long)__atomic_load_n(&g_o2n_gmem_gen, __ATOMIC_RELAXED));
+                     (unsigned long)__atomic_load_n(&g_o2n_gmem_gen, __ATOMIC_RELAXED),
+                     (unsigned long)(armTicksToNs(g_gmem_ticks - gt0) / 1000 / nf),
+                     (unsigned long)(g_rawb_n - rn0),
+                     (unsigned long)(armTicksToNs(g_rawb_ticks - rt0) / 1000 / nf));
+            gt0 = g_gmem_ticks;
+            rt0 = g_rawb_ticks;
+            rn0 = g_rawb_n;
         }
 #undef X10
         uint64_t gs = g_fp.w.gap_n ? fp_gpu_x10(g_fp.w.gap_split / g_fp.w.gap_n) : 0;

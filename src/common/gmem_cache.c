@@ -15,7 +15,8 @@ O2nGmemSnapshot *o2n_gmem_cache_get(O2nGmemCache *cache, const void *data, uint3
         }
     }
     if (cache->current && cache->current->bytes == bytes &&
-        !o2n_memcmp(cache->current->data, data, bytes)) {
+        (ops->same ? ops->same(ctx, cache->current)
+                   : !o2n_memcmp(cache->current->data, data, bytes))) {
         return cache->current;
     }
     O2nGmemSnapshot *snapshot = ops->create(ctx, data, bytes);
