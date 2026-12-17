@@ -4415,6 +4415,10 @@ static uint32_t gpu_commit_as(NvnPoolHost *h, uint32_t slot, uint64_t addr, uint
     bool lazy = o2n_commit_inside(&g_o2n_commit, addr);
     if (lazy) {
         gpu_pend_set(addr, size); /* before any chunk's state is read (o2n_nvn_gpu_held) */
+        /* Next to levels left out (cut_drop_now): only the pages it needs. */
+        if (o2n_commit_hole_pages(&g_o2n_commit, addr, size)) {
+            return 0;
+        }
     }
     uint64_t gb = lazy ? 0 : gb_need(addr, size);
     uint64_t need = (lazy ? o2n_commit_unmapped(&g_o2n_commit, addr, size) : 0) + gb;
@@ -4927,6 +4931,7 @@ static void share_status(void)
 /* The partial block of pool `slot` that covers [off, off + size), made if no
    block covers it yet. Service thread. */
 #define NVN_FINE 0x10000ull
+static uint64_t g_fine_align = NVN_FINE; /* range_get_tex; service thread */
 static uint64_t g_fine_bytes;
 static uint32_t g_fine_blocks;
 /* Buffer blocks (gpu_map_buffer_headroom_mib): made, their bytes, refused.
@@ -4987,8 +4992,8 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
            levels it and its neighbours leave out, gaps between them). Not
            in the window index: buffers and the game's addresses keep the
            windows. */
-        lo = off & ~(NVN_FINE - 1);
-        hi = (off + size + NVN_FINE - 1) & ~(NVN_FINE - 1);
+        lo = off & ~(g_fine_align - 1);
+        hi = (off + size + g_fine_align - 1) & ~(g_fine_align - 1);
     } else if (buf_room) {
         /* A buffer block: in the window index where its windows have none
            (or a smaller one), and in the raw address table, as a window. */
@@ -5113,8 +5118,9 @@ static NvnRange *range_get(uint32_t slot, uint64_t off, uint64_t size)
 
 /* A texture's block: its own over its chunks in a pool of lazy or the game's
    own memory once levels may be left out (texture_size), so those levels'
-   chunks can go (cut_drop); a window otherwise. */
-static NvnRange *range_get_tex(uint32_t slot, uint64_t off, uint64_t size)
+   chunks can go (cut_drop); a window otherwise. cut: the texture itself left
+   levels out, and its block keeps no page of them. */
+static NvnRange *range_get_tex(uint32_t slot, uint64_t off, uint64_t size, bool cut)
 {
     NvnPoolHost *h = &g_nvn.pools[slot - 1];
     /* Only pools of lazy memory the CPU fills (the game's texture data): a
@@ -5125,6 +5131,7 @@ static NvnRange *range_get_tex(uint32_t slot, uint64_t off, uint64_t size)
                 !(h->flags & (NVN_POOL_SHADER_CODE | NVN_POOL_COMPRESSIBLE | NVN_POOL_VIRTUAL |
                               NVN_POOL_PHYSICAL | NVN_POOL_CPU_NO_ACCESS)) &&
                 o2n_commit_inside(&g_o2n_commit, (uint64_t)(uintptr_t)h->cpu);
+    g_fine_align = cut ? O2N_COMMIT_PAGE : NVN_FINE;
     return range_make(slot, off, size, fine, 0);
 }
 
@@ -6112,7 +6119,8 @@ static void shader_seen(uint64_t addr, uint64_t size)
  *
  * The bytes of the levels a texture leaves out, [off, off + lead) of its
  * pool, are never read: their whole chunks are given back with their data,
- * as finalized pools are (lazy memory: unmapped; the game's own memory with
+ * as finalized pools are (lazy memory: unmapped, the parts of chunks at
+ * either end by page, o2n_commit_punch; the game's own memory with
  * own-memory reclaims: o2n_gb_drop). Chunks under a GPU block of the pool stay (the
  * kernel keeps memory a device maps). A touch maps a chunk again as zero.
  * Service thread, CUT_DELAY_NS after the texture's image is made: the game
@@ -6121,8 +6129,47 @@ static void shader_seen(uint64_t addr, uint64_t size)
  * Below CUT_DELAY_LOW free nothing waits. From WhiteCoreWebUI's fork
  * (74f6a6d), with a lower limit: Ocarina of Time plays with about 340 MiB
  * free, under that fork's 384. */
-static uint64_t g_cut_tex, g_cut_bytes, g_cut_given;
+static uint64_t g_cut_tex, g_cut_bytes, g_cut_given, g_cut_paged;
 static uint32_t g_cut_refused, g_cut_over;
+
+/* Lazy memory: the whole pages of [a, end) under no GPU block of the pool go,
+   a chunk at once where all of it does. Returns the bytes given back. */
+static uint64_t cut_drop_pages(const NvnPoolHost *h, uint64_t a, uint64_t end, uint64_t chunk)
+{
+    const uint64_t page = O2N_COMMIT_PAGE, cpu = (uint64_t)(uintptr_t)h->cpu;
+    const uint64_t lo = (a + page - 1) & ~(page - 1), hi = end & ~(page - 1);
+    uint64_t got = 0;
+    for (uint64_t ca = lo & ~(chunk - 1); ca < hi && chunk <= 64 * page; ca += chunk) {
+        if (!o2n_commit_mapped(&g_o2n_commit, ca)) {
+            continue;
+        }
+        const uint64_t from = lo > ca ? lo : ca, to = hi < ca + chunk ? hi : ca + chunk;
+        uint64_t busy = 0; /* a bit a page of the chunk */
+        for (const NvnRange *e = h->ranges; e; e = e->next) {
+            const uint64_t elo = cpu + e->lo > ca ? cpu + e->lo : ca;
+            const uint64_t ehi = cpu + e->hi < ca + chunk ? cpu + e->hi : ca + chunk;
+            for (uint64_t p = elo & ~(page - 1); p < ehi; p += page) {
+                busy |= 1ull << ((p - ca) / page);
+            }
+        }
+        if (!busy && to - from == chunk) {
+            got += o2n_commit_drop(&g_o2n_commit, ca, o2n_heap_unmap) == 0 ? chunk : 0;
+            continue;
+        }
+        for (uint64_t p = from; p < to;) {
+            uint64_t q = p;
+            while (q < to && !(busy >> ((q - ca) / page) & 1)) {
+                q += page;
+            }
+            if (q > p && o2n_commit_punch(&g_o2n_commit, p, q - p, o2n_heap_unmap) == 0) {
+                got += q - p;
+                __atomic_add_fetch(&g_cut_paged, q - p, __ATOMIC_RELAXED);
+            }
+            p = q > p ? q : p + page;
+        }
+    }
+    return got;
+}
 
 static void cut_drop_now(uint32_t slot, NvnPoolHost *h, uint64_t off, uint64_t lead)
 {
@@ -6135,19 +6182,15 @@ static void cut_drop_now(uint32_t slot, NvnPoolHost *h, uint64_t off, uint64_t l
     uint64_t chunk = lazy ? 1ull << c->shift : O2N_GB_CHUNK;
     uint64_t lo = (a + chunk - 1) & ~(chunk - 1), hi = (a + lead) & ~(chunk - 1);
     uint64_t got = 0, run = 0, run_lo = 0;
-    for (uint64_t ca = lo; ca <= hi; ca += chunk) {
+    if (lazy) {
+        got = cut_drop_pages(h, a, a + lead, chunk);
+    }
+    for (uint64_t ca = lo; !lazy && ca <= hi; ca += chunk) {
         bool take = ca < hi;
         for (const NvnRange *e = h->ranges; take && e; e = e->next) {
             uint64_t elo = (uint64_t)(uintptr_t)h->cpu + e->lo;
             uint64_t ehi = (uint64_t)(uintptr_t)h->cpu + e->hi;
             take = ca + chunk <= elo || ca >= ehi;
-        }
-        if (take && lazy) {
-            if (o2n_commit_mapped(c, ca) &&
-                o2n_commit_drop(&g_o2n_commit, ca, o2n_heap_unmap) == 0) {
-                got += chunk;
-            }
-            continue;
         }
         if (take) {
             if (!run) {
@@ -6715,9 +6758,10 @@ static void cut_log(void)
              __atomic_load_n(&g_cut_refused, __ATOMIC_RELAXED), g_cut_over, g_fine_blocks,
              (unsigned long)(g_fine_bytes >> 20));
     O2N_INFO("memory:   texture_size levels: %lu waited to be given back, %lu of them went early "
-             "(memory short), %lu stayed (texture or pool gone), %u wait now",
+             "(memory short), %lu stayed (texture or pool gone), %u wait now; %lu MiB went as "
+             "pages of chunks that keep the rest",
              (unsigned long)g_cut_delayed, (unsigned long)g_cut_early, (unsigned long)g_cut_stale,
-             g_cut_pend_n);
+             g_cut_pend_n, (unsigned long)(__atomic_load_n(&g_cut_paged, __ATOMIC_RELAXED) >> 20));
 }
 
 static void top_log(void)
@@ -7162,7 +7206,7 @@ static uint32_t tex_init(NvnCall *c)
     } else {
         /* Partial blocks, also in a shader code pool (its whole-pool
            address only names shaders). */
-        NvnRange *e = range_get_tex(h->pool, ioff, isize);
+        NvnRange *e = range_get_tex(h->pool, ioff, isize, t->cut != 0);
         if (e) {
             mb = e->mb;
             moff = ioff - e->lo;

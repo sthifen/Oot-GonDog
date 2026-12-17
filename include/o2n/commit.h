@@ -295,6 +295,17 @@ void o2n_commit_set_holes(O2nCommit *c, uint64_t *holes);
 
 /* True if the chunk at addr is marked as having pages a reclaim unmapped. */
 bool o2n_commit_has_holes(const O2nCommit *c, uint64_t addr);
+/* Gives back pages [addr, addr + size), page aligned and inside one mapped
+   chunk, whose content is no longer needed, and marks the chunk as having
+   holes: a touch, or o2n_commit_range, maps them again as zero. Returns 0, or
+   not 0 when nothing was given back. As with o2n_commit_drop, the caller
+   makes sure nothing uses the pages. */
+uint32_t o2n_commit_punch(O2nCommit *c, uint64_t addr, uint64_t size, O2nCommitMapFn unmap);
+/* Maps the pages of [addr, addr + size) that are missing in chunks with
+   holes, and only those: the chunks keep their other holes. False when the
+   range needs more than that (a chunk not mapped, packed or compressed, a map
+   that failed, another thread filling holes): o2n_commit_range then does it. */
+bool o2n_commit_hole_pages(O2nCommit *c, uint64_t addr, uint64_t size);
 /* Packed chunks (o2n/pack.h): the bitmap pointer's address and the hooks. */
 void o2n_commit_set_pack(O2nCommit *c, uint64_t **packed, uint32_t (*restore)(uint64_t chunk),
                          void (*discard)(uint64_t chunk));

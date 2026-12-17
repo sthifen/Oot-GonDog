@@ -279,6 +279,56 @@ uint32_t o2n_commit_drop(O2nCommit *c, uint64_t addr, O2nCommitMapFn unmap)
     return 0;
 }
 
+uint32_t o2n_commit_punch(O2nCommit *c, uint64_t addr, uint64_t size, O2nCommitMapFn unmap)
+{
+    if (!c->holes || !size || ((addr | size) & (O2N_COMMIT_PAGE - 1)) || addr + size < addr ||
+        !o2n_commit_mapped(c, addr) || !o2n_commit_inside(c, addr + size - 1) ||
+        ((addr - c->base) >> c->shift) != ((addr + size - 1 - c->base) >> c->shift)) {
+        return UINT32_MAX;
+    }
+    uint64_t idx = (addr - c->base) >> c->shift;
+    if (zrec(c, idx) || packed_set(c, idx)) {
+        return UINT32_MAX;
+    }
+    /* Marked before and after, as in o2n_commit_reclaim: a fill on another
+       thread may clear the mark in between. */
+    mark_hole(c, idx);
+    uint32_t rc = unmap(addr, size);
+    mark_hole(c, idx);
+    return rc;
+}
+
+bool o2n_commit_hole_pages(O2nCommit *c, uint64_t addr, uint64_t size)
+{
+    if (!c->holes || !size || addr + size < addr || !o2n_commit_inside(c, addr) ||
+        !o2n_commit_inside(c, addr + size - 1) ||
+        __atomic_load_n(&c->filling, __ATOMIC_ACQUIRE)) {
+        return false;
+    }
+    const uint64_t lo = addr & ~(uint64_t)(O2N_COMMIT_PAGE - 1);
+    const uint64_t hi = (addr + size + O2N_COMMIT_PAGE - 1) & ~(uint64_t)(O2N_COMMIT_PAGE - 1);
+    const uint64_t first = (lo - c->base) >> c->shift, last = (hi - 1 - c->base) >> c->shift;
+    bool any = false;
+    for (uint64_t idx = first; idx <= last; idx++) {
+        if (!bit_set(c, idx) || zrec(c, idx) || packed_set(c, idx)) {
+            return false;
+        }
+        any |= hole_set(c, idx);
+    }
+    for (uint64_t idx = first; any && idx <= last; idx++) {
+        if (!hole_set(c, idx)) {
+            continue;
+        }
+        const uint64_t a = c->base + (idx << c->shift), e = a + (1ULL << c->shift);
+        const uint64_t from = lo > a ? lo : a, to = hi < e ? hi : e;
+        if (c->map(from, to - from)) {
+            return false;
+        }
+    }
+    /* A fill that began meanwhile cleared a mark before its map. */
+    return !__atomic_load_n(&c->filling, __ATOMIC_ACQUIRE);
+}
+
 int32_t o2n_commit_zero_runs(const O2nCommit *c, uint64_t addr, uint32_t min_pages,
                              O2nAllZeroFn all_zero, O2nCommitRunFn cb, void *ctx)
 {
