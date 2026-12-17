@@ -33,6 +33,23 @@ class StillWind(unittest.TestCase):
         text = "a = cp_c3.data[7].y * 2.0;"
         self.assertEqual(sw.still(text), (text, 0, 0, 0))
 
+    LISTS=("x = 403.677948;\n"
+           "    temp_1 = (floatBitsToInt((temp_8 + temp_9) * 1.0) ^ floatBitsToInt(temp_9)) * 0xBB40E64D;\n"
+           "    temp_2 = (floatBitsToInt(fma(temp_8, temp_7, temp_9) * 1.0)) * 0xBB40E64D;\n"
+           "    temp_3 = temp_4;\n"
+           "    temp_5 = unpackUint2x32(ballotARB(((temp_3 & (temp_6 ? -1 : 0)) != 0))).x;\n"
+           "    temp_7 = unpackUint2x32(ballotARB((((!temp_6 ? -1 : 0) & temp_3) != 0))).x;\n")
+
+    def test_blades_left_out_by_place(self):
+        text,done=sw.thin(self.LISTS,0.5)
+        self.assertTrue(done)
+        self.assertIn("temp_3 = (uint(temp_2) * 0x9E3779B1u >> 24) < 128u ? (temp_4) : 0;",text)
+        self.assertEqual(text.count("ballotARB"),2)
+
+    def test_blades_whole_or_not_a_list(self):
+        self.assertEqual(sw.thin(self.LISTS,1.0),(self.LISTS,False))
+        self.assertEqual(sw.thin("x = 403.677948;\n",0.5),("x = 403.677948;\n",False))
+
 
 if __name__ == "__main__":
     unittest.main()

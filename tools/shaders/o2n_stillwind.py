@@ -1,6 +1,6 @@
 """Rebuilds Ocarina of Time's plant compute shaders so that the plants stand still, into a fix pack.
 
-usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--far F] [--uam PATH] [--gfx-scratch-max N]
+usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--far F] [--keep K] [--uam PATH] [--gfx-scratch-max N]
 
 The plants are bent by compute shaders (ApplicationPackage). About 130 of them have the
 wind's waves, and which ones run depends on the place, so every shader of the work dir is looked at
@@ -8,7 +8,9 @@ wind's waves, and which ones run depends on the place, so every shader of the wo
 - row 7 of uniform buffer 3: the wind's strength (x), phase (y) and direction (z, w);
 - a texture around the camera with the push of things that pass (x, y) and its height (w).
 Phase and direction are set to one value, strength and push to 0. --far F multiplies the distance up to
-which plants are drawn (w of row 16); they fade out over the last 10 units as before. The work dir
+which plants are drawn (w of row 16); they fade out over the last 10 units as before. --keep K (0 to 1) leaves
+only that part of the grass blades in the lists the mesh shaders draw: the shaders that write them hash
+each blade's place in the world, so the same ones stay wherever the camera is. The work dir
 must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the source tree; it
 holds game data.
 """
@@ -33,6 +35,30 @@ PUSH = re.compile(r"( = textureLod\(cp_t_tcb_8, [^;]*, 0\.0\)\.xyw);")
 FAR = "cp_c3.data[16].w"
 
 
+# The grass lists' last step: M holds -1 for a blade that is drawn, then two ballots sort the blades into
+# the two lists.
+DRAWN = re.compile(r"unpackUint2x32\(ballotARB\(\(\((temp_\d+) & \((temp_\d+) \? -1 : 0\)\) != 0\)\)\)\.x;\n"
+                   r"\s*temp_\d+ = unpackUint2x32\(ballotARB\(\(\(\(!\2 \? -1 : 0\) & \1\) != 0\)\)\)\.x;")
+HASH = re.compile(r"\n\s*(temp_\d+) = ([^;\n]*) \* 0xBB40E64D;")
+CLUSTER = re.compile(r"\(floatBitsToInt\(\(temp_\d+ \+ temp_\d+\) \*")  # the clump's hash, not the blade's
+
+
+def thin(glsl, keep):
+    """(the shader with part of the blades, whether it is one of those that write the lists)."""
+    m = DRAWN.search(glsl)
+    if keep >= 1.0 or not m or WAVES not in glsl:
+        return glsl, False
+    blade = [h.group(1) for h in HASH.finditer(glsl) if not CLUSTER.match(h.group(2))]
+    if len(blade) != 1:
+        raise ValueError("%d hashes of a blade's place" % len(blade))
+    last = re.compile(r"(\n\s*%s = )([^;\n]*);" % m.group(1))
+    if len(last.findall(glsl)) != 1:
+        raise ValueError("the blades' mask is set in more than one place")
+    # Other bits than the game's own four uses of the hash.
+    mine = "(uint(%s) * 0x9E3779B1u >> 24) < %du" % (blade[0], round(keep * 256))
+    return last.sub(lambda g: "%s%s ? (%s) : 0;" % (g.group(1), mine, g.group(2)), glsl), True
+
+
 def still(glsl, far=1.0):
     """(the shader with no wind and no push, reads of the clock, reads of the push, of the distance)."""
     if WAVES not in glsl:
@@ -54,6 +80,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--uam", default=os.path.join(HERE, "..", "..", "external", "bin", "o2n-uam"))
     ap.add_argument("--far", type=float, default=1.0)
+    ap.add_argument("--keep", type=float, default=1.0)
     ap.add_argument("--gfx-scratch-max", type=lambda s: int(s, 0))
     opts = ap.parse_args()
     sp.GFX_SCRATCH_MAX = opts.gfx_scratch_max
@@ -64,6 +91,7 @@ def main():
         text, n, push, dist = still(rf.read_glsl(opts.work, key), opts.far)
         if not n:
             return None
+        text, thinned = thin(text, opts.keep)
         src, dst = os.path.join(out, key + ".glsl"), os.path.join(out, key + ".dksh")
         with open(src, "w") as f:
             f.write(text)
@@ -71,14 +99,14 @@ def main():
         if r.returncode != 0:
             sys.exit("%s: uam: %s" % (key, (r.stdout + r.stderr)[:400]))
         with open(os.path.join(opts.work, "glsl", key + ".json")) as m, open(dst, "rb") as f:
-            return key, sp.entry(json.load(m), f.read())[0], n, push, dist
+            return key, sp.entry(json.load(m), f.read())[0], n, push, dist, thinned
 
     work = sorted({f[:16] for f in os.listdir(os.path.join(opts.work, "glsl")) if f.endswith(".json")})
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         done = [d for d in pool.map(build, work) if d]
-    for key, entry, n, push, dist in done:
+    for key, entry, n, push, dist, thinned in done:
         entries[key] = entry
-        print("%s: %d reads of the clock, %d of the push, %d of the distance" % (key, n, push, dist))
+        print("%s: %d reads of the clock, %d of the push, %d of the distance%s" % (key, n, push, dist, "; blades left out" if thinned else ""))
     if not done:
         sys.exit("no shader with the waves in the work dir")
     keys = sorted(entries, key=lambda k: int(k, 16))
