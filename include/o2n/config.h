@@ -1126,6 +1126,12 @@ typedef struct {
        every_bad_line; the boot refuses. */
     O2nEvery every[O2N_EVERY_LINES];
     uint32_t every_n, every_bad_line;
+    /* gpu_log_textures = <key> ... (at most 8): now and then, the textures that
+       the draws of these vertex shaders read, with the levels left out of each,
+       and the first rows of their uniform buffers. A bad line sets
+       log_tex_bad_line; the boot refuses. */
+    uint64_t log_tex[8];
+    uint32_t log_tex_n, log_tex_bad_line;
     /* gpu_dispatch_hold = <n> <key> ... (at most O2N_HOLD_KEYS keys, over
        several lines of one n; n from 2 to 60): this round of compute runs in
        one frame of n, and the updates that set its counters back are left out

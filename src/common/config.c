@@ -1969,6 +1969,11 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->every_bad_line) {
                 gi->every_bad_line = lineno;
             }
+        } else if (strcmp(key, "gpu_log_textures") == 0) {
+            if ((!o2n_bisect_add_keys(val, gi->log_tex, &gi->log_tex_n, 8) || !*val) &&
+                !gi->log_tex_bad_line) {
+                gi->log_tex_bad_line = lineno;
+            }
         } else if (strcmp(key, "gpu_dispatch_hold") == 0) {
             /* <n> <key> ...: the same n on each line. */
             char *end = NULL;

@@ -2164,6 +2164,10 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              "compute shader keys, at most 8 such lines",
              O2N_GAME_INFO_NAME, gi->every_bad_line);
     }
+    if (gi->log_tex_bad_line) {
+        FAIL("%s line %u: gpu_log_textures takes 1 to 8 16-digit vertex shader keys",
+             O2N_GAME_INFO_NAME, gi->log_tex_bad_line);
+    }
     if (gi->hold_bad_line) {
         FAIL("%s line %u: gpu_dispatch_hold takes a number from 2 to 60, then 16-digit compute "
              "shader keys, at most %u over lines of the same number",
@@ -3003,6 +3007,9 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         o2n_nvn_set_every(gi->every, gi->every_n);
         O2N_INFO("%s: gpu_dispatch_every: %u round(s) of compute are made in one frame of some",
                  O2N_GAME_INFO_NAME, gi->every_n);
+    }
+    if (gi->log_tex_n) {
+        o2n_nvn_set_log_textures(gi->log_tex, gi->log_tex_n);
     }
     if (gi->hold_n) {
         o2n_nvn_set_hold(gi->hold, gi->hold_n, gi->hold_every);

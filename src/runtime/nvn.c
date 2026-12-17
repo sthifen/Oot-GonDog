@@ -4682,7 +4682,13 @@ static uint32_t tex_cut(const NvnTex *t, const DkImageLayout *full, uint64_t *sk
     bool compressed = f->image >= DkImageFormat_RGB_BC1 &&
                       f->image <= DkImageFormat_RGBA_ASTC_12x12_sRGB;
     bool depth = f->image >= DkImageFormat_S8 && f->image <= DkImageFormat_ZF32_X24S8;
-    if (depth || (!t->has_layout && !compressed) ||
+    /* Numbers, not a picture: a height map at half its size gives two
+       vertices in a row one height, and its edges no longer meet the next
+       tile's. */
+    bool data = f->image == DkImageFormat_R16_Unorm || f->image == DkImageFormat_R16_Float ||
+                f->image == DkImageFormat_R32_Float || f->image == DkImageFormat_RG16_Unorm ||
+                f->image == DkImageFormat_RG16_Float;
+    if (depth || data || (!t->has_layout && !compressed) ||
         (t->flags & (NVN_TEX_LINEAR | NVN_TEX_LINEAR_RENDER_TARGET | NVN_TEX_COMPRESSIBLE |
                      NVN_TEX_DISPLAY | NVN_TEX_VIDEO_DECODE)) ||
         ((t->flags & NVN_TEX_IMAGE) && !compressed) ||

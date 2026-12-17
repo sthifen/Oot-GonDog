@@ -12418,8 +12418,103 @@ static inline void fold_copy(NvnQueueHost *q, uint32_t c)
     }
 }
 
+/* gpu_log_textures (o2n/config.h): LTEX_DRAWS draws of the listed vertex
+   shaders in one frame of LTEX_EVERY, LTEX_TIMES times. Service thread. */
+#define LTEX_DRAWS 40u
+#define LTEX_EVERY 400u
+#define LTEX_TIMES 8u
+static uint64_t g_ltex[8];
+static uint32_t g_ltex_n, g_ltex_draws, g_ltex_times;
+static uint64_t g_ltex_at;
+
+void o2n_nvn_set_log_textures(const uint64_t *keys, uint32_t n)
+{
+    g_ltex_n = n < 8 ? n : 8;
+    memcpy(g_ltex, keys, g_ltex_n * sizeof(keys[0]));
+}
+
+static void log_textures(const NvnQueueHost *q, const NvnShader *s)
+{
+    const NvnReplayState *rs = &q->rs;
+    bool listed = false;
+    for (uint32_t i = 0; i < g_ltex_n; i++) {
+        listed |= s->key == g_ltex[i];
+    }
+    if (!listed) {
+        return;
+    }
+    if (g_presents_seen != g_ltex_at) {
+        if (g_ltex_times >= LTEX_TIMES || (g_ltex_at && g_presents_seen - g_ltex_at < LTEX_EVERY)) {
+            return;
+        }
+        g_ltex_at = g_presents_seen;
+        g_ltex_times++;
+        g_ltex_draws = 0;
+    }
+    if (g_ltex_draws >= LTEX_DRAWS) {
+        return;
+    }
+    const uint32_t d = g_ltex_draws++;
+    for (uint32_t k = 0; k < s->ncbuf; k++) {
+        const uint32_t bank = s->cbuf[k].slot;
+        if (bank < O2N_PACK_CBUF_GAME || bank >= O2N_PACK_CBUF_GAME + 16) {
+            continue;
+        }
+        const uint64_t *b = rs->ubo[0][bank - O2N_PACK_CBUF_GAME];
+        const uint32_t n = b[1] < 128 ? (uint32_t)(b[1] / 4) : 32u;
+        const float *w = b[0] && n ? (const float *)(const void *)gpu_cpu_any(b[0], n * 4u) : NULL;
+        char t[520];
+        size_t o = 0;
+        t[0] = 0;
+        for (uint32_t i = 0; w && i < n && o + 16 < sizeof(t); i++) {
+            float v;
+            memcpy(&v, w + i, sizeof(v));
+            o += (size_t)snprintf(t + o, sizeof(t) - o, "%s%.5g", i % 4 ? " " : " | ", (double)v);
+        }
+        O2N_INFO("NVN: log textures: present %lu draw %u shader %016lx bank %u at 0x%lx%s",
+                 (unsigned long)g_presents_seen, d, (unsigned long)s->key, bank,
+                 (unsigned long)b[0], w ? t : " not readable");
+    }
+    for (uint32_t k = 0; k < s->ntex; k++) {
+        const uint32_t sl = s->tex[k].slot;
+        if (sl & O2N_PACK_TEX_FROM_IMAGE) {
+            continue;
+        }
+        const uint32_t h = (uint32_t)rs->tex[0][sl & 31], id = h & 0xFFFFFu;
+        const uint32_t *w = tic_words(rs, id);
+        const uint64_t a = w ? tic_addr(w) : 0;
+        const NvnTexHost *t = NULL;
+        for (uint32_t i = 1; a && i <= NVN_TEX_BLOCK * NVN_TEX_BLOCKS && !t; i++) {
+            const NvnTexHost *x = nvn_tex_host(i);
+            if (!x) {
+                i += NVN_TEX_BLOCK - 1;
+            } else if (x->ok && !x->fini && a >= x->gpu && a < x->gpu + x->bytes) {
+                t = x;
+            }
+        }
+        O2N_INFO("NVN: log textures: present %lu draw %u shader %016lx slot %u handle 0x%08x "
+                 "words %08x %08x %08x %08x %08x %08x %08x %08x: %ux%u, %u layers, %u levels, "
+                 "format 0x%x, %u levels left out, at +0x%lx",
+                 (unsigned long)g_presents_seen, d, (unsigned long)s->key, sl, h, w ? w[0] : 0,
+                 w ? w[1] : 0, w ? w[2] : 0, w ? w[3] : 0, w ? w[4] : 0, w ? w[5] : 0,
+                 w ? w[6] : 0, w ? w[7] : 0, t ? t->width : 0, t ? t->height : 0,
+                 t ? t->layers : 0, t ? t->levels : 0, t ? t->format : 0, t ? t->cut : 0,
+                 (unsigned long)(t ? a - t->gpu : 0));
+    }
+}
+
 static bool draw_ready(NvnQueueHost *q, uint32_t prim)
 {
+    if (g_ltex_n) {
+        const NvnProgHost *p =
+            q->rs.gprog[DkStage_Vertex] ? nvn_prog_host(q->rs.gprog[DkStage_Vertex]) : NULL;
+        for (uint32_t i = 0; p && p->state == 1 && i < p->n; i++) {
+            if (p->sh[i] && p->sh[i]->dk_stage == DkStage_Vertex) {
+                log_textures(q, p->sh[i]);
+                break;
+            }
+        }
+    }
     /* A vertex shader, and every bound graphics stage's program loaded.
        Checked again only after a graphics bind (bind_program) or a change of
        any program's state (g_prog_gen): draws far outnumber program
@@ -15639,6 +15734,7 @@ static void mb_window_log(uint64_t frames)
     g_mb_batches = g_mb_draws = g_mb_ind_draws = 0;
 }
 
+static void hold_args(uint64_t a);
 static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
 {
     NvnReplayState *rs = &q->rs;
@@ -15647,6 +15743,7 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
     if (!r->ind && !r->count) {
         return;
     }
+    hold_args(r->ind);
     NvnProgHost *p = nvn_prog_host(rs->mprog);
     if (!p || p->state != 1 || !p->mi.mesh_i) {
         mesh_skip(q, p, "no program with a mesh shader is bound");
@@ -23971,13 +24068,31 @@ static bool hold_dispatch(const NvnQueueHost *q, const NvnShader *cs, uint64_t a
     }
     for (uint32_t i = 0; i < cs->nsbuf; i++) {
         const uint32_t slot = cs->sbuf[i].slot;
-        if (slot < 16) {
-            const uint64_t *b = q->rs.ssbo[NVN_STAGE_COMPUTE][slot];
+        /* A storage buffer, or one whose address is a uniform buffer's (bind). */
+        const bool from_ubo = slot != O2N_SBUF_NONE && (slot & ~15u) == O2N_PACK_SBUF_FROM_UBO;
+        if (from_ubo || slot < 16) {
+            const uint64_t *b = from_ubo ? q->rs.ubo[NVN_STAGE_COMPUTE][slot & 15u]
+                                         : q->rs.ssbo[NVN_STAGE_COMPUTE][slot];
             o2n_hold_buffer(&g_hold, b[0], b[1], false);
         }
     }
     o2n_hold_buffer(&g_hold, args, args ? 12 : 0, true);
     return false;
+}
+
+/* The arguments of an indirect mesh draw, when they lie in a buffer of the
+   round that ran: the game has to set them back too (o2n/hold.h). */
+static void hold_args(uint64_t a)
+{
+    if (!g_hold.n || g_hold.skip || !a) {
+        return;
+    }
+    for (uint32_t i = 0; i < g_hold.now_n; i++) {
+        if (!g_hold.now[i].args && o2n_hold_over(&g_hold.now[i], a, 12)) {
+            o2n_hold_buffer(&g_hold, a, 12, true);
+            return;
+        }
+    }
 }
 
 static void hold_log(uint64_t n)

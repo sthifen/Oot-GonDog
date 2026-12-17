@@ -3,8 +3,9 @@
 usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--uam PATH] [--gfx-scratch-max N]
 
 The plants are bent by compute shaders (ApplicationPackage, SHAB@0xfe3000) whose waves all run on
-one number, y of row 7 of uniform buffer 3: the wind's phase from 0 to 1. With it fixed, plants
-keep the bend of that moment and stand still; their place, size, distance and the test for what is in
+one number, y of row 7 of uniform buffer 3: the wind's phase from 0 to 1. The same row
+holds the wind's strength (x) and direction (z, w), which change with the place and the weather:
+with the clock alone fixed, plants still leaned to and fro. With no wind they stand still; their place, size, distance and the test for what is in
 sight do not read it. The work dir must be of the game's profile (o2n_shbuild.py --profile) and may
 hold only these shaders. Write the pack outside the source tree; it holds game data.
 """
@@ -22,12 +23,16 @@ import o2n_shpack as sp  # noqa: E402
 
 KEYS = """510c344f1b4e4e55 58f47abfa0a84773 5a2e37058f21c8a5 60dd0e6eac91f712 83df46a0b1b379b4
 88ad7608996cac4a 92247831f700213f cee08c634ef1f343 e855420a39e60874 ef4bdc971d323ee0""".split()
-CLOCK, STILL = "cp_c3.data[7].y", "0.37"
+CLOCK = "cp_c3.data[7].y"
+STILL = {CLOCK: "0.37", "cp_c3.data[7].x": "0.0", "cp_c3.data[7].z": "0.0", "cp_c3.data[7].w": "0.0"}
 
 
 def still(glsl):
-    """(the shader with the clock at one value, how many reads)."""
-    return glsl.replace(CLOCK, STILL), glsl.count(CLOCK)
+    """(the shader with the clock at one value and no wind, how many reads of the clock)."""
+    n = glsl.count(CLOCK)
+    for what, value in STILL.items():
+        glsl = glsl.replace(what, value)
+    return glsl, n
 
 
 def main():

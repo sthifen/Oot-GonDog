@@ -400,6 +400,8 @@ void o2n_nvn_set_fog_grid(uint32_t percent, bool alternate);
 void o2n_nvn_set_fog_flat(bool on);
 /* gpu_dispatch_every (o2n/config.h, o2n/every.h). */
 void o2n_nvn_set_every(const O2nEvery *lines, uint32_t n);
+/* gpu_log_textures (o2n/config.h). */
+void o2n_nvn_set_log_textures(const uint64_t *keys, uint32_t n);
 /* gpu_dispatch_hold (o2n/config.h, o2n/hold.h). */
 void o2n_nvn_set_hold(const uint64_t *keys, uint32_t n, uint32_t every);
 void o2n_nvn_set_queue_times(bool on);
