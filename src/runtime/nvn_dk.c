@@ -14294,8 +14294,8 @@ static void rc_end(NvnQueueHost *q, bool on)
    First queue, service thread only. */
 #define HP_MODELS 4096u /* a power of two */
 #define HP_PROBES 16u
-#define HP_COPIES 8u
-#define HP_OLD 900u /* frames after which an entry can go to another model */
+#define HP_COPIES 16u
+#define HP_OLD 120u /* frames after which an entry can go to another model */
 #define HP_LOW 3u
 #define HP_LOW_BIG 40u
 #define HP_BIG 4u /* times the limit */
@@ -14322,7 +14322,7 @@ static uint32_t g_hp_chmask = UINT32_MAX; /* the game's colour write mask */
 enum { HP_OUT, HP_OPEN, HP_DRAW, HP_LEAVE, HP_BLIND };
 static uint32_t g_hp_mode, g_hp_slot = HP_NONE;
 static struct {
-    uint64_t pieces, left, blind, tried, shown, hid, many, full, lost;
+    uint64_t pieces, left, blind, tried, shown, hid, many, full, lost, fresh;
 } g_hp_w;
 
 void o2n_nvn_set_hide_pieces(uint32_t n)
@@ -14401,6 +14401,7 @@ static HpModel *hp_find(uint64_t key, uint32_t now)
     }
     if (spare) {
         memset(spare, 0, sizeof(*spare));
+        g_hp_w.fresh++;
         spare->key = key;
         spare->gen = now - 2u; /* not the frame before */
     }
@@ -14456,12 +14457,15 @@ static uint32_t hp_draw(const NvnQueueHost *q, const RecDrawIdx *r)
     if (rs->render_cond || rs->unshown || !rs->have_ds || !hp_make()) {
         return g_hp_mode;
     }
-    uint64_t ds;
-    memcpy(&ds, &rs->ds, sizeof(ds));
+    /* Its fields one by one: the game leaves the other bits as they were in
+       memory, and with them every frame's models looked new. */
+    const uint32_t ds = rs->ds.depthTestEnable | (uint32_t)rs->ds.depthWriteEnable << 1 |
+                        (uint32_t)rs->ds.stencilTestEnable << 2 |
+                        (uint32_t)rs->ds.depthCompareOp << 4;
     const uint64_t w[7] = {r->ib,
                            rs->vbuf_addr[0],
                            (uint64_t)r->count << 32 | r->instances,
-                           (uint64_t)(uint32_t)r->base_vertex << 32 | r->base_instance,
+                           (uint32_t)r->base_vertex,
                            (uint64_t)(uint32_t)rs->vp[0].width << 32 | (uint32_t)rs->vp[0].height,
                            (uint64_t)r->prim << 32 | rs->last_rt.ncolor,
                            ds};
@@ -14541,11 +14545,12 @@ static void hp_window_log(uint64_t frames)
     }
     O2N_INFO("frame pacing: gpu_hide_pieces under %u pixels: of %lu counted pieces a frame, %lu left "
              "out and %lu tried out of sight (%lu tries); %lu past %u copies of a model and %lu with "
-             "no room always drawn; models hidden %lu times, shown again %lu, %lu tries lost",
+             "no room always drawn; %lu new models; models hidden %lu times, shown again %lu, %lu tries lost",
              g_hp_px, (unsigned long)(g_hp_w.pieces / frames),
              (unsigned long)(g_hp_w.left / frames), (unsigned long)(g_hp_w.blind / frames),
              (unsigned long)(g_hp_w.tried / frames), (unsigned long)(g_hp_w.many / frames),
-             HP_COPIES, (unsigned long)(g_hp_w.full / frames), (unsigned long)g_hp_w.hid,
+             HP_COPIES, (unsigned long)(g_hp_w.full / frames), (unsigned long)g_hp_w.fresh,
+             (unsigned long)g_hp_w.hid,
              (unsigned long)g_hp_w.shown, (unsigned long)g_hp_w.lost);
     memset(&g_hp_w, 0, sizeof(g_hp_w));
 }
