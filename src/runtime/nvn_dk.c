@@ -2897,7 +2897,9 @@ static bool g_skip_last; /* draw_ready refused the draw for gpu_skip */
 static uint64_t g_skip_mesh_by[O2N_SKIP_MAX];
 static bool g_skip_show;
 /* What the D-pad's left and right are showing (skip_toggle): 0 the game as
-   set up, 1 with nothing left out for being hidden, 2 gpu_skip's work too. */
+   set up, 1 without the mesh draws' quick paths (batches, index buffers,
+   gpu_mesh_cull, gpu_mesh_hidden, gpu_mesh_cond), 2 gpu_skip's work and what
+   gpu_hide_pieces leaves out too. */
 static uint32_t g_show_mode;
 void o2n_nvn_set_skip(const uint64_t *keys, uint32_t n)
 {
@@ -14374,7 +14376,7 @@ static bool hp_make(void)
 static void hp_reset(const NvnQueueHost *q)
 {
     if (g_hp_px && q == &g_nvn.queues[0]) {
-        g_hp_mode = g_show_mode ? HP_OUT : HP_OPEN;
+        g_hp_mode = g_show_mode == 2 ? HP_OUT : HP_OPEN;
         g_hp_slot = HP_NONE;
     }
 }
@@ -15828,7 +15830,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
     const uint32_t tpw = p->mi.t_payload / 4u, pv = (uint32_t)p->mi.max_p * p->mi.verts;
     const uint32_t vper = (uint32_t)p->mi.max_v * p->mi.words * 4u, iper = pv * 4u;
     uint32_t alone = MB_ALONE_N;
-    if (!g_mesh_batch) {
+    if (!g_mesh_batch || g_show_mode) {
         alone = MB_ALONE_OFF;
     } else if (r->ind && !g_mb_ind) {
         alone = MB_ALONE_IND;
@@ -16343,7 +16345,7 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
     NvnShader *ps = rs->gover[DkStage_Fragment]
                         ? NULL
                         : mesh_stage_shader(rs->gprog[DkStage_Fragment], DkStage_Fragment);
-    NvnShader *vsi = g_mesh_indexed && p->mi.verts == 3 ? mesh_vsi(ms) : NULL;
+    NvnShader *vsi = g_mesh_indexed && !g_show_mode && p->mi.verts == 3 ? mesh_vsi(ms) : NULL;
     if (vsi && vsi->scratch <= q->scratch) {
         vs = vsi;
     } else {
@@ -16661,7 +16663,7 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
                 g_tt_d[td].copy = 1;
             }
         }
-        if (g_mesh_cull) {
+        if (g_mesh_cull && !g_show_mode) {
             mesh_cull(cb, p, ms, par, gpu_n, n, bvtx, bidx, vsi != NULL);
         }
         tt_mark(cb, td, 4);
@@ -20621,8 +20623,8 @@ static void skip_toggle(uint64_t n)
         }
         O2N_INFO("NVN: shown (D-pad left and right) from present %lu: %s", (unsigned long)n,
                  g_show_mode == 0   ? "0, as set up"
-                 : g_show_mode == 1 ? "1, what is hidden too"
-                                    : "2, what is hidden and gpu_skip's work too");
+                 : g_show_mode == 1 ? "1, without the mesh draws' quick paths"
+                                    : "2, and what gpu_skip and gpu_hide_pieces leave out");
     }
     held = now;
 }
@@ -24892,7 +24894,7 @@ static void state_op(NvnQueueHost *q, const RecWords *r)
            first. */
         g_rc_sets_window++;
         uint64_t a = r->n > 3 ? (uint64_t)r->words[2] | (uint64_t)r->words[3] << 32 : 0;
-        if (!g_render_cond || g_show_mode) {
+        if (!g_render_cond) {
             /* Off: draws always (a condition set while it was on ends). */
             rc_off(q);
             rs->render_off = 0;
