@@ -2173,6 +2173,10 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              "shader keys, at most %u over lines of the same number",
              O2N_GAME_INFO_NAME, gi->hold_bad_line, O2N_HOLD_KEYS);
     }
+    if (gi->hide_pieces_bad_line) {
+        FAIL("%s line %u: gpu_hide_pieces takes off or a number from 2 to 16",
+             O2N_GAME_INFO_NAME, gi->hide_pieces_bad_line);
+    }
     if (gi->mesh_thin_bad_line) {
         FAIL("%s line %u: gpu_mesh_thin takes a number from 2 to 255, then 16-digit mesh shader "
              "keys (64 in all)",
@@ -3292,6 +3296,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("%s: gpu_kick_split on: the GPU driver gets command entries in parts of 512 "
                  "(can hang a game)",
                  O2N_GAME_INFO_NAME);
+    }
+    if (gi->hide_pieces) {
+        o2n_nvn_set_hide_pieces(gi->hide_pieces);
+        O2N_INFO("%s: gpu_hide_pieces: a piece that showed no pixel is tried again one frame in %u",
+                 O2N_GAME_INFO_NAME, gi->hide_pieces);
     }
     if (gi->mesh_thin_n) {
         o2n_nvn_set_mesh_thin(gi->mesh_thin, gi->mesh_thin_by, gi->mesh_thin_n);

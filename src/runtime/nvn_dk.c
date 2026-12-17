@@ -14275,6 +14275,192 @@ static void rc_end(NvnQueueHost *q, bool on)
     }
 }
 
+/* gpu_hide_pieces (o2n/config.h). Zelda counts the samples of each piece in
+   its depth pass (a reset, the draw, a report) and draws its colour only if
+   some passed, but the depth pass itself draws every piece every frame. Here
+   the count also goes to a slot of the runtime's own, one a piece, and until
+   the piece is tried again its depth draw goes under the GPU's condition that
+   the slot is not 0. The game's count is then 0 as well, so its colour draw
+   stays out with it. No wait and no read back: the count is a frame old or
+   more. A piece is known by its buffers, its range and the viewport's size;
+   one drawn more than once a frame (copies of one model) cannot be told
+   apart and is always drawn, and so is one not drawn the frame before.
+   First queue, service thread only. */
+#define HP_SLOTS 8192u /* a power of two */
+#define HP_PROBES 16u
+#define HP_OLD 900u /* frames after which a slot can go to another piece */
+#define HP_BYTES (HP_SLOTS * 16u)
+#define HP_NONE UINT32_MAX
+static struct {
+    uint64_t key;
+    uint32_t gen, tested; /* the last frames it was drawn in and tried in */
+    uint16_t n, before;   /* times in frame gen, and in the one before it */
+} g_hp[HP_SLOTS];
+static uint32_t g_hp_every;
+static int g_hp_state; /* 0 not made, 1 in use, 2 no block */
+static DkMemBlock g_hp_mb;
+static const volatile uint64_t *g_hp_cpu;
+static DkGpuAddr g_hp_gpu;
+static bool g_hp_open;                 /* in a count, nothing drawn yet */
+static uint32_t g_hp_test = HP_NONE;   /* the slot this count's report goes to */
+static uint32_t g_hp_cond = HP_NONE;   /* the slot its draws depend on */
+static struct {
+    uint64_t pieces, tested, conds, hidden, copies, full;
+} g_hp_w;
+
+void o2n_nvn_set_hide_pieces(uint32_t n)
+{
+    g_hp_every = n;
+}
+
+static bool hp_make(void)
+{
+    if (!g_hp_state) {
+        g_hp_state = 2;
+        DkMemBlockMaker mm;
+        dkMemBlockMakerDefaults(&mm, g_nvn.dev, HP_BYTES);
+        mm.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuUncached;
+        g_hp_mb = memblock_create(&mm);
+        if (!g_hp_mb) {
+            O2N_ERR("NVN: gpu_hide_pieces: no memory block for the counts; every piece is drawn");
+            return false;
+        }
+        memset(dkMemBlockGetCpuAddr(g_hp_mb), 0xFF, HP_BYTES);
+        g_hp_cpu = dkMemBlockGetCpuAddr(g_hp_mb);
+        g_hp_gpu = dkMemBlockGetGpuAddr(g_hp_mb);
+        g_hp_state = 1;
+    }
+    return g_hp_state == 1;
+}
+
+/* The game set the sample count back to 0: a piece begins. */
+static void hp_reset(const NvnQueueHost *q)
+{
+    if (g_hp_every && q == &g_nvn.queues[0]) {
+        g_hp_open = true;
+        g_hp_test = g_hp_cond = HP_NONE;
+    }
+}
+
+/* Other work in the count (a mesh draw, an indirect one): left as it is. */
+static void hp_other(const NvnQueueHost *q)
+{
+    if (q == &g_nvn.queues[0]) {
+        g_hp_open = false;
+        g_hp_test = HP_NONE;
+    }
+}
+
+/* The game's report of the count. */
+static void hp_report(NvnQueueHost *q)
+{
+    if (q != &g_nvn.queues[0]) {
+        return;
+    }
+    if (g_hp_test != HP_NONE) {
+        dkCmdBufReportCounter(q->cb, DkCounter_SamplesPassed, g_hp_gpu + g_hp_test * 16u);
+    }
+    g_hp_open = false;
+    g_hp_test = g_hp_cond = HP_NONE;
+}
+
+static uint32_t hp_slot(uint64_t key, uint32_t now)
+{
+    uint32_t spare = HP_NONE;
+    for (uint32_t i = 0; i < HP_PROBES; i++) {
+        const uint32_t k = ((uint32_t)(key >> 32) + i) & (HP_SLOTS - 1u);
+        if (g_hp[k].key == key) {
+            return k;
+        }
+        if (spare == HP_NONE && (!g_hp[k].key || now - g_hp[k].gen > HP_OLD)) {
+            spare = k;
+        }
+    }
+    if (spare != HP_NONE) {
+        memset(&g_hp[spare], 0, sizeof(g_hp[spare]));
+        g_hp[spare].key = key;
+        g_hp[spare].gen = now - 2u; /* not the frame before */
+    }
+    return spare;
+}
+
+/* Right before an indexed draw: the first of a count picks what is done with
+   the count. True: the GPU's condition is set (rc_end takes it off). */
+static bool hp_begin(NvnQueueHost *q, const RecDrawIdx *r)
+{
+    const NvnReplayState *rs = &q->rs;
+    if (!g_hp_every || q != &g_nvn.queues[0]) {
+        return false;
+    }
+    if (g_hp_open) {
+        g_hp_open = false;
+        if (rs->render_cond || !hp_make()) {
+            return false;
+        }
+        const uint64_t w[6] = {r->ib,
+                               rs->vbuf_addr[0],
+                               (uint64_t)r->count << 32 | r->instances,
+                               (uint64_t)(uint32_t)r->base_vertex << 32 | r->base_instance,
+                               (uint64_t)(uint32_t)rs->vp[0].width << 32 |
+                                   (uint32_t)rs->vp[0].height,
+                               r->prim};
+        uint64_t key = 0xcbf29ce484222325ull;
+        for (uint32_t i = 0; i < 6; i++) {
+            key = (key ^ w[i]) * 0x9E3779B97F4A7C15ull;
+            key ^= key >> 29;
+        }
+        key |= 1u;
+        const uint32_t now = g_shown_gen, k = hp_slot(key, now);
+        g_hp_w.pieces++;
+        if (k == HP_NONE) {
+            g_hp_w.full++;
+            return false;
+        }
+        if (g_hp[k].gen != now) {
+            g_hp[k].before = now - g_hp[k].gen == 1u ? g_hp[k].n : 0;
+            g_hp[k].gen = now;
+            g_hp[k].n = 0;
+        }
+        g_hp[k].n++;
+        const bool alone = g_hp[k].n == 1 && g_hp[k].before == 1;
+        if (g_hp[k].n > 1 || g_hp[k].before > 1) {
+            g_hp_w.copies++;
+        }
+        /* The slots' turns are spread over the frames. */
+        if (g_hp[k].n == 1 && (!alone || now - g_hp[k].tested >= g_hp_every ||
+                               (now + k) % g_hp_every == 0)) {
+            g_hp[k].tested = now;
+            g_hp_test = k;
+            g_hp_w.tested++;
+        } else if (alone) {
+            g_hp_cond = k;
+            g_hp_w.conds++;
+            g_hp_w.hidden += g_hp_cpu[k * 2u] == 0;
+        }
+    }
+    if (g_hp_cond == HP_NONE || rs->render_cond) {
+        return false;
+    }
+    /* 2: if the value there is not 0. */
+    o2n_dkCmdBufSetRenderEnable(q->cb, 2, g_hp_gpu + g_hp_cond * 16u);
+    return true;
+}
+
+static void hp_window_log(uint64_t frames)
+{
+    if (!g_hp_every || !frames) {
+        return;
+    }
+    O2N_INFO("frame pacing: gpu_hide_pieces %u: of %lu counted pieces a frame, %lu tried, %lu under "
+             "their last count (%lu of them hidden); %lu copies of one model always drawn, %lu with "
+             "no slot",
+             g_hp_every, (unsigned long)(g_hp_w.pieces / frames),
+             (unsigned long)(g_hp_w.tested / frames), (unsigned long)(g_hp_w.conds / frames),
+             (unsigned long)(g_hp_w.hidden / frames), (unsigned long)(g_hp_w.copies / frames),
+             (unsigned long)(g_hp_w.full / frames));
+    memset(&g_hp_w, 0, sizeof(g_hp_w));
+}
+
 /* gpu_cond_wait stores (EVT140): right after one of the game's draws. A
    graphics shader that stores to memory may write a later condition's
    counters (EVT139: with needed, the conditions whose counters no report
@@ -26483,6 +26669,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     case OP_DRAW: {
         const RecDraw *r = pl;
         draw_pools(q, cb, rs);
+        hp_other(q);
         rs->rt_written = 1;
         bool ready = draw_ready(q, r->prim);
         if (!ready && g_skip_last && g_skip_logged < 8) {
@@ -26590,7 +26777,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             dkCmdBufBindIdxBuffer(cb, (DkIdxFormat)ftype, fib);
             c0_base_instance(cb, rs, r->base_instance);
             bw_draw(q);
-            bool rc = rc_begin(q);
+            bool rc = rc_begin(q) || hp_begin(q, r);
             for (uint32_t c = 0, nc = FOLD_COPIES(rs); c < nc; c++) {
                 fold_copy(q, c);
                 dkCmdBufDrawIndexed(cb, (DkPrimitive)r->prim, r->count, r->instances, 0,
@@ -26611,6 +26798,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     }
     case OP_DRAW_INDIRECT: {
         const RecDrawIndirect *r = pl;
+        hp_other(q);
         rs->rt_written = 1;
         if (draw_ready(q, r->prim)) {
             mk_indirect(q, r->indirect);
@@ -26628,6 +26816,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     case OP_MESH_DRAW:
         rs->rt_written = 1; /* gpu_target_barrier */
         rc_mesh_draw(q);
+        hp_other(q);
         compute_wait(q, CW_DRAW);
         lc_draw(q);
         ds_mesh(q);
@@ -26636,6 +26825,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
     case OP_DRAW_IDX_INDIRECT: {
         const RecDrawIndirect *r = pl;
         rs->rt_written = 1;
+        hp_other(q);
         if (draw_ready(q, r->prim)) {
             mk_indirect(q, r->indirect);
             dkCmdBufBindIdxBuffer(cb, (DkIdxFormat)r->type, r->ib);
@@ -27045,6 +27235,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
                the timestamps, which have nothing to reset. */
             if (r->stage < 17) {
                 dkCmdBufResetCounter(cb, (DkCounter)map[r->stage]);
+                if (r->stage == 1) {
+                    hp_reset(q);
+                }
             } else {
                 ONCE("NVN: ResetCounter type %u is unknown; skipped", r->stage);
             }
@@ -27052,6 +27245,9 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
             wlog_buf(q, W_REPORT, r->addr, 16);
             rp_note((uint32_t)(q - g_nvn.queues), r->addr);
             dkCmdBufReportCounter(cb, (DkCounter)map[r->stage], r->addr);
+            if (r->stage == 1) {
+                hp_report(q);
+            }
             ck_report(q, r->stage, r->addr);
             ts_note(q, r->addr, r->stage);
         } else {
@@ -32729,6 +32925,7 @@ static void fp_window_log(void)
         g_mcond_draws = g_mcond_seen = g_mcond_go = 0;
     }
     mb_window_log(n);
+    hp_window_log(n);
     mh_window_log(n);
     ml_window_log(n);
     if (g_vpw.frames) {

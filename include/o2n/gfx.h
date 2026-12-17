@@ -458,6 +458,10 @@ void o2n_nvn_set_skip(const uint64_t *keys, uint32_t n);
    workgroups. A module built before EVT192 draws them all. Boot, before the
    first draw. */
 void o2n_nvn_set_mesh_thin(const uint64_t *keys, const uint8_t *by, uint32_t n);
+
+/* gpu_hide_pieces (o2n/config.h): pieces that showed no pixel are tried again
+   one frame in n; 0 off. Before the game runs. */
+void o2n_nvn_set_hide_pieces(uint32_t n);
 /* gpu_marks: a GPU timestamp before each draw and dispatch, so a GPU fault
    report names the last one the GPU passed (a diagnostic). Boot. */
 void o2n_nvn_set_marks(bool on);

@@ -1956,6 +1956,16 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->mesh_thin_bad_line) {
                 gi->mesh_thin_bad_line = lineno;
             }
+        } else if (strcmp(key, "gpu_hide_pieces") == 0) {
+            char *end = NULL;
+            unsigned long by = strtoul(val, &end, 10);
+            if (strcmp(val, "off") == 0) {
+                gi->hide_pieces = 0;
+            } else if (end && end != val && !*end && by >= 2 && by <= 16) {
+                gi->hide_pieces = (uint32_t)by;
+            } else if (!gi->hide_pieces_bad_line) {
+                gi->hide_pieces_bad_line = lineno;
+            }
         } else if (strcmp(key, "gpu_dispatch_every") == 0) {
             /* <n> <key> ...: n from 2 to 60, then one key at least. */
             char *end = NULL;
