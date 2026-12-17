@@ -6,6 +6,11 @@ dumps. Each game gets its own installable NSP.
 The game's code runs directly on the Switch 1. Ounce2NX fills in what the
 Switch 1 is missing and converts the game's shaders for its GPU.
 
+> **sthifen's fork:** Zelda: Ocarina of Time at the Switch 1's stock clocks.
+> Experimental, about 12 to 17 fps in open places so far. What is new, the
+> settings and the known problems:
+> [games/oot-test/STOCK-CLOCKS.md](games/oot-test/STOCK-CLOCKS.md).
+
 ## Games (work in progress)
 
 Each game has a profile in `games/`, with a page of its own:

@@ -1395,6 +1395,15 @@ static bool skip_leaves_out(const NvnReplayState *rs)
     bad("gpu_skip is off, yet a draw was looked up in its list");
     return false;
 }
+static uint64_t g_skip_keys[O2N_SKIP_MAX], g_skip_mesh_by[O2N_SKIP_MAX];
+static bool g_skip_show;
+static uint32_t g_show_mode; /* the D-pad's views: 0, as set up */
+static bool skip_mesh_now(const NvnShader *s)
+{
+    (void)s;
+    bad("gpu_skip is off, yet a mesh draw was counted as left out");
+    return true;
+}
 static uint64_t g_skip_mesh_left_out, g_skip_left_out;
 static bool skip_shader(NvnShader *s)
 {
@@ -1464,6 +1473,33 @@ static void note_pitch(const NvnReplayState *rs, NvnShader *s, uint32_t binding,
 {
     (void)rs, (void)s, (void)binding, (void)h;
     bad("diagnostics are off, yet a pitch texture was looked for");
+}
+/* gpu_hide_pieces and log_textures are off. */
+static uint32_t g_shown_gen = 1, g_ltex_n;
+static void log_textures(const NvnQueueHost *q, const NvnShader *s)
+{
+    (void)q, (void)s;
+    bad("log_textures is off, yet a draw's textures were logged");
+}
+void dkCmdBufResetCounter(DkCmdBuf cb, DkCounter c)
+{
+    (void)cb, (void)c;
+    bad("gpu_hide_pieces is off, yet a count was set back");
+}
+void dkCmdBufBindDepthStencilState(DkCmdBuf cb, const DkDepthStencilState *d)
+{
+    (void)cb, (void)d;
+    bad("gpu_hide_pieces is off, yet a draw was blinded");
+}
+void dkCmdBufBindColorWriteState(DkCmdBuf cb, const DkColorWriteState *c)
+{
+    (void)cb, (void)c;
+    bad("gpu_hide_pieces is off, yet a draw was blinded");
+}
+/* gpu_dispatch_hold is off: no arguments to keep for it. */
+static void hold_args(uint64_t a)
+{
+    (void)a;
 }
 /* Upstream's raw global memory (window shaders): the model has none. */
 static uint32_t g_raw_gen = 1;

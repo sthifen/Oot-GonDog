@@ -99,7 +99,7 @@ enum {
     DkInvalidateFlags_Zcull = 8,
     DkInvalidateFlags_L2Cache = 16
 };
-typedef enum { DkCounter_ZPassPixelCount, DkCounter_Timestamp } DkCounter;
+typedef enum { DkCounter_ZPassPixelCount, DkCounter_Timestamp, DkCounter_SamplesPassed } DkCounter;
 typedef enum { DkPrimitive_Points, DkPrimitive_Lines, DkPrimitive_Triangles } DkPrimitive;
 typedef enum { DkIdxFormat_Uint16 = 1, DkIdxFormat_Uint32 } DkIdxFormat;
 #define DK_MEMBLOCK_ALIGNMENT 0x1000
@@ -155,6 +155,10 @@ void dkCmdBufPushData(DkCmdBuf cb, DkGpuAddr a, const void *d, uint32_t n);
 void dkCmdBufPushConstants(DkCmdBuf cb, DkGpuAddr a, uint32_t n, uint32_t off, uint32_t size,
                            const void *d);
 void dkCmdBufReportCounter(DkCmdBuf cb, DkCounter c, DkGpuAddr a);
+void dkCmdBufResetCounter(DkCmdBuf cb, DkCounter c);
+typedef struct { uint32_t masks; } DkColorWriteState;
+void dkCmdBufBindDepthStencilState(DkCmdBuf cb, const DkDepthStencilState *d);
+void dkCmdBufBindColorWriteState(DkCmdBuf cb, const DkColorWriteState *c);
 void dkQueueSubmitCommands(DkQueue q, DkCmdList l);
 void dkQueueFlush(DkQueue q);
 void dkQueueWaitIdle(DkQueue q);
