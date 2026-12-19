@@ -3148,7 +3148,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     }
     o2n_nvn_set_block_thread(gi->block_thread);
     if (gi->block_thread) {
-        O2N_INFO("NVN: GPU blocks of textures and pool ranges are made by a thread of their own "
+        O2N_INFO("NVN: GPU blocks of textures and pool ranges are made by the prefetch thread "
                  "(gpu_block_thread)");
     }
     o2n_nvn_set_early_make(gi->early_make_ms);

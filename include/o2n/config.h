@@ -452,8 +452,8 @@ typedef struct {
        (nvn_dk.c, early_may_make); 0: no limit. */
     uint32_t early_make_ms;
     /* gpu_block_thread = off | on (default off): the GPU blocks of textures
-       and pool ranges a game thread waits for are made by a thread of their
-       own, so the game's drawing goes on meanwhile (nvn_dk.c bt_main). */
+       and pool ranges a game thread waits for are made by the shader
+       prefetch thread (shader_prefetch_mib), so the game's drawing goes on meanwhile (nvn_dk.c bt_run). */
     bool block_thread;
     /* gpu_mesh_learn_room = off | on (off): with gpu_mesh_batch, a mesh draw
        whose launches only the GPU knows takes the room of the mesh ring its

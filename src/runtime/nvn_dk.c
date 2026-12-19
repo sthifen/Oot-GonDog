@@ -766,7 +766,7 @@ void diagAbortWithResult(Result res)
         o2n_gate_log_backtrace(O2N_LOG_ERROR, (uint64_t)(uintptr_t)__builtin_frame_address(0));
     }
     if (g_bt_armed && armGetTls() == g_bt_tls) {
-        /* The block thread's own (bt_main): the service thread makes the
+        /* The block thread's own (bt_run): the service thread makes the
            block again itself, and counts what that gives. */
         g_bt_armed = false;
         longjmp(g_bt_jmp, 1);
@@ -1959,11 +1959,22 @@ static void pf_evict_locked(const PfEnt *keep)
     }
 }
 
+static bool bt_asked(void);
+static void bt_run(void);
+
 static void pf_main(void *arg)
 {
     (void)arg;
     mutexLock(&g_pf.lock);
     for (;;) {
+        /* A GPU block the service thread asked for goes first. Looked at under
+           the lock it is asked for under (bt_begin): no wake is lost. */
+        if (bt_asked()) {
+            mutexUnlock(&g_pf.lock);
+            bt_run();
+            mutexLock(&g_pf.lock);
+            continue;
+        }
         PfEnt *e = NULL;
         for (uint32_t i = 0; i < PF_ENTS; i++) {
             if (g_pf.e[i].state == PF_QUEUED && (!e || g_pf.e[i].seq < e->seq)) {
@@ -5096,17 +5107,19 @@ static uint32_t g_buf_blocks, g_buf_refused;
    and the thread that makes it sleeps through them. On the service thread that
    time held up the game's drawing: 35 blocks in one frame were 167 ms of its
    229. With this on, a texture or a pool range a game thread waits for gets
-   its block from a thread of its own, while the service thread goes on with
+   its block from another thread, while the service thread goes on with
    queued work; the game thread waits as before. One block at a time, since
    only one request waits at a time (gfx.c's mailbox). All but the driver calls
    stays on the service thread: it maps the memory first (bt_begin) and
    publishes the block as ever (range_make, which takes it: bt_take). What the
-   block thread cannot make is made the old way. */
+   other thread cannot make is made the old way.
+   That thread is the shader prefetch one (pf_main; without prefetch, nothing
+   changes): Ocarina uses all 96 threads a process may have, and one more of
+   the runtime's made the game's movie decoder fail, and the game stop. */
 #define BT_PRIO 0x1B /* just below the service thread: it mostly waits for the driver */
 enum { BT_IDLE, BT_BUSY, BT_READY };
 static struct {
-    bool on, up, failed;
-    Thread t;
+    bool on;
     uint32_t state;
     uint32_t seq; /* the request looked at last */
     uint32_t slot;
@@ -5124,30 +5137,29 @@ void o2n_nvn_set_block_thread(bool on)
     g_bt.on = on;
 }
 
-static void bt_main(void *arg)
+static bool bt_asked(void)
 {
-    (void)arg;
+    return __atomic_load_n(&g_bt.state, __ATOMIC_ACQUIRE) == BT_BUSY;
+}
+
+/* The prefetch thread (pf_main): makes the block asked for. Its priority, raised by bt_begin, is put back before the answer. */
+static void bt_run(void)
+{
     g_bt_tls = armGetTls();
-    for (;;) {
-        uint32_t st = __atomic_load_n(&g_bt.state, __ATOMIC_ACQUIRE);
-        if (st != BT_BUSY) {
-            svcWaitForAddress(&g_bt.state, ArbitrationType_WaitIfEqual, (s32)st, -1);
-            continue;
-        }
-        g_bt.mb = NULL;
-        g_bt.iova = 0;
-        if (!setjmp(g_bt_jmp)) {
-            g_bt_armed = true;
-            g_bt.mb = dkMemBlockCreate(&g_bt.mm);
-            g_bt_armed = false;
-        }
-        if (g_bt.mb && g_bt.image) {
-            g_bt.iova = o2n_nvn_ximg_premap(g_bt.mb, g_bt.mm.storage, g_bt.mm.size, g_bt.pflags);
-        }
-        __atomic_store_n(&g_bt.state, BT_READY, __ATOMIC_RELEASE);
-        svcSignalToAddress(&g_bt.state, SignalType_Signal, 0, -1);
-        o2n_gfx_kick(); /* the service thread may sleep with the request waiting */
+    g_bt.mb = NULL;
+    g_bt.iova = 0;
+    if (!setjmp(g_bt_jmp)) {
+        g_bt_armed = true;
+        g_bt.mb = dkMemBlockCreate(&g_bt.mm);
+        g_bt_armed = false;
     }
+    if (g_bt.mb && g_bt.image) {
+        g_bt.iova = o2n_nvn_ximg_premap(g_bt.mb, g_bt.mm.storage, g_bt.mm.size, g_bt.pflags);
+    }
+    svcSetThreadPriority(CUR_THREAD_HANDLE, PF_PRIO);
+    __atomic_store_n(&g_bt.state, BT_READY, __ATOMIC_RELEASE);
+    svcSignalToAddress(&g_bt.state, SignalType_Signal, 0, -1);
+    o2n_gfx_kick(); /* the service thread may sleep with the request waiting */
 }
 
 static void bt_wait(void)
@@ -37051,30 +37063,6 @@ static bool early_may_make(uint32_t seq)
     return armTicksToNs(now - put_at) >= EARLY_WAIT_NS;
 }
 
-static bool bt_start(void)
-{
-    if (g_bt.failed) {
-        return false;
-    }
-    Result rc = threadCreate(&g_bt.t, bt_main, NULL, NULL, PF_STACK, BT_PRIO, -2);
-    if (R_SUCCEEDED(rc)) {
-        svcSetThreadCoreMask(g_bt.t.handle, -3, PF_CORES);
-        rc = threadStart(&g_bt.t);
-        if (R_FAILED(rc)) {
-            threadClose(&g_bt.t);
-        } else {
-            o2n_gate_note_own_thread("GPU blocks", g_bt.t.handle);
-        }
-    }
-    if (R_FAILED(rc)) {
-        g_bt.failed = true;
-        O2N_ERR("NVN: the GPU block thread: 0x%x; blocks are made on the service thread", rc);
-        return false;
-    }
-    g_bt.up = true;
-    return true;
-}
-
 /* The storage texture t's image takes in its pool; false when it has none, or
    when deko3d refuses the layout (tex_init then says so). */
 static bool bt_tex_span(const NvnTex *t, uint64_t *off, uint64_t *size)
@@ -37127,7 +37115,7 @@ static void bt_begin(const NvnCall *c)
         }
     }
     NvnPoolHost *h = &g_nvn.pools[slot - 1];
-    if (!g_nvn.device_up || !h->used || !h->cpu || h->state == 1 || h->vp ||
+    if (!g_pf.up || !g_nvn.device_up || !h->used || !h->cpu || h->state == 1 || h->vp ||
         (h->flags & (NVN_POOL_VIRTUAL | NVN_POOL_SHADER_CODE)) || off >= h->size ||
         size > h->size - off || ((uint64_t)(uintptr_t)h->cpu & 0xFFF) || (h->size & 0xFFF) ||
         !o2n_nvn_own_images() || __atomic_load_n(&g_nv_oom, __ATOMIC_ACQUIRE)) {
@@ -37162,9 +37150,6 @@ static void bt_begin(const NvnCall *c)
             return;
         }
     }
-    if (!g_bt.up && !bt_start()) {
-        return;
-    }
     /* Held from the packing threads until range_make holds it itself. */
     g_gpu_pend_slot = 1;
     const uint64_t t0 = armGetSystemTick();
@@ -37182,8 +37167,11 @@ static void bt_begin(const NvnCall *c)
     g_bt.hi = hi;
     g_bt.image = fine;
     g_bt.pflags = h->flags;
+    svcSetThreadPriority(g_pf.t.handle, BT_PRIO); /* also for a read under way */
+    mutexLock(&g_pf.lock); /* pf_main looks, then sleeps, under it */
     __atomic_store_n(&g_bt.state, BT_BUSY, __ATOMIC_RELEASE);
-    svcSignalToAddress(&g_bt.state, SignalType_Signal, 0, -1);
+    condvarWakeOne(&g_pf.work);
+    mutexUnlock(&g_pf.lock);
 }
 
 /* Whether the waiting request (seq) still waits for the block thread: starts
