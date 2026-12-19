@@ -6,15 +6,16 @@
 // The model's view record has, besides its size on screen (+0x5c), the
 // view-space z of its sphere's centre (+0x60), negative in front of the
 // camera. A model more than 30 units away that shows smaller than 0.12, more
-// than 60 away and smaller than 0.3, or more than 120 away and smaller than
-// 0.55, is given no level of detail left, and the game drops it: what the haze (o2n_farfog.py) covers costs
-// nothing. Near models are never touched, whatever their size, nor large
-// ones (castle, mountains). Terrain and foliage have their own draw code.
+// than 60 away and smaller than 0.3, or more than 112 away whatever its size,
+// is given no level of detail left, and the game drops it: mountains and
+// castles too. Only what is twice the picture stays (the sky). The ground goes
+// at the same distance (tools/shaders/o2n_farcut.py), behind the haze
+// (o2n_farfog.py). Near models are never touched, whatever their size.
 //
 // Only the top 16 bits compare. A negative float's grow with its size, so
-// 0xc1f0 (-30), 0xc270 (-60) and 0xc2f0 (-120) less 0xc000 fit the compare,
+// 0xc1f0 (-30), 0xc270 (-60) and 0xc2e0 (-112) less 0xc000 fit the compare,
 // and a z in front of them, or positive, is below. The sizes are as in row
-// 86: 0x3df5 (0.12), 0x3e99 (0.3) and 0x3f0c (0.55) less 0x3000. w8 is
+// 86: 0x3df5 (0.12), 0x3e99 (0.3) and 0x3fff (2) less 0x3000. w8 is
 // written by the replaced load.
 //! base = 0x260
 //! option = farhide:off off Hide far models: Off
@@ -31,7 +32,7 @@ a:
     sub     w8, w8, #12, lsl #12
     cmp     w8, #0x1f0            // 30 units
     b.lt    a_out
-    cmp     w8, #0x2f0            // 120 units
+    cmp     w8, #0x2e0            // 112 units
     b.ge    a_far
     cmp     w8, #0x270            // 60 units
     ldr     w8, [x26, #0x5c]
@@ -47,7 +48,7 @@ a_far:
     ldr     w8, [x26, #0x5c]
     lsr     w8, w8, #16
     sub     w8, w8, #3, lsl #12
-    cmp     w8, #0xf0c            // 0.55
+    cmp     w8, #0xfff            // 2: all of them
 a_set:
     csinv   w9, w9, wzr, ge
 a_out:
@@ -59,7 +60,7 @@ b:
     sub     w8, w8, #12, lsl #12
     cmp     w8, #0x1f0            // 30 units
     b.lt    b_out
-    cmp     w8, #0x2f0            // 120 units
+    cmp     w8, #0x2e0            // 112 units
     b.ge    b_far
     cmp     w8, #0x270            // 60 units
     ldr     w8, [x28, #0x5c]
@@ -75,7 +76,7 @@ b_far:
     ldr     w8, [x28, #0x5c]
     lsr     w8, w8, #16
     sub     w8, w8, #3, lsl #12
-    cmp     w8, #0xf0c            // 0.55
+    cmp     w8, #0xfff            // 2: all of them
 b_set:
     csinv   w9, w9, wzr, ge
 b_out:
@@ -87,7 +88,7 @@ c:
     sub     w8, w8, #12, lsl #12
     cmp     w8, #0x1f0            // 30 units
     b.lt    c_out
-    cmp     w8, #0x2f0            // 120 units
+    cmp     w8, #0x2e0            // 112 units
     b.ge    c_far
     cmp     w8, #0x270            // 60 units
     ldr     w8, [x26, #0x5c]
@@ -103,7 +104,7 @@ c_far:
     ldr     w8, [x26, #0x5c]
     lsr     w8, w8, #16
     sub     w8, w8, #3, lsl #12
-    cmp     w8, #0xf0c            // 0.55
+    cmp     w8, #0xfff            // 2: all of them
 c_set:
     csinv   w9, w9, wzr, ge
 c_out:
