@@ -255,6 +255,11 @@ static void note_slow_call(uint32_t op, u64 t0, u64 t_locked, u64 t_done, int32_
              (unsigned long)tid, (int)prio, boosted >= 0 ? ", raised one step while waiting" : "");
 }
 
+/* How often a waiting call looks at the clock, and the time between two looks
+   that can only be a sleep. */
+#define CALL_LOOK_NS 1000000000ull
+#define CALL_GAP_NS 5000000000ull
+
 uint32_t o2n_gfx_call(uint32_t op, uint64_t arg0, uint64_t arg1, uint32_t timeout_ms)
 {
     if (!__atomic_load_n(&g_o2n_gfx.ready, __ATOMIC_ACQUIRE)) {
@@ -275,10 +280,24 @@ uint32_t o2n_gfx_call(uint32_t op, uint64_t arg0, uint64_t arg1, uint32_t timeou
     u64 start = armGetSystemTick();
     u64 deadline = start + armNsToTicks((u64)timeout_ms * 1000000ULL);
     u64 spin_end = start + armNsToTicks(CALL_SPIN_NS);
+    u64 seen = start;
     bool blocked = boosted >= 0;
     uint32_t s;
     while ((s = __atomic_load_n(&g_mb.state, __ATOMIC_ACQUIRE)) != MB_DONE) {
         u64 now = armGetSystemTick();
+        /* The system tick runs on while the console sleeps. A call under way
+           when it went to sleep would be past its deadline at the wake, and
+           presenting given up for good (g_stuck) with nothing wrong. The wait
+           below looks again every CALL_LOOK_NS, so a longer time between two
+           looks is time this thread did not run: it does not count. */
+        u64 looked = now - seen;
+        if (looked > armNsToTicks(CALL_GAP_NS)) {
+            deadline += looked;
+            O2N_INFO("gfx: operation %u: %lu ms passed between two looks (the console slept?); "
+                     "they do not count towards its %u ms",
+                     op, (unsigned long)(armTicksToNs(looked) / 1000000ull), timeout_ms);
+        }
+        seen = now;
         if (now >= deadline) {
             unboost_caller(boosted);
             /* The mailbox stays locked; waiters see the flag and give up. */
@@ -297,8 +316,9 @@ uint32_t o2n_gfx_call(uint32_t op, uint64_t arg0, uint64_t arg1, uint32_t timeou
             blocked = true;
             boosted = boost_caller();
         }
+        u64 left = armTicksToNs(deadline - now);
         svcWaitForAddress(&g_mb.state, ArbitrationType_WaitIfEqual, (s32)s,
-                          (s64)armTicksToNs(deadline - now));
+                          (s64)(left < CALL_LOOK_NS ? left : CALL_LOOK_NS));
     }
     if (!g_own_prio) {
         unboost_caller(boosted);
