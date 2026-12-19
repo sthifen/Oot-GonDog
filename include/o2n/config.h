@@ -444,8 +444,8 @@ typedef struct {
        together each ZRAM_HOT_LAPS laps. A bad value sets mem_bad_line. */
     bool zram_hot_backoff;
     /* shader_prefetch_mib (0..64, default 0): how much the shader prefetch
-       keeps read ahead (nvn_dk.c); 0 is its own 8 MiB in at most 512
-       entries. */
+       keeps read ahead (nvn_dk.c), packed, in a ring in the GPU arena; 0 is
+       its own 8 MiB in at most 512 entries, unpacked in the runtime's heap. */
     uint32_t shader_prefetch_mib;
     /* gpu_early_make_ms (0..100, default 0): the most time a frame's queued
        work is held up by pool ranges and textures made ahead of it

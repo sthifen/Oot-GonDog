@@ -11,9 +11,9 @@ go.
 With --wall the haze is a wall of fog instead, for a short drawing distance (o2n_farcut.py): nothing is
 left to see past F. Its colour is a pale white from the game's own sky haze texture, half the mean over
 all directions and half this pixel's, so it glows towards the sun and follows the hour: the game's fog
-colour is dimmed by shadow, so far rocks in shade came out black. Colours fade a little before the fog
-takes them. The sky takes it too, whole up to 30 degrees and less overhead, so the place where the land ends
-cannot be told from the sky.
+colour is dimmed by shadow, so far rocks in shade came out black. What is near keeps its own colours.
+The sky takes it too, whole at the horizon and a quarter overhead, so the place where the land ends cannot
+be told from the sky.
 
 The work dir must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the
 source tree; it holds game data.
@@ -81,12 +81,12 @@ WALL = """    {
                     * 0.636619747 * (((-0.0187292993 * o2n_t + 0.0742609948) * o2n_t - 0.212114394) * o2n_t + 1.57072878);
         o2n_c = o2n_c * 0.125 + textureLod(fp_t_tcb_12, vec2(o2n_u, o2n_v), 0.0).xyz * 0.5;
         o2n_c = clamp(o2n_c * (o2n_b ? 1.333333 : 1.0), 0.0, 4.0);
-        o2n_c = mix(o2n_c, vec3(dot(o2n_c, vec3(0.2989, 0.5866, 0.1145))), 0.7) * 1.15;
+        o2n_c = mix(o2n_c, vec3(dot(o2n_c, vec3(0.2989, 0.5866, 0.1145))), 0.45) * 0.9;
         float o2n_a = temp_27 ? smoothstep(NEAR, FULL, abs(temp_9) * o2n_l)
-                              : 1.0 - 0.4 * smoothstep(0.5, 1.0, o2n_up);
+                              : 1.0 - 0.75 * smoothstep(0.12, 0.7, o2n_up);
         o2n_a *= MOST;
         float o2n_g = dot(vec3(temp_102, temp_103, temp_104), vec3(0.2989, 0.5866, 0.1145));
-        float o2n_d = 0.12 + 0.38 * o2n_a;
+        float o2n_d = 0.3 * o2n_a;
         temp_102 = mix(temp_102, o2n_g, o2n_d);
         temp_103 = mix(temp_103, o2n_g, o2n_d);
         temp_104 = mix(temp_104, o2n_g, o2n_d);

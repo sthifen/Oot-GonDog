@@ -1802,7 +1802,89 @@ typedef struct {
     uint8_t *buf;
     uint32_t size;
     uint32_t state;
+    uint32_t zat, zsize; /* zsize not 0: packed in the ring at zat, buf unused */
 } PfEnt;
+
+/* With shader_prefetch_mib, the read entries are kept packed (LZ4, pieces of
+   64 KiB, each behind a word: its size, PZ_RAW when it is stored as it is) in
+   a ring of that many MiB from the GPU arena; the newest goes over the
+   oldest. In the runtime's heap they never had the room: in a run of Ocarina
+   of Time some 300 stayed for good, 3286 of 4222 reads were put off, and 1143
+   shaders were read from the card in the frame that drew with them, up to
+   0.9 s in one frame. Written by the reader thread alone; under g_pf.lock. */
+#define PZ_RAW 0x80000000u
+#define PZ_TRIES 4u
+static struct {
+    uint8_t *mem;
+    uint32_t size, at, tries;
+} g_pz;
+static uint16_t g_pz_tab[1u << O2N_LZ4_HASH_LOG]; /* reader thread */
+
+/* Reader thread: the ring, NULL while there is none. */
+static uint8_t *pz_ring(void)
+{
+    if (!g_pz.mem && g_pf_ents == PF_ENTS_MAX && g_pz.tries < PZ_TRIES &&
+        __atomic_load_n(&g_o2n_gate.lazy, __ATOMIC_ACQUIRE)) {
+        g_pz.tries++;
+        g_pz.mem = arena_alloc(16, PF_BYTES);
+        g_pz.size = g_pz.mem ? PF_BYTES : 0;
+        O2N_INFO("NVN: shader prefetch: %s", g_pz.mem ? "packed, in a ring in the GPU arena"
+                                                      : "no room for its ring yet");
+    }
+    return g_pz.mem;
+}
+
+static uint32_t pz_room(uint32_t size)
+{
+    return size + (size / O2N_LZ4_MAX_IN + 1u) * 4u;
+}
+
+/* Packs size bytes into out (pz_room bytes); the packed size. */
+static uint32_t pz_pack(const uint8_t *in, uint32_t size, uint8_t *out)
+{
+    uint32_t o = 0;
+    for (uint32_t i = 0; i < size; i += O2N_LZ4_MAX_IN) {
+        const uint32_t n = size - i < O2N_LZ4_MAX_IN ? size - i : O2N_LZ4_MAX_IN;
+        uint32_t z = (uint32_t)o2n_lz4_compress(in + i, n, out + o + 4u, n, g_pz_tab);
+        uint32_t w = z;
+        if (!z) {
+            memcpy(out + o + 4u, in + i, n);
+            z = n;
+            w = n | PZ_RAW;
+        }
+        memcpy(out + o, &w, 4);
+        o += 4u + z;
+    }
+    return o;
+}
+
+static bool pz_unpack(const uint8_t *in, uint32_t zsize, uint8_t *out, uint32_t size)
+{
+    uint32_t o = 0;
+    for (uint32_t i = 0; i < size; i += O2N_LZ4_MAX_IN) {
+        const uint32_t n = size - i < O2N_LZ4_MAX_IN ? size - i : O2N_LZ4_MAX_IN;
+        uint32_t w;
+        if (zsize - o < 4u) {
+            return false;
+        }
+        memcpy(&w, in + o, 4);
+        o += 4u;
+        const uint32_t z = w & ~PZ_RAW;
+        if (z > zsize - o) {
+            return false;
+        }
+        if (w & PZ_RAW) {
+            if (z != n) {
+                return false;
+            }
+            memcpy(out + i, in + o, n);
+        } else if (o2n_lz4_decompress(in + o, z, out + i, n) != (long)n) {
+            return false;
+        }
+        o += z;
+    }
+    return o == zsize;
+}
 
 static struct {
     Thread t;
@@ -1937,6 +2019,39 @@ static int64_t seen_gap(uint64_t key)
     return (int64_t)ms;
 }
 
+/* Lets go of a read entry. */
+static void pf_drop_locked(PfEnt *e)
+{
+    if (!e->zsize) {
+        free(e->buf);
+        g_pf.bytes -= e->size;
+    }
+    e->buf = NULL;
+    e->zsize = 0;
+    e->state = PF_FREE;
+}
+
+/* Puts n packed bytes (at most the ring's) into the ring for e, over the
+   oldest there. */
+static void pz_put_locked(PfEnt *e, const uint8_t *z, uint32_t n)
+{
+    if (n > g_pz.size - g_pz.at) {
+        g_pz.at = 0;
+    }
+    const uint32_t at = g_pz.at, end = at + n;
+    for (uint32_t i = 0; i < PF_ENTS; i++) {
+        PfEnt *o = &g_pf.e[i];
+        if (o->state == PF_READY && o->zsize && o->zat < end && o->zat + o->zsize > at) {
+            pf_drop_locked(o);
+            g_pf.evicted++;
+        }
+    }
+    memcpy(g_pz.mem + at, z, n);
+    e->zat = at;
+    e->zsize = n;
+    g_pz.at = end;
+}
+
 /* Frees the oldest read entries (not keep) while more than PF_BYTES are kept. */
 static void pf_evict_locked(const PfEnt *keep)
 {
@@ -1944,17 +2059,14 @@ static void pf_evict_locked(const PfEnt *keep)
         PfEnt *old = NULL;
         for (uint32_t i = 0; i < PF_ENTS; i++) {
             PfEnt *e = &g_pf.e[i];
-            if (e->state == PF_READY && e != keep && (!old || e->seq < old->seq)) {
+            if (e->state == PF_READY && !e->zsize && e != keep && (!old || e->seq < old->seq)) {
                 old = e;
             }
         }
         if (!old) {
             return;
         }
-        free(old->buf);
-        old->buf = NULL;
-        g_pf.bytes -= old->size;
-        old->state = PF_FREE;
+        pf_drop_locked(old);
         g_pf.evicted++;
     }
 }
@@ -1995,24 +2107,40 @@ static void pf_main(void *arg)
         uint8_t *buf = NULL;
         uint32_t size = ix ? ix->size : 0;
         bool no_room = false;
+        uint8_t *z = NULL;
+        uint32_t zn = 0;
         if (ix) {
             uint32_t n = (uint32_t)(part - g_packs);
             if (!g_pf.f[n] && part->path) {
                 g_pf.f[n] = open_unbuffered(part->path);
             }
-            no_room = g_pf.f[n] && !pf_heap_room(size);
-            buf = g_pf.f[n] && !no_room ? malloc(size) : NULL;
+            const bool ring = pz_ring() && pz_room(size) <= g_pz.size;
+            no_room = g_pf.f[n] && !ring && !pf_heap_room(size);
+            buf = !g_pf.f[n] || no_room ? NULL : ring ? heap_or_arena(16, size) : malloc(size);
             if (buf && (fseek(g_pf.f[n], (long)ix->off, SEEK_SET) != 0 ||
                         fread(buf, 1, size, g_pf.f[n]) != size)) {
-                free(buf);
+                dk_free(NULL, buf);
+                buf = NULL;
+            }
+            if (buf && ring) {
+                z = heap_or_arena(16, pz_room(size));
+                zn = z ? pz_pack(buf, size, z) : 0;
+                dk_free(NULL, buf);
                 buf = NULL;
             }
         }
         mutexLock(&g_pf.lock);
         g_pf.reads++;
         g_pf.read_ticks += armGetSystemTick() - r0;
-        if (buf) {
+        if (zn) {
+            e->buf = NULL;
+            e->size = size;
+            e->seq = ++g_pf.seq;
+            pz_put_locked(e, z, zn); /* e is still PF_READING: not one of those it drops */
+            e->state = PF_READY;
+        } else if (buf) {
             e->buf = buf;
+            e->zsize = 0;
             e->size = size;
             e->seq = ++g_pf.seq;
             e->state = PF_READY;
@@ -2027,6 +2155,11 @@ static void pf_main(void *arg)
             }
         }
         condvarWakeAll(&g_pf.done);
+        if (z) {
+            mutexUnlock(&g_pf.lock);
+            dk_free(NULL, z);
+            mutexLock(&g_pf.lock);
+        }
     }
 }
 
@@ -2114,10 +2247,7 @@ static void pf_request(uint64_t key)
         slot = later;
     }
     if (!slot && old) {
-        free(old->buf);
-        old->buf = NULL;
-        g_pf.bytes -= old->size;
-        old->state = PF_FREE;
+        pf_drop_locked(old);
         g_pf.evicted++;
         slot = old;
     }
@@ -2172,15 +2302,18 @@ static uint8_t *pf_take(uint64_t key, uint32_t size)
             condvarWaitTimeout(&g_pf.done, &g_pf.lock, 10000000ull);
             continue;
         }
-        if (e->size == size) {
+        if (e->size == size && e->zsize) {
+            buf = heap_or_arena(16, size);
+            if (buf && !pz_unpack(g_pz.mem + e->zat, e->zsize, buf, size)) {
+                dk_free(NULL, buf);
+                buf = NULL;
+            }
+        } else if (e->size == size) {
             buf = e->buf;
-            g_pf.found++;
-        } else {
-            free(e->buf);
+            e->buf = NULL; /* the caller's: pf_drop_locked frees nothing */
         }
-        e->buf = NULL;
-        g_pf.bytes -= e->size;
-        e->state = PF_FREE;
+        g_pf.found += buf != NULL;
+        pf_drop_locked(e);
         pf_again_locked();
         break;
     }
