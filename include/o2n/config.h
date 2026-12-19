@@ -447,6 +447,10 @@ typedef struct {
        keeps read ahead (nvn_dk.c); 0 is its own 8 MiB in at most 512
        entries. */
     uint32_t shader_prefetch_mib;
+    /* gpu_early_make_ms (0..100, default 0): the most time a frame's queued
+       work is held up by pool ranges and textures made ahead of it
+       (nvn_dk.c, early_may_make); 0: no limit. */
+    uint32_t early_make_ms;
     /* reclaim_urgent_below_mib (0..1024, default 0): under this free, a
        reclaim pass no thread waits for runs in the urgent form; 0: only a
        pass for a thread waiting for memory or a failed map does

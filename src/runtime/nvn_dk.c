@@ -3901,6 +3901,22 @@ void o2n_nvn_set_map_headroom(uint32_t mib, uint32_t small_mib)
 #define GPU_MAP_WAIT_EARLY 20u
 #define GPU_MAP_WAIT_KEEP (4ull << 20)
 
+/* gpu_early_make_ms (o2n/config.h): pool ranges and textures made ahead of
+   queued work hold that work up, and making a GPU block takes the driver
+   longer the more there are (1.7 ms with 4,000 of them, 5 ms with 9,500), so
+   a place that loads put 100 ms and more of them into one frame's submits.
+   With a limit, what a frame has spent on them is counted, and past it they
+   wait for the queued work to end, but no longer than EARLY_WAIT_NS. None is
+   put off while a present waits for an image (g_early_free). */
+#define EARLY_WAIT_NS 25000000ull
+static uint64_t g_early_max, g_early_spent;
+static bool g_early_free;
+
+void o2n_nvn_set_early_make(uint32_t ms)
+{
+    g_early_max = armNsToTicks((uint64_t)ms * 1000000ull);
+}
+
 void o2n_nvn_set_shader_prefetch(uint32_t mib)
 {
     if (mib) {
@@ -30140,9 +30156,12 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
        meanwhile (o2n_nvn_serve_early): a game thread that sets up a
        texture then does not wait for the display. After 100 ms without an
        image the acquire waits by itself. */
+    g_early_spent = 0; /* a frame ends */
+    g_early_free = true;
     for (uint32_t i = 0; i < 200 && !o2n_gfx_image_wait(500000); i++) {
         (void)o2n_nvn_serve_early();
     }
+    g_early_free = false;
     int img = dkQueueAcquireImage(q->q, w->sc);
     queue_sent(q->q);
     const uint64_t waited = armGetSystemTick() - t0;
@@ -30976,6 +30995,7 @@ static uint64_t g_nc_ns[NC_OPS]; /* service time per op */
    for the frame pacing summary; sync waits answered ahead of queued work,
    and pool ranges and textures made ahead of it (o2n_nvn_serve_early). */
 static uint64_t g_post_waited[NC_OPS], g_post_early, g_post_early_made;
+static uint64_t g_early_put_off;
 /* Timed sync waits in their turn that let later queued work run while the
    GPU had not passed their fence (sync_wait_defer). */
 static uint64_t g_post_deferred;
@@ -33775,6 +33795,13 @@ static void fp_window_log(void)
                  __atomic_exchange_n(&g_nvn_post.long_most, 0u, __ATOMIC_RELAXED),
                  (unsigned long)(fu - last_full), most, (unsigned long)(pw - last_pw), X10(ea),
                  X10(em), X10(df), wn ? wl : " none");
+        if (g_early_max) {
+            static uint64_t last_put;
+            O2N_INFO("frame pacing: pool ranges and textures put off past the frame's limit "
+                     "(gpu_early_make_ms): %lu",
+                     (unsigned long)(g_early_put_off - last_put));
+            last_put = g_early_put_off;
+        }
         last_pw = pw;
         last_sync = sy;
         last_sl = sl;
@@ -36735,6 +36762,25 @@ static bool tex_init_waits(const NvnCall *c, uint32_t seq)
     return true;
 }
 
+/* Whether a frame may still make a pool range or a texture ahead of queued
+   work (gpu_early_make_ms). seq: the request. */
+static bool early_may_make(uint32_t seq)
+{
+    static uint32_t put_seq;
+    static uint64_t put_at;
+    if (!g_early_max || g_early_free || g_early_spent < g_early_max) {
+        return true;
+    }
+    const uint64_t now = armGetSystemTick();
+    if (!put_at || put_seq != seq) {
+        put_seq = seq;
+        put_at = now;
+        g_early_put_off++;
+        return false;
+    }
+    return armTicksToNs(now - put_at) >= EARLY_WAIT_NS;
+}
+
 /* A request the work queued before it cannot change, answered ahead of
    that work. The service thread looks after each queued call, every 32
    records of a replay and at each early list of a long replay (list_split),
@@ -36764,9 +36810,13 @@ bool o2n_nvn_serve_early(void)
     }
     NvnCall *c = (NvnCall *)(uintptr_t)a[1];
     if ((c->op == NC_RANGE || (c->op == NC_TEX_INIT && !tex_init_waits(c, seq))) &&
-        !g_serialize) {
+        !g_serialize && early_may_make(seq)) {
         g_post_early_made++;
+        const uint64_t t0 = armGetSystemTick();
         (void)o2n_nvn_service(c);
+        if (!g_early_free) {
+            g_early_spent += armGetSystemTick() - t0;
+        }
         o2n_gfx_serve_done(0);
         return true;
     }

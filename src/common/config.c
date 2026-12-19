@@ -1031,6 +1031,7 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
     gi->zram_pools = true;
     gi->map_headroom_mib = 128;
     gi->shader_prefetch_mib = 0;
+    gi->early_make_ms = 0;
     gi->reclaim_urgent_below_mib = 0;
     gi->memory_wait_wake = false;
     gi->gs_fold = O2N_GS_FOLD_ON;
@@ -1206,6 +1207,12 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
         } else if (strcmp(key, "reclaim_urgent_below_mib") == 0) {
             if (parse_u64(val, &u) && u <= 1024) {
                 gi->reclaim_urgent_below_mib = (uint32_t)u;
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_early_make_ms") == 0) {
+            if (parse_u64(val, &u) && u <= 100) {
+                gi->early_make_ms = (uint32_t)u;
             } else if (!gi->mem_bad_line) {
                 gi->mem_bad_line = lineno;
             }

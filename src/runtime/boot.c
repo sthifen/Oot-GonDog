@@ -3141,6 +3141,12 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("memory: a small GPU map that fits above 4 MiB free is made at once instead of "
                  "waiting for the headroom (gpu_map_quick)");
     }
+    o2n_nvn_set_early_make(gi->early_make_ms);
+    if (gi->early_make_ms) {
+        O2N_INFO("NVN: at most %u ms of a frame go to pool ranges and textures made ahead of "
+                 "queued work (gpu_early_make_ms)",
+                 gi->early_make_ms);
+    }
     o2n_nvn_set_shader_prefetch(gi->shader_prefetch_mib);
     if (gi->shader_prefetch_mib) {
         O2N_INFO("NVN: the shader prefetch keeps up to %u MiB read ahead (shader_prefetch_mib)",
