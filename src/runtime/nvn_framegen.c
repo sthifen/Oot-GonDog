@@ -221,7 +221,9 @@ static void fg_pass(uint32_t s, uint32_t sh, const uint32_t *t, uint32_t n, uint
     DkCmdBuf cb = g_fg.cb;
     uint32_t uo = s * FG_SLICE + FG_O_UBO + g_fg.pass++ * 0x100u;
     float u[8] = {(float)w, (float)h, 1.0f / (float)w, 1.0f / (float)h, m0, m1, m2, m3};
+    static const int32_t k_ends[4] = {7, 4, 5, 2}; /* fgflow's loops */
     memcpy(fg_cpu(uo), u, sizeof(u));
+    memcpy(fg_cpu(uo + sizeof(u)), k_ends, sizeof(k_ends));
     const DkShader *one = &g_fg.sh[sh];
     dkCmdBufBindShaders(cb, DkStageFlag_Compute, &one, 1);
     dkCmdBufBindUniformBuffer(cb, DkStage_Compute, 0, fg_gpu(uo), 0x100);

@@ -14,22 +14,27 @@ layout (binding = 0, rgba16f) uniform writeonly image2D dst;
 layout (std140, binding = 0) uniform Fg {
     vec4 size; // xy: the target's size in blocks, zw: 1 / it
     vec4 misc; // xy: 1 / the pictures' size, z: 1 first level, w: cost of a texel away
+    // The loops' ends (x, y of the grid, neighbours, steps): constants here
+    // and not in the code, or the compiler writes every turn out, 87 KB that
+    // the GPU reads again and again.
+    ivec4 ends;
 };
 
 vec2 g_uv;
 
 float cost(vec2 v)
 {
+    // Four bilinear taps, each the average of four texels, stand for the 4x4
+    // block around the centre.
     float s = 0.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            vec2 q = g_uv + vec2(float(x), float(y)) * misc.xy;
-            vec3 d = abs(textureLod(older, q - v * 0.5, 0.0).rgb -
-                         textureLod(newer, q + v * 0.5, 0.0).rgb);
-            s += d.r + d.g + d.b;
-        }
+    for (int i = 0; i < 4; i++) {
+        vec2 o = vec2((i & 1) == 0 ? -1.0 : 1.0, (i & 2) == 0 ? -1.0 : 1.0);
+        vec2 q = g_uv + o * misc.xy;
+        vec3 d = abs(textureLod(older, q - v * 0.5, 0.0).rgb -
+                     textureLod(newer, q + v * 0.5, 0.0).rgb);
+        s += d.r + d.g + d.b;
     }
-    return s;
+    return s * 2.25;
 }
 
 void main()
@@ -42,8 +47,8 @@ void main()
     vec2 best = vec2(0.0);
     float bc = cost(best);
     if (misc.z > 0.5) {
-        for (int y = -4; y <= 4; y++) {
-            for (int x = -7; x <= 7; x++) {
+        for (int y = -ends.y; y <= ends.y; y++) {
+            for (int x = -ends.x; x <= ends.x; x++) {
                 vec2 v = vec2(float(x), float(y)) * misc.xy;
                 float c = cost(v) + misc.w * length(vec2(float(x), float(y)));
                 if (c < bc) {
@@ -54,7 +59,7 @@ void main()
         }
     } else {
         // The block's own motion in the level before, and its neighbours'.
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < ends.z; i++) {
             vec2 o = i == 0 ? vec2(0.0) : i == 1 ? vec2(1.5, 0.0) : i == 2 ? vec2(-1.5, 0.0)
                                       : i == 3 ? vec2(0.0, 1.5) : vec2(0.0, -1.5);
             vec2 v = textureLod(before, g_uv + o * size.zw, 0.0).xy;
@@ -64,8 +69,8 @@ void main()
                 best = v;
             }
         }
-        for (int r = 0; r < 3; r++) {
-            float st = r == 0 ? 1.0 : r == 1 ? 0.5 : 0.25;
+        for (int r = 0; r < ends.w; r++) {
+            float st = r == 0 ? 1.0 : 0.4;
             vec2 mid = best;
             for (int i = 0; i < 4; i++) {
                 vec2 o = i == 0 ? vec2(st, 0.0) : i == 1 ? vec2(-st, 0.0)

@@ -50,9 +50,14 @@ void main()
     g_uv = (vec2(p) + 0.5) * size.zw;
     g_e = 1000.0;
     try_motion(textureLod(flow, g_uv, 0.0).xy, 0.0);
-    try_motion(textureLod(flow, g_uv + vec2(misc.x, misc.y), 0.0).xy, 0.03);
-    try_motion(textureLod(flow, g_uv - vec2(misc.x, misc.y), 0.0).xy, 0.03);
-    try_motion(vec2(0.0), 0.02);
+    // Most pixels agree at once; only the others try more motions.
+    if (g_e > 0.06) {
+        try_motion(vec2(0.0), 0.02);
+        if (g_e > 0.12) {
+            try_motion(textureLod(flow, g_uv + vec2(misc.x, misc.y), 0.0).xy, 0.03);
+            try_motion(textureLod(flow, g_uv - vec2(misc.x, misc.y), 0.0).xy, 0.03);
+        }
+    }
     float off = smoothstep(0.15, 0.45, g_e);
     vec3 c = mix(mix(g_a, g_b, 0.5), g_b, off);
     imageStore(dst, p, vec4(c, 1.0));
