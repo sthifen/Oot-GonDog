@@ -30218,6 +30218,7 @@ static bool present_upscale(NvnQueueHost *q, NvnWinHost *w, const NvnTexHost *t,
    interval changes, for the frame pacing report (the change lines stop
    after 8, the counts go on). */
 static uint64_t g_sc_int_n[5], g_sc_int_changes;
+static uint64_t g_game_int_n[5]; /* the game's presents by the interval it asked for (0: none) */
 
 /* Frame generation: what the present under way shows instead of the window
    texture (NULL: that texture), and for how many refreshes (0: as the game
@@ -30360,15 +30361,16 @@ static void present_crop(const NvnCall *c, int32_t crop[4])
 
 /* Frame generation for the present of window texture idx: makes the picture
    before it and shows it, and leaves in g_fg_hold how long the frame itself
-   stays. With P refreshes between the game's last presents, the made picture
-   stays for half of them and the frame for the rest; the two together never
-   ask for more than the game's own interval, or the time it takes if that
-   is longer, so nothing queues up. */
+   stays. With P refreshes of work between the game's last presents, the made
+   picture stays for half of them and the frame for the rest; the two together
+   never ask for more than the game's own interval, or the time it takes if
+   that is longer, so nothing queues up (o2n_fg_hold). */
 static void fg_present(NvnQueueHost *q, NvnWinHost *w, uint32_t idx)
 {
     static uint32_t last_slot; /* the window texture presented before */
     static uint64_t last_at;
-    static float took;         /* ms between presents, smoothed */
+    static uint64_t last_wait; /* g_acquire_ticks then */
+    static float took;         /* ms of work between presents, smoothed */
     g_fg_hold = 0;
     if (!g_fg_on) {
         return;
@@ -30377,8 +30379,10 @@ static void fg_present(NvnQueueHost *q, NvnWinHost *w, uint32_t idx)
     const NvnTexHost *t = nvn_tex_host(slot);
     uint64_t now = armGetSystemTick();
     float ms = last_at ? (float)(armTicksToNs(now - last_at) / 1000u) / 1000.0f : 1000.0f;
+    const float waited = (float)(armTicksToNs(g_acquire_ticks - last_wait) / 1000u) / 1000.0f;
     uint32_t prev = last_slot;
     last_at = now;
+    last_wait = g_acquire_ticks;
     last_slot = slot;
     if (!t || !t->ok || (t->format != 0x25 && t->format != 0x38)) {
         o2n_fg_forget();
@@ -30387,7 +30391,8 @@ static void fg_present(NvnQueueHost *q, NvnWinHost *w, uint32_t idx)
     }
     /* After a load or a sleep the frame before is too old to blend with. */
     bool near = ms < 150.0f;
-    took = !near ? 50.0f : took + (ms - took) * 0.125f;
+    int32_t a, own;
+    o2n_fg_hold(&took, near, ms, waited, w->shown_interval > 0 ? w->shown_interval : 1, &a, &own);
     const NvnTexHost *l = near && prev != slot ? nvn_tex_host(prev) : NULL;
     if (l && (!l->ok || l->width != t->width || l->height != t->height ||
               l->format != t->format)) {
@@ -30428,16 +30433,13 @@ static void fg_present(NvnQueueHost *q, NvnWinHost *w, uint32_t idx)
     if (!out) {
         return;
     }
-    int32_t want = w->shown_interval > 0 ? w->shown_interval : 1;
-    int32_t a = (int32_t)(p * 0.5f + 0.6f);
-    a = a < 1 ? 1 : a > 4 ? 4 : a;
     uint32_t tslot;
     bool copied;
     g_fg_show = out;
     g_fg_hold = a;
     present_frame(q, w, idx, 0, 0, &tslot, &copied);
     g_fg_show = NULL;
-    g_fg_hold = want - a > 1 ? want - a : 1;
+    g_fg_hold = own;
 }
 
 /* Shows window texture idx with the crop and present interval the game
@@ -30452,6 +30454,7 @@ static uint32_t present(uint32_t qslot, uint32_t wslot, uint32_t idx, const int3
     }
     memcpy(w->shown_crop, crop, sizeof(w->shown_crop));
     w->shown_interval = interval;
+    g_game_int_n[interval < 0 ? 0 : interval < 4 ? interval : 4]++;
     uint32_t tslot;
     bool copied;
     fg_present(q, w, idx);
@@ -33475,6 +33478,15 @@ static void fp_window_log(void)
                  (unsigned long)d[1], (unsigned long)d[2], (unsigned long)d[3],
                  (unsigned long)d[4], (unsigned long)(g_sc_int_changes - c0));
         c0 = g_sc_int_changes;
+        static uint64_t g0[5];
+        for (uint32_t i = 0; i < 5; i++) {
+            d[i] = g_game_int_n[i] - g0[i];
+            g0[i] = g_game_int_n[i];
+        }
+        O2N_INFO("frame pacing:   the game's own interval at its presents: none %lu, 1 %lu, 2 %lu, "
+                 "3 %lu, 4 or more %lu",
+                 (unsigned long)d[0], (unsigned long)d[1], (unsigned long)d[2],
+                 (unsigned long)d[3], (unsigned long)d[4]);
     }
     if (nvn_steps_on()) {
         static uint64_t by0[O2N_PGATE_KMAX + 1], gaps0;

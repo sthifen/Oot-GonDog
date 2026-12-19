@@ -189,3 +189,22 @@ void o2n_saltynx_present(void);
 void o2n_saltynx_bind(int has_color, uint32_t depth_w, uint32_t depth_h);
 void o2n_saltynx_viewport(float x, float y, float w, float h);
 void o2n_saltynx_scissor(int32_t x, int32_t y, int32_t w, int32_t h);
+
+/* Frame generation (nvn_dk.c fg_present): for how many refreshes the made
+   picture stays (*made) and the frame after it (*own). ms: the time since the
+   game's present before; waited_ms: how much of it the presents waited for a
+   free swapchain image, which is the display's pace and not the game's work;
+   took: the work between presents, smoothed (kept by the caller); want: the
+   game's own present interval. Counting the wait as work held a game at 20
+   frames a second for good: 50 ms asked for three refreshes, and three
+   refreshes are 50 ms. */
+static inline void o2n_fg_hold(float *took, bool near, float ms, float waited_ms, int32_t want,
+                               int32_t *made, int32_t *own)
+{
+    float work = ms > waited_ms ? ms - waited_ms : 0.0f;
+    *took = !near ? 33.3f : *took + (work - *took) * 0.125f;
+    int32_t a = (int32_t)(*took / 16.667f * 0.5f + 0.6f);
+    a = a < 1 ? 1 : a > 4 ? 4 : a;
+    *made = a;
+    *own = want - a > 1 ? want - a : 1;
+}
