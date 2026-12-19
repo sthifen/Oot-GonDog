@@ -11,7 +11,7 @@
 // nothing. Near models are never touched, whatever their size, nor large
 // ones (castle, mountains). Terrain and foliage have their own draw code.
 //
-// And whatever its size, a model all of which is past 60 units: the model's
+// And whatever its size, a model all of which is past 42 units: the model's
 // draw record has the view-space z of its sphere's nearest point (x23 + 0x1c,
 // the centre's plus the radius). The shaders draw nothing past that distance
 // (tools/shaders/o2n_farcut.py), behind the wall of fog (o2n_farfog.py
@@ -38,8 +38,8 @@ a:
     ldr     w8, [x23, #0x1c]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
-    sub     w8, w8, #0x270        // 60 units, its nearest point
-    cmp     w8, #0x490            // below it, or no distance yet (-FLT_MAX)
+    sub     w8, w8, #0x228        // 42 units, its nearest point
+    cmp     w8, #0x4d8            // below it, or no distance yet (-FLT_MAX)
     b.lo    a_gone
     ldr     w8, [x26, #0x60]
     lsr     w8, w8, #16
@@ -75,8 +75,8 @@ b:
     ldr     w8, [x23, #0x1c]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
-    sub     w8, w8, #0x270        // 60 units, its nearest point
-    cmp     w8, #0x490            // below it, or no distance yet (-FLT_MAX)
+    sub     w8, w8, #0x228        // 42 units, its nearest point
+    cmp     w8, #0x4d8            // below it, or no distance yet (-FLT_MAX)
     b.lo    b_gone
     ldr     w8, [x28, #0x60]
     lsr     w8, w8, #16
@@ -112,8 +112,8 @@ c:
     ldr     w8, [x23, #0x1c]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
-    sub     w8, w8, #0x270        // 60 units, its nearest point
-    cmp     w8, #0x490            // below it, or no distance yet (-FLT_MAX)
+    sub     w8, w8, #0x228        // 42 units, its nearest point
+    cmp     w8, #0x4d8            // below it, or no distance yet (-FLT_MAX)
     b.lo    c_gone
     ldr     w8, [x26, #0x60]
     lsr     w8, w8, #16
