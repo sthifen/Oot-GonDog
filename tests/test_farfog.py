@@ -21,6 +21,17 @@ GLSL = """
         temp_31 = fma((-(temp_23)) + temp_100, temp_101, temp_23);
 """
 
+WALL = """
+    temp_0 = in_attr1.x;
+    temp_1 = in_attr1.y;
+    temp_9 = fma(temp_3, fp_c3.data[158].z, fp_c3.data[157].x);
+    temp_27 = !(!(temp_3 <= 0.999899983));
+    temp_102 = temp_29;
+    temp_103 = temp_30;
+    temp_104 = temp_31;
+    if (!(!temp_11))
+"""
+
 
 class FarFog(unittest.TestCase):
     def test_haze(self):
@@ -33,6 +44,15 @@ class FarFog(unittest.TestCase):
     def test_other_shader(self):
         with self.assertRaises(ValueError):
             ff.haze(GLSL.replace("temp_101, temp_22", "temp_102, temp_22"), 100, 300, 0.5)
+
+    def test_wall(self):
+        s = ff.wall(WALL, 16, 46, 1)
+        self.assertIn("smoothstep(16.0, 46.0, abs(temp_9) * o2n_l)", s)
+        self.assertIn("o2n_a *= 1.0;", s)
+        self.assertLess(s.index("temp_104 = temp_31;"), s.index("temp_104 = mix("))
+        self.assertLess(s.index("temp_104 = mix("), s.index("if (!(!temp_11))"))
+        with self.assertRaises(ValueError):
+            ff.wall(WALL.replace("0.999899983", "0.5"), 16, 46, 1)
 
 
 if __name__ == "__main__":

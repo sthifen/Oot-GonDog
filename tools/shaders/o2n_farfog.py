@@ -1,11 +1,20 @@
 """Rebuilds Ocarina of Time's fog composite with a haze over what is far, into a fix pack.
 
-usage: o2n_farfog.py --work DIR --base PACK --out PACK [--near N] [--full F] [--most M] [--uam PATH]
+usage: o2n_farfog.py --work DIR --base PACK --out PACK [--near N] [--full F] [--most M] [--wall]
+                     [--uam PATH]
 
 The composite (888c1068ac8f7043, a pixel shader over the whole scene) has each pixel's distance and the
 colour the game's own fog takes in its direction. The haze goes from 0 at N to M (0 to 1) at F, in the
 game's units, with that colour; the sky is left as it is. It covers the place where far pieces come and
-go. The work dir must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the
+go.
+
+With --wall the haze is a wall of fog instead, for a short drawing distance (o2n_farcut.py): nothing is
+left to see past F. Its colour is one grey for the whole picture, the mean of the game's own sky haze
+texture over all directions: the game's fog colour is dimmed by shadow, so far rocks in shade came out
+black. The sky takes it too, whole up to 30 degrees and less overhead, so the place where the land ends
+cannot be told from the sky.
+
+The work dir must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the
 source tree; it holds game data.
 """
 import argparse
@@ -51,6 +60,39 @@ def haze(glsl, near, full, most):
     return MIX.sub(lambda m: m.group(0) + code, glsl)
 
 
+HEAD = "    temp_102 = temp_29;\n    temp_103 = temp_30;\n    temp_104 = temp_31;\n"
+NAMES = ("temp_1 = in_attr1.y;", "temp_0 = in_attr1.x;", "temp_27 = !(!(temp_3 <= 0.999899983));",
+         "temp_9 = fma(temp_3, fp_c3.data[158].z, fp_c3.data[157].x);")
+WALL = """    {
+        vec2 o2n_p = (vec2(temp_0, temp_1) * 2.0 - 1.0) * fp_c3.data[17].xy;
+        float o2n_l = sqrt(dot(o2n_p, o2n_p) + 1.0);
+        float o2n_up = (o2n_p.x * fp_c3.data[0].y - o2n_p.y * fp_c3.data[1].y - fp_c3.data[2].y) / o2n_l;
+        bool o2n_b = 0.0 != fp_c4.data[101].z;
+        float o2n_v = 0.5 + 0.5 * (o2n_b ? exp2(-fp_c4.data[102].y) : clamp(fp_c4.data[102].w, 0.0, 1.0));
+        vec3 o2n_c = textureLod(fp_t_tcb_12, vec2(0.2, o2n_v), 0.0).xyz
+                   + textureLod(fp_t_tcb_12, vec2(0.4, o2n_v), 0.0).xyz
+                   + textureLod(fp_t_tcb_12, vec2(0.6, o2n_v), 0.0).xyz
+                   + textureLod(fp_t_tcb_12, vec2(0.8, o2n_v), 0.0).xyz;
+        o2n_c = clamp(o2n_c * (o2n_b ? 0.333333 : 0.25), 0.0, 5.0);
+        o2n_c = mix(o2n_c, vec3(dot(o2n_c, vec3(0.2989, 0.5866, 0.1145))), 0.5);
+        float o2n_a = temp_27 ? smoothstep(NEAR, FULL, abs(temp_9) * o2n_l)
+                              : 1.0 - 0.4 * smoothstep(0.5, 1.0, o2n_up);
+        o2n_a *= MOST;
+        temp_102 = mix(temp_102, o2n_c.x, o2n_a);
+        temp_103 = mix(temp_103, o2n_c.y, o2n_a);
+        temp_104 = mix(temp_104, o2n_c.z, o2n_a);
+    }
+"""
+
+
+def wall(glsl, near, full, most):
+    """The composite with a wall of fog after its own; ValueError when it is not the one known."""
+    if glsl.count(HEAD) != 1 or any(glsl.count(n) != 1 for n in NAMES):
+        raise ValueError("not the fog composite this tool knows")
+    code = WALL.replace("NEAR", repr(float(near))).replace("FULL", repr(float(full)))
+    return glsl.replace(HEAD, HEAD + code.replace("MOST", repr(float(most))))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--work", required=True)
@@ -59,6 +101,7 @@ def main():
     ap.add_argument("--near", type=float, default=120.0)
     ap.add_argument("--full", type=float, default=400.0)
     ap.add_argument("--most", type=float, default=0.8)
+    ap.add_argument("--wall", action="store_true")
     ap.add_argument("--uam", default=os.path.join(HERE, "..", "..", "external", "bin", "o2n-uam"))
     opts = ap.parse_args()
     if not 0.0 <= opts.near < opts.full or not 0.0 <= opts.most <= 1.0:
@@ -67,7 +110,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     src, dst = os.path.join(out, KEY + ".glsl"), os.path.join(out, KEY + ".dksh")
     with open(src, "w") as f:
-        f.write(haze(rf.read_glsl(opts.work, KEY), opts.near, opts.full, opts.most))
+        f.write((wall if opts.wall else haze)(rf.read_glsl(opts.work, KEY), opts.near, opts.full, opts.most))
     r = subprocess.run([opts.uam, "-s", "frag", "-o", dst, src], capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit("uam: %s" % (r.stdout + r.stderr)[:600])

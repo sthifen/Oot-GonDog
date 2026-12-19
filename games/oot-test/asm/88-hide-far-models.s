@@ -11,6 +11,15 @@
 // nothing. Near models are never touched, whatever their size, nor large
 // ones (castle, mountains). Terrain and foliage have their own draw code.
 //
+// And whatever its size, a model all of which is past 60 units: the model's
+// draw record has the view-space z of its sphere's nearest point (x23 + 0x1c,
+// the centre's plus the radius). The shaders draw nothing past that distance
+// (tools/shaders/o2n_farcut.py), behind the wall of fog (o2n_farfog.py
+// --wall), so it would cost time for no pixel. A model that reaches nearer
+// stays, unlike with the centre's distance, which took near ground away. The
+// record starts as -FLT_MAX, before the game works the distance out: nothing
+// past 32768 units counts.
+//
 // Only the top 16 bits compare. A negative float's grow with its size, so
 // 0xc1f0 (-30), 0xc270 (-60) and 0xc2f0 (-120) less 0xc000 fit the compare,
 // and a z in front of them, or positive, is below. The sizes are as in row
@@ -26,6 +35,12 @@
     .text
     .p2align 4
 a:
+    ldr     w8, [x23, #0x1c]
+    lsr     w8, w8, #16
+    sub     w8, w8, #12, lsl #12
+    sub     w8, w8, #0x270        // 60 units, its nearest point
+    cmp     w8, #0x490            // below it, or no distance yet (-FLT_MAX)
+    b.lo    a_gone
     ldr     w8, [x26, #0x60]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
@@ -50,10 +65,19 @@ a_far:
     cmp     w8, #0xf0c            // 0.55
 a_set:
     csinv   w9, w9, wzr, ge
+    b       a_out
+a_gone:
+    mov     w9, #-1
 a_out:
     ldr     w8, [x26, #0x58]       // the replaced instruction
     b       main_7e2d0
 b:
+    ldr     w8, [x23, #0x1c]
+    lsr     w8, w8, #16
+    sub     w8, w8, #12, lsl #12
+    sub     w8, w8, #0x270        // 60 units, its nearest point
+    cmp     w8, #0x490            // below it, or no distance yet (-FLT_MAX)
+    b.lo    b_gone
     ldr     w8, [x28, #0x60]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
@@ -78,10 +102,19 @@ b_far:
     cmp     w8, #0xf0c            // 0.55
 b_set:
     csinv   w9, w9, wzr, ge
+    b       b_out
+b_gone:
+    mov     w9, #-1
 b_out:
     ldr     w8, [x28, #0x58]       // the replaced instruction
     b       main_84ff4
 c:
+    ldr     w8, [x23, #0x1c]
+    lsr     w8, w8, #16
+    sub     w8, w8, #12, lsl #12
+    sub     w8, w8, #0x270        // 60 units, its nearest point
+    cmp     w8, #0x490            // below it, or no distance yet (-FLT_MAX)
+    b.lo    c_gone
     ldr     w8, [x26, #0x60]
     lsr     w8, w8, #16
     sub     w8, w8, #12, lsl #12
@@ -106,6 +139,9 @@ c_far:
     cmp     w8, #0xf0c            // 0.55
 c_set:
     csinv   w9, w9, wzr, ge
+    b       c_out
+c_gone:
+    mov     w9, #-1
 c_out:
     ldr     w8, [x26, #0x58]       // the replaced instruction
     b       main_867f0
