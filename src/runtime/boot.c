@@ -2132,7 +2132,8 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              gi->target_barrier_bad_line);
     }
     if (gi->skip_shadow_bad_line) {
-        FAIL("%s line %u: gpu_skip_shadow must be off, on, or up to 4 sizes from 64 to 8192",
+        FAIL("%s line %u: gpu_skip_shadow must be off, on, or up to 4 sizes from 64 to 8192, each "
+             "alone or with #1 to #16",
              O2N_GAME_INFO_NAME,
              gi->skip_shadow_bad_line);
     }
@@ -3277,7 +3278,8 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
                      : "off (no barrier at a change of render targets the game put none before)");
     }
     if (gi->skip_shadow) {
-        o2n_nvn_set_skip_shadow(gi->skip_shadow_size, gi->skip_shadow == 2u ? gi->skip_shadow_sizes : 0u);
+        o2n_nvn_set_skip_shadow(gi->skip_shadow_size, gi->skip_shadow_nth,
+                                gi->skip_shadow == 2u ? gi->skip_shadow_sizes : 0u);
         if (gi->skip_shadow == 2u) {
             O2N_INFO("%s: gpu_skip_shadow: draws into square depth-only targets of %u pixels a side "
                      "(%u size(s) listed; shadow maps) are left out",

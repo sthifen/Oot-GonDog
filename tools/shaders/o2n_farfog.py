@@ -12,8 +12,9 @@ With --wall the haze is a wall of fog instead, for a short drawing distance (o2n
 left to see past F. Its colour is a pale white from the game's own sky haze texture, half the mean over
 all directions and half this pixel's, so it glows towards the sun and follows the hour: the game's fog
 colour is dimmed by shadow, so far rocks in shade came out black. What is near keeps its own colours.
-The sky takes it too, whole at the horizon and a quarter overhead, so the place where the land ends cannot
-be told from the sky.
+It is a low bank: whole up to some 8 degrees over the horizon, then thinner, over the land and the sky
+alike. The place where the land ends cannot be told from the sky, and mountains come out of it with no
+straight cut under them.
 
 The work dir must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the
 source tree; it holds game data.
@@ -82,8 +83,8 @@ WALL = """    {
         o2n_c = o2n_c * 0.125 + textureLod(fp_t_tcb_12, vec2(o2n_u, o2n_v), 0.0).xyz * 0.5;
         o2n_c = clamp(o2n_c * (o2n_b ? 1.333333 : 1.0), 0.0, 4.0);
         o2n_c = mix(o2n_c, vec3(dot(o2n_c, vec3(0.2989, 0.5866, 0.1145))), 0.45) * 0.9;
-        float o2n_a = temp_27 ? smoothstep(NEAR, FULL, abs(temp_9) * o2n_l)
-                              : 1.0 - 0.75 * smoothstep(0.12, 0.7, o2n_up);
+        float o2n_h = 1.0 - 0.7 * smoothstep(0.14, 0.42, o2n_up);
+        float o2n_a = temp_27 ? smoothstep(NEAR, FULL, abs(temp_9) * o2n_l) * o2n_h : o2n_h;
         o2n_a *= MOST;
         float o2n_g = dot(vec3(temp_102, temp_103, temp_104), vec3(0.2989, 0.5866, 0.1145));
         float o2n_d = 0.3 * o2n_a;

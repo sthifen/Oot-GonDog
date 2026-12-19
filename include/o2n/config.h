@@ -1237,6 +1237,7 @@ typedef struct {
     uint32_t skip_shadow;
     uint32_t skip_shadow_sizes;
     uint16_t skip_shadow_size[4];
+    uint8_t skip_shadow_nth[4]; /* <size>#<k>: the k-th bind of that size in a frame alone; 0: all */
     uint32_t skip_shadow_bad_line;
     /* gpu_l2_wait = off | barriers | lists: bit 1 SetReference before each
        L2 cache flush inside a list, as the Switch 1 driver sends it at a

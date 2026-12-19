@@ -3123,28 +3123,38 @@ static bool skip_shader(NvnShader *s)
 /* gpu_skip_shadow (o2n/gfx.h): draws into shadow maps are left out (EVT196). */
 static bool g_skip_shadow;
 static uint16_t g_skip_shadow_size[4];
+static uint8_t g_skip_shadow_nth[4]; /* 0: every bind of the size; else that one in a frame */
+static uint32_t g_skip_shadow_seen[4], g_skip_shadow_gen; /* binds in frame gen */
 static uint32_t g_skip_shadow_sizes; /* 0: every size from 512 on */
 static uint64_t g_shadow_draws_left_out, g_shadow_mesh_left_out;
-void o2n_nvn_set_skip_shadow(const uint16_t *sizes, uint32_t n)
+void o2n_nvn_set_skip_shadow(const uint16_t *sizes, const uint8_t *nth, uint32_t n)
 {
     if (n > 4u) {
         n = 4u;
     }
     memcpy(g_skip_shadow_size, sizes, n * sizeof(sizes[0]));
+    memcpy(g_skip_shadow_nth, nth, n * sizeof(nth[0]));
     g_skip_shadow_sizes = n;
     g_skip_shadow = true;
 }
 
-/* Whether a square depth-only target of this side is one gpu_skip_shadow
-   leaves out. */
-static bool skip_shadow_size(uint32_t side)
+/* Whether a square depth-only target of this side, bound now in frame gen,
+   is one gpu_skip_shadow leaves out. */
+static bool skip_shadow_size(uint32_t side, uint32_t gen)
 {
+    if (g_skip_shadow_gen != gen) {
+        g_skip_shadow_gen = gen;
+        memset(g_skip_shadow_seen, 0, sizeof(g_skip_shadow_seen));
+    }
     if (!g_skip_shadow_sizes) {
         return side >= 512u;
     }
     for (uint32_t i = 0; i < g_skip_shadow_sizes; i++) {
         if (g_skip_shadow_size[i] == side) {
-            return true;
+            const uint32_t k = ++g_skip_shadow_seen[i];
+            if (!g_skip_shadow_nth[i] || g_skip_shadow_nth[i] == k) {
+                return true;
+            }
         }
     }
     return false;
@@ -26885,7 +26895,7 @@ static inline __attribute__((always_inline)) void replay_rec(void *ctx, uint32_t
         rs->shadow_rt = 0;
         if (g_skip_shadow && !r->ncolor && has_depth) {
             const NvnTexHost *sd = nvn_tex_host(r->depth.tex);
-            rs->shadow_rt = sd && sd->width == sd->height && skip_shadow_size(sd->width);
+            rs->shadow_rt = sd && sd->width == sd->height && skip_shadow_size(sd->width, g_shown_gen);
         }
         bw_pass_begin(q);
         for (uint32_t i = 0; i < 9; i++) {

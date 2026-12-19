@@ -1885,7 +1885,9 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->target_barrier_bad_line) {
                 gi->target_barrier_bad_line = lineno;
             }
-        } else if (strcmp(key, "gpu_skip_shadow") == 0) {
+        } else if (strcmp(key, "gpu_skip_shadow") == 0 ||
+                   strcmp(key, "gpu_skip_shadow_bind") == 0) {
+            /* The second name: a runtime from before <size>#<k> passes over it. */
             static const char *const k_ss[] = {"off", "on"};
             int i2 = lookup(val, k_ss, 2);
             if (i2 >= 0) {
@@ -1905,9 +1907,17 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
                     }
                     char *end = NULL;
                     unsigned long v = strtoul(at, &end, 10);
-                    ok = end != at && v >= 64u && v <= 8192u && n < 4u &&
-                         (*end == 0 || *end == ' ' || *end == '\t');
+                    ok = end != at && v >= 64u && v <= 8192u && n < 4u;
+                    unsigned long k = 0;
+                    if (ok && *end == '#') {
+                        /* <size>#<k>: only the k-th bind of that size in a frame. */
+                        const char *kat = end + 1;
+                        k = strtoul(kat, &end, 10);
+                        ok = end != kat && k >= 1u && k <= 16u;
+                    }
+                    ok = ok && (*end == 0 || *end == ' ' || *end == '\t');
                     if (ok) {
+                        gi->skip_shadow_nth[n] = (uint8_t)k;
                         gi->skip_shadow_size[n++] = (uint16_t)v;
                         at = end;
                     }
