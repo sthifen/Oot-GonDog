@@ -3141,6 +3141,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("memory: a small GPU map that fits above 4 MiB free is made at once instead of "
                  "waiting for the headroom (gpu_map_quick)");
     }
+    o2n_nvn_set_mesh_learn_room(gi->mesh_learn_room);
+    if (gi->mesh_learn_room) {
+        O2N_INFO("NVN: batched mesh draws take the mesh ring room their shaders used of late "
+                 "(gpu_mesh_learn_room)");
+    }
     o2n_nvn_set_early_make(gi->early_make_ms);
     if (gi->early_make_ms) {
         O2N_INFO("NVN: at most %u ms of a frame go to pool ranges and textures made ahead of "

@@ -2237,6 +2237,8 @@ typedef struct {
         given_up, hidden, copies, light1, light2;
 } Result_;
 
+static bool g_learn; /* gpu_mesh_learn_room: draws may leave workgroups out */
+
 static void play(uint32_t seed, uint32_t frames, uint32_t mode, bool wrong_list, FILE *out)
 {
     static Result_ res;
@@ -2254,6 +2256,7 @@ static void play(uint32_t seed, uint32_t frames, uint32_t mode, bool wrong_list,
     o2n_nvn_set_mesh_batch(mode, g_tight, g_ntight);
     /* gpu_mesh_batch_ind (o2n-local): indirect draws join the batches. */
     o2n_nvn_set_mesh_batch_ind(mode);
+    o2n_nvn_set_mesh_learn_room(g_learn);
     /* Half of the mesh shaders leave out hidden vertices. */
     uint64_t hidden[O2N_MESH_HIDDEN_MAX];
     uint32_t nhidden = 0;
@@ -2342,6 +2345,7 @@ int main(int argc, char **argv)
     const uint32_t seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 1;
     const uint32_t frames = argc > 2 ? (uint32_t)atoi(argv[2]) : 40;
     const bool wrong_list = argc > 3 && !strcmp(argv[3], "wrong-list");
+    g_learn = argc > 3 && !strcmp(argv[3], "learn-room");
     g_verbose = argc > 3 && !strcmp(argv[3], "log");
     g_trace = argc > 4 && !strcmp(argv[3], "trace") ? (uint64_t)atol(argv[4]) : 0;
     Result_ r[3];
@@ -2416,7 +2420,7 @@ int main(int argc, char **argv)
                    k_mode[m], (unsigned long)x->soft, (unsigned long)r[0].soft);
             fail = 1;
         }
-        for (uint32_t i = 0; m && i < 2 && !wrong_list; i++) {
+        for (uint32_t i = 0; m && i < 2 && !wrong_list && !g_learn; i++) {
             if (x->nlog[i] != r[0].nlog[i]) {
                 printf("batches %s: queue %u ran %lu steps, alone %lu\n", k_mode[m], i + 1,
                        (unsigned long)x->nlog[i], (unsigned long)r[0].nlog[i]);
@@ -2433,7 +2437,7 @@ int main(int argc, char **argv)
         }
     }
     if (!r[1].batches || r[1].batched < r[1].mesh / 2 || r[0].batches || !r[2].batches ||
-        !r[0].counted[0] || !r[1].counted[1] || (!wrong_list && (r[0].over || r[1].over || r[2].over)) ||
+        !r[0].counted[0] || !r[1].counted[1] || (!wrong_list && !g_learn && (r[0].over || r[1].over || r[2].over)) ||
         (wrong_list && (r[0].over || !r[1].over))) {
         printf("the test did not cover what it should\n");
         fail = 1;

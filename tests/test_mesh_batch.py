@@ -181,6 +181,14 @@ class MeshBatch(unittest.TestCase):
             self.assertIn('mesh batch passed',result.stdout)
             print(result.stdout.splitlines()[-2])
 
+    def test_learnt_room_only_leaves_workgroups_out(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary=self.build(directory,'learn',source(),*self.SANE)
+            for seed in range(1,7):
+                result=self.run_one(binary,seed,60,'learn-room')
+                self.assertEqual(result.returncode,0,result.stdout[-4000:]+result.stderr[-4000:])
+                self.assertIn('mesh batch passed',result.stdout)
+
     def test_the_model_sees_faults(self):
         text=source()
         with tempfile.TemporaryDirectory() as directory:

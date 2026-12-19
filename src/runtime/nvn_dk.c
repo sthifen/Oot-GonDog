@@ -14367,6 +14367,8 @@ static void rc_end(NvnQueueHost *q, bool on)
 #define HP_LOW_BIG 40u
 #define HP_BIG 4u /* times the limit */
 #define HP_EVERY 3u /* frames between tries */
+#define HP_EVERY_LONG 6u /* the same of a model out of sight for HP_LONG tries */
+#define HP_LONG 12u
 #define HP_LOST 12u /* frames after which a try's counts are given up */
 #define HP_BYTES (HP_MODELS * HP_COPIES * 16u)
 #define HP_NONE UINT32_MAX
@@ -14567,7 +14569,8 @@ static uint32_t hp_draw(const NvnQueueHost *q, const RecDrawIdx *r)
         if (!last || m->before > HP_COPIES) {
             m->low = 0;
             m->hidden = 0;
-        } else if (!m->pending && now - m->tried >= HP_EVERY) {
+        } else if (!m->pending && now - m->tried >=
+                   (m->hidden && m->low >= HP_LONG ? HP_EVERY_LONG : HP_EVERY)) {
             m->pending = 1;
             m->tried = now;
             m->try_n = 0;
@@ -15654,6 +15657,106 @@ static bool mb_tight(NvnShader *ts)
     return ts->mb_tight == 2;
 }
 
+/* gpu_mesh_learn_room (o2n/config.h): the room a batched draw whose launches
+   only the GPU knows takes of the mesh ring. With its largest count (an
+   indirect one: the whole ring) the next such draw found none, so the batch
+   ended: 7 to 12 times a frame in Ocarina, 88,000 workgroups of room for the
+   2,100 launched, and a batch of one draw costs 0.2 to 0.4 ms even when it
+   launches nothing. A draw takes an eighth of its largest count instead, or
+   three times the most its shaders launched of late where that is more
+   (mb_read; MR_READS readings back at least, twice that at most). What a
+   draw launches past its room is left out, as past its largest count, for
+   the two or three frames until the count is read. Service thread. */
+#define MR_SLOTS 128u
+#define MR_READS 600u
+#define MR_PART 8u
+static bool g_mesh_learn;
+static struct {
+    uint64_t key;
+    uint32_t now, before, reads; /* the most in this stretch and the last */
+    uint64_t groups;             /* since the last summary */
+    uint32_t draws;
+} g_mr[MR_SLOTS];
+
+void o2n_nvn_set_mesh_learn_room(bool on)
+{
+    g_mesh_learn = on;
+}
+
+static uint32_t mr_slot(uint64_t mesh, uint64_t task)
+{
+    const uint64_t key = mesh ^ (task << 1 | task >> 63);
+    const uint32_t h = (uint32_t)((key * 0x9E3779B97F4A7C15ull) >> 57);
+    for (uint32_t i = 0; i < 16u; i++) {
+        const uint32_t k = (h + i) % MR_SLOTS;
+        if (!g_mr[k].key) {
+            g_mr[k].key = key;
+        }
+        if (g_mr[k].key == key) {
+            return k;
+        }
+    }
+    return MR_SLOTS;
+}
+
+/* A draw of these shaders launched n mesh workgroups. */
+static void mr_note(uint64_t mesh, uint64_t task, uint64_t n)
+{
+    const uint32_t k = mr_slot(mesh, task);
+    if (k == MR_SLOTS) {
+        return;
+    }
+    const uint32_t v = n < 1u << 20 ? (uint32_t)n : 1u << 20;
+    g_mr[k].groups += n;
+    g_mr[k].draws++;
+    if (g_mr[k].reads++ >= MR_READS) {
+        g_mr[k].reads = 0;
+        g_mr[k].before = g_mr[k].now;
+        g_mr[k].now = 0;
+    }
+    g_mr[k].now = v > g_mr[k].now ? v : g_mr[k].now;
+}
+
+static uint32_t mr_room(uint64_t mesh, uint64_t task, uint32_t cap)
+{
+    const uint32_t k = g_mesh_learn ? mr_slot(mesh, task) : MR_SLOTS;
+    if (k == MR_SLOTS) {
+        return cap;
+    }
+    const uint32_t most = g_mr[k].now > g_mr[k].before ? g_mr[k].now : g_mr[k].before;
+    uint32_t n = cap / MR_PART > 16u ? cap / MR_PART : 16u;
+    n = 3u * most > n ? 3u * most : n;
+    return n < cap ? n : cap;
+}
+
+static void mr_log(uint64_t frames)
+{
+    char t[420];
+    size_t at = 0;
+    for (uint32_t l = 0; l < 12u; l++) {
+        uint32_t b = 0;
+        for (uint32_t i = 1; i < MR_SLOTS; i++) {
+            b = g_mr[i].groups > g_mr[b].groups ? i : b;
+        }
+        if (!g_mr[b].groups || at >= sizeof(t) - 40u) {
+            break;
+        }
+        at += (size_t)snprintf(t + at, sizeof(t) - at, "%s%016lx %lu in %lu", at ? ", " : "",
+                               (unsigned long)g_mr[b].key, (unsigned long)(g_mr[b].groups / frames),
+                               (unsigned long)((g_mr[b].draws + frames / 2u) / frames));
+        g_mr[b].groups = 0;
+    }
+    if (at) {
+        O2N_INFO_LONG("frame pacing: mesh workgroups a frame by shaders (mesh key xor its task's turned "
+                      "left by one), in draws a frame: %s",
+                      t);
+    }
+    for (uint32_t i = 0; i < MR_SLOTS; i++) {
+        g_mr[i].groups = 0;
+        g_mr[i].draws = 0;
+    }
+}
+
 /* gpu_mesh_hidden (o2n/config.h): the mode, whether it is on now (alternate
    switches it in fp_window_log), and the profile's gpu_mesh_hidden_shaders. */
 static uint32_t g_mh_mode;
@@ -15919,6 +16022,8 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         uint32_t n = !gpu_n ? (left < cap ? left : cap) : cap;
         if (ts && mb_tight(ts) && tn * p->mi.t_threads < n) {
             n = tn * p->mi.t_threads;
+        } else if (gpu_n) {
+            n = mr_room(ms->key, ts ? ts->key : 0, n);
         }
         const uint32_t vsz = (n * vper + 0xFFu) & ~0xFFu;
         const uint32_t osz = (vsz + n * iper + 0xFFu) & ~0xFFu;
@@ -15953,7 +16058,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         const DkGpuAddr tb = out + osz;
         DkCmdBuf mc = mb_buf(q, MB_MESH);
         /* The parameter blocks (o2n_mesh.py; mesh_draw has the same). */
-        uint32_t w[ML_AT + ML_WORDS] = {gpu_n ? 0u : r->first + done, pv, ts ? n : cap,
+        uint32_t w[ML_AT + ML_WORDS] = {gpu_n ? 0u : r->first + done, pv, gpu_n ? n : cap,
                                          gpu_n ? 0u : n};
         w[7] = (indexed ? 1u : 0u) | (g_thin_n ? mesh_thin_of(ms) << 8 : 0u); /* gpu_mesh_thin */
         w[13] = tpw;
@@ -16048,7 +16153,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         }
         const DkShader *msh = &ms->shader;
         dkCmdBufBindShaders(mc, DkStageFlag_Compute, &msh, 1);
-        const uint32_t groups[3] = {ts ? cap : n, 1, 1}; /* as mesh_draw gives them */
+        const uint32_t groups[3] = {gpu_n ? cap : n, 1, 1}; /* as mesh_draw gives them */
         c0_cs_groups(ms, groups);
         (void)emit_shader(mc, rs, ms, NVN_STAGE_TESS_EVALUATION, false, qi, &raw, &raw_tried);
         dkCmdBufBindStorageBuffers(mc, DkStage_Compute, MESH_SB_PARAM, &bpar, 1);
@@ -16203,6 +16308,7 @@ static void mb_read(uint32_t d)
                                                 (t->par - dkMemBlockGetGpuAddr(g_c0_ring))))[3];
     }
     s->counted++;
+    mr_note(t->mesh_key, t->task_key, launched);
     if (solo && t->batch == TT_BATCHED) {
         mb_solo_add(t->mesh_key, solo, launched);
     }
@@ -16243,6 +16349,7 @@ static void mb_window_log(uint64_t frames)
 {
     if (frames) {
         mb_solo_log(frames);
+        mr_log(frames);
     }
     uint64_t alone = 0;
     for (uint32_t i = 0; i < MB_ALONE_N; i++) {

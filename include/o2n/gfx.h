@@ -432,6 +432,8 @@ void o2n_nvn_set_map_quick(bool on);
 void o2n_nvn_set_shader_prefetch(uint32_t mib);
 /* gpu_early_make_ms (o2n/config.h); 0: no limit. */
 void o2n_nvn_set_early_make(uint32_t ms);
+/* gpu_mesh_learn_room (o2n/config.h). */
+void o2n_nvn_set_mesh_learn_room(bool on);
 
 /* gpu_ordered_dither (o2n/config.h, O2N_DITHER_*). Boot, before the game. */
 void o2n_nvn_set_dither(uint32_t mode);
