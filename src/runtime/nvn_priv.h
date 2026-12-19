@@ -1511,6 +1511,19 @@ bool o2n_up_dlss(uint32_t mode, bool fxaa, const DkFence *before, const DkImage 
                  const DkImage *out, uint32_t out_format, uint32_t out_w, uint32_t out_h,
                  O2nUpRect dst, DkFence *done);
 void o2n_up_fini(void);
+/* Frame generation (nvn_framegen.c), service thread. o2n_fg_frame: after
+   *before, takes in the window texture now and, with last (the one
+   presented before it) and the frame before taken in too, makes the picture
+   halfway between them: *out is it, else NULL. False: nothing was
+   submitted; else *done is signalled when the textures are read and the
+   picture is made. o2n_fg_forget: the next frame follows none.
+   o2n_fg_failed: off after a deko3d error. */
+bool o2n_fg_frame(const DkFence *before, const DkImage *now, const DkImage *last,
+                  uint32_t nvn_format, uint32_t w, uint32_t h, DkFence *done, const DkImage **out);
+void o2n_fg_forget(void);
+void o2n_fg_failed(void);
+void o2n_fg_fini(void);
+void o2n_fg_window_log(uint64_t frames);
 /* The frame pacing summary's line on the upscales since the last one
    (none: no line), over its frames. Service thread. */
 void o2n_up_window_log(uint64_t frames);

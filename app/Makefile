@@ -267,6 +267,8 @@ endif
 O2N_UAM := $(abspath $(TOPDIR)/../external/bin/o2n-uam)
 UAM := $(DEVKITPRO)/tools/bin/uam
 up%.dksh: UAM := $(if $(wildcard $(O2N_UAM)),$(O2N_UAM),$(DEVKITPRO)/tools/bin/uam)
+# Frame generation's (nvn_framegen.c) too.
+fg%.dksh: UAM := $(if $(wildcard $(O2N_UAM)),$(O2N_UAM),$(DEVKITPRO)/tools/bin/uam)
 # The bench's hardware pass-through geometry shaders (benchfast*) need it
 # for their "#pragma o2n_gs_passthrough": built by the stock uam they are
 # plain shaders, and the bench leaves them out (nvn_bench.c).
@@ -284,7 +286,8 @@ $(info Ounce2NX's uam is not built (make shader-tools): this runtime keeps its p
 endif
 UP_DKSH := $(patsubst %.glsl,%.dksh,$(notdir $(wildcard $(TOPDIR)/../src/runtime/shaders/up*.glsl)))
 UP_DKSH += $(patsubst %_fsh.glsl,%tm_fsh.dksh,$(notdir $(wildcard $(TOPDIR)/../src/runtime/shaders/up*_fsh.glsl)))
-$(UP_DKSH) nvn_upscale.o: uam-kind
+UP_DKSH += $(patsubst %.glsl,%.dksh,$(notdir $(wildcard $(TOPDIR)/../src/runtime/shaders/fg*.glsl)))
+$(UP_DKSH) nvn_upscale.o nvn_framegen.o: uam-kind
 # The benchfast shaders also depend on that uam itself: what they test is
 # the module it writes (the header and the attribute skip mask), so a uam
 # built again (make shader-tools) compiles them again.

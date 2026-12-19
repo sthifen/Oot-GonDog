@@ -398,6 +398,8 @@ void o2n_nvn_set_clear_known(uint32_t mode);
    timed frames. Boot, before the game. */
 void o2n_nvn_set_fog_grid(uint32_t percent, bool alternate);
 void o2n_nvn_set_fog_flat(bool on);
+/* frame_generation (o2n/config.h). Boot, before the game. */
+void o2n_nvn_set_frame_generation(bool on);
 /* gpu_dispatch_every (o2n/config.h, o2n/every.h). */
 void o2n_nvn_set_every(const O2nEvery *lines, uint32_t n);
 /* gpu_log_textures (o2n/config.h). */

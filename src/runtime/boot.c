@@ -1994,7 +1994,8 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     }
     if (gi->queue_bad_line) {
         FAIL("%s line %u: gpu_fog_grid must be off, %u to %u or alternate, gpu_queue_times "
-             "on or off, gpu_flow_half off, on or quarter, gpu_fog_flat on or off",
+             "on or off, gpu_flow_half off, on or quarter, gpu_fog_flat on or off, "
+             "frame_generation on or off",
              O2N_GAME_INFO_NAME, gi->queue_bad_line, O2N_FOG_GRID_MIN, O2N_FOG_GRID_MAX);
     }
     if (gi->draw_timing_bad_line) {
@@ -3004,6 +3005,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     o2n_nvn_set_mesh_cond(gi->mesh_cond != 0);
     o2n_nvn_set_fog_grid(gi->fog_grid, gi->fog_grid_alternate != 0);
     o2n_nvn_set_fog_flat(gi->fog_flat != 0);
+    o2n_nvn_set_frame_generation(gi->frame_generation != 0);
+    if (gi->frame_generation) {
+        O2N_INFO("%s: frame generation: a made picture between every two frames "
+                 "(frame_generation)", O2N_GAME_INFO_NAME);
+    }
     if (gi->fog_flat) {
         O2N_INFO("%s: the fog volumes tint nothing (gpu_fog_flat)", O2N_GAME_INFO_NAME);
     }

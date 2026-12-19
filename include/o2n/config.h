@@ -919,6 +919,9 @@ typedef struct {
     /* gpu_fog_flat = off | on: with a smaller grid, every pixel reads the
        fog's nearest cell, so the volumes tint nothing (o2n/foggrid.h). */
     uint32_t fog_flat;
+    /* frame_generation = off | on: a picture halfway between two frames is
+       made and shown before the later one (nvn_framegen.c). */
+    uint32_t frame_generation;
     uint32_t queue_times;
     uint32_t flow_half;
     uint32_t queue_bad_line;

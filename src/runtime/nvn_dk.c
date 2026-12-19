@@ -7509,6 +7509,7 @@ static uint32_t g_sc_nimg; /* swapchain images of the window presented last */
 
 /* gpu_swapchain_images (o2n/config.h): 0 as many as the window's textures. */
 static uint32_t g_sc_images;
+static bool g_fg_on; /* frame_generation */
 
 void o2n_nvn_set_swapchain_images(uint32_t n)
 {
@@ -24584,6 +24585,11 @@ void o2n_nvn_set_flow_half(uint32_t every)
     g_flow.every = every;
 }
 
+void o2n_nvn_set_frame_generation(bool on)
+{
+    g_fg_on = on;
+}
+
 void o2n_nvn_set_fog_flat(bool on)
 {
     g_fog.flat = on;
@@ -28019,7 +28025,9 @@ static uint32_t win_init(uint32_t slot)
        another number; the memory holds the game's count too, for the way
        back to it when the system refuses that number. */
     uint32_t game_n = w->ntex < 2 ? 2 : w->ntex > 3 ? 3 : (uint32_t)w->ntex;
-    w->nimg = g_sc_images ? g_sc_images : game_n;
+    /* Frame generation shows two pictures a frame: with fewer images its
+       presents would wait for the display. */
+    w->nimg = g_sc_images ? g_sc_images : g_fg_on ? NVN_SC_IMAGES_MAX : game_n;
     uint32_t room = w->nimg > game_n ? w->nimg : game_n;
     DkMemBlockMaker mm;
     dkMemBlockMakerDefaults(&mm, g_nvn.dev,
@@ -30060,6 +30068,12 @@ static bool present_upscale(NvnQueueHost *q, NvnWinHost *w, const NvnTexHost *t,
    after 8, the counts go on). */
 static uint64_t g_sc_int_n[5], g_sc_int_changes;
 
+/* Frame generation: what the present under way shows instead of the window
+   texture (NULL: that texture), and for how many refreshes (0: as the game
+   asked). */
+static const DkImage *g_fg_show;
+static int32_t g_fg_hold;
+
 /* Acquires a swapchain image, copies window texture idx into it (or dark
    grey), adds the probe (game presents only) and the strip, and presents.
    hold: the gated frames this present ends (present gate; 0: none). */
@@ -30075,6 +30089,9 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
     int32_t want = w->shown_interval > 0 ? w->shown_interval : 1;
     if (hold > (uint32_t)want && hold < 2u * O2N_PGATE_KMAX) {
         want = (int32_t)hold;
+    }
+    if (g_fg_hold > 0) {
+        want = g_fg_hold;
     }
     if (want != w->sc_interval) {
         static uint32_t told;
@@ -30119,8 +30136,8 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
            engine would decode it on the way and the picture would show far
            too dark. */
         DkImageView sv;
-        dkImageViewDefaults(&sv, &t->img);
-        sv.format = nvn_window_raw_format(t->format);
+        dkImageViewDefaults(&sv, g_fg_show ? g_fg_show : &t->img);
+        sv.format = g_fg_show ? DkImageFormat_None : nvn_window_raw_format(t->format);
         const int32_t *crop = w->shown_crop;
         uint32_t sw = crop[2] > 0 ? (uint32_t)crop[2] : 0;
         uint32_t sh = crop[3] > 0 ? (uint32_t)crop[3] : 0;
@@ -30135,7 +30152,7 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
            rasterizing (deko3d's OriginLowerLeft), so memory is already top
            down for scanout. */
         mk_present(q, 1);
-        if (!present_upscale(q, w, t, &sr, img)) {
+        if (g_fg_show || !present_upscale(q, w, t, &sr, img)) {
             uint32_t flags = DkBlitFlag_FilterLinear;
             tc_flush(q->cb, &q->rs);
             dkCmdBufBlitImage(q->cb, &sv, &sr, &dv, &dr, flags, 0);
@@ -30149,7 +30166,7 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
     }
     ovl_record(q, &dv, w, stall_ms);
     bisect_record(q, &dv, w);
-    if (!stall_ms) {
+    if (!stall_ms && !g_fg_show) {
         bw_present(q, &dv, w->width, w->height, t, w->presents + 1);
         probe_read();
         probe_record(q, &dv, w->width, w->height, w->height - OVL_H + 4, t && t->ok ? t : NULL,
@@ -30187,6 +30204,88 @@ static void present_crop(const NvnCall *c, int32_t crop[4])
     crop[3] = (int32_t)(uint32_t)(c->a[5] >> 32);
 }
 
+/* Frame generation for the present of window texture idx: makes the picture
+   before it and shows it, and leaves in g_fg_hold how long the frame itself
+   stays. With P refreshes between the game's last presents, the made picture
+   stays for half of them and the frame for the rest; the two together never
+   ask for more than the game's own interval, or the time it takes if that
+   is longer, so nothing queues up. */
+static void fg_present(NvnQueueHost *q, NvnWinHost *w, uint32_t idx)
+{
+    static uint32_t last_slot; /* the window texture presented before */
+    static uint64_t last_at;
+    static float took;         /* ms between presents, smoothed */
+    g_fg_hold = 0;
+    if (!g_fg_on) {
+        return;
+    }
+    uint32_t slot = idx < NVN_WINDOW_TEXTURES ? w->tex[idx] : 0;
+    const NvnTexHost *t = nvn_tex_host(slot);
+    uint64_t now = armGetSystemTick();
+    float ms = last_at ? (float)(armTicksToNs(now - last_at) / 1000u) / 1000.0f : 1000.0f;
+    uint32_t prev = last_slot;
+    last_at = now;
+    last_slot = slot;
+    if (!t || !t->ok || (t->format != 0x25 && t->format != 0x38)) {
+        o2n_fg_forget();
+        last_slot = 0;
+        return;
+    }
+    /* After a load or a sleep the frame before is too old to blend with. */
+    bool near = ms < 150.0f;
+    took = !near ? 50.0f : took + (ms - took) * 0.125f;
+    const NvnTexHost *l = near && prev != slot ? nvn_tex_host(prev) : NULL;
+    if (l && (!l->ok || l->width != t->width || l->height != t->height ||
+              l->format != t->format)) {
+        l = NULL;
+    }
+    const float p = took / 16.667f;
+    if (w->shown_interval < 2 && p < 1.6f) {
+        l = NULL; /* already a frame a refresh */
+    }
+    static DkFence before, done;
+    ring_begin(q);
+    tc_flush(q->cb, &q->rs);
+    dkCmdBufSignalFence(q->cb, &before, true);
+    ring_submit(q);
+    const DkImage *volatile out = NULL;
+    volatile bool sent = false;
+    NvnGuard g;
+    if (GUARD_TRY(&g)) {
+        guard_log("frame generation");
+        O2N_ERR("NVN: frame generation: off after that error");
+        o2n_fg_failed();
+        g_fg_on = false;
+        return;
+    }
+    const DkImage *made = NULL;
+    sent = o2n_fg_frame(&before, &t->img, l ? &l->img : NULL, t->format, t->width, t->height,
+                        &done, &made);
+    out = made;
+    GUARD_END(&g);
+    if (!sent) {
+        return;
+    }
+    /* Later work of the game may draw over the older texture: it waits. */
+    ring_begin(q);
+    dkCmdBufWaitFence(q->cb, &done);
+    rw_note(q, RW_PRESENT_UP, &done);
+    ring_submit(q);
+    if (!out) {
+        return;
+    }
+    int32_t want = w->shown_interval > 0 ? w->shown_interval : 1;
+    int32_t a = (int32_t)(p * 0.5f + 0.6f);
+    a = a < 1 ? 1 : a > 4 ? 4 : a;
+    uint32_t tslot;
+    bool copied;
+    g_fg_show = out;
+    g_fg_hold = a;
+    present_frame(q, w, idx, 0, 0, &tslot, &copied);
+    g_fg_show = NULL;
+    g_fg_hold = want - a > 1 ? want - a : 1;
+}
+
 /* Shows window texture idx with the crop and present interval the game
    had at its present. */
 static uint32_t present(uint32_t qslot, uint32_t wslot, uint32_t idx, const int32_t crop[4],
@@ -30201,7 +30300,9 @@ static uint32_t present(uint32_t qslot, uint32_t wslot, uint32_t idx, const int3
     w->shown_interval = interval;
     uint32_t tslot;
     bool copied;
+    fg_present(q, w, idx);
     present_frame(q, w, idx, 0, g_present_group, &tslot, &copied);
+    g_fg_hold = 0;
     w->presents++;
     g_shown_gen++;
     bisect_tick(w->presents);
@@ -30788,6 +30889,7 @@ static uint32_t device_reset(void)
     }
     ovl_fini();
     o2n_up_fini();
+    o2n_fg_fini();
     g_probe_armed = g_probe_failed = false;
     /* Every block and queue made on the device goes with it: the start-up
        self-test closes its device and the game's is a new one, so anything
@@ -33711,6 +33813,7 @@ static void fp_window_log(void)
     }
 #undef X10
     o2n_up_window_log(n);
+    o2n_fg_window_log(n);
     fp_pass_log(n);
     oq_log();
     fp_texel_sites_log(n);
