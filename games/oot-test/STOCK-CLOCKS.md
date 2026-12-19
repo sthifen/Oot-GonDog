@@ -12,6 +12,7 @@ frame (12 to 17 fps) on one Switch 1, with the picture at 427x240.
 | What | Where |
 |---|---|
 | Plants that stand still, and grass up to a shorter distance with fewer blades | `tools/shaders/o2n_stillwind.py` |
+| Far trees with fewer and larger leaf clusters (`--leaves`) | `tools/shaders/o2n_stillwind.py` |
 | A haze over what is far | `tools/shaders/o2n_farfog.py` |
 | Vertex shaders that take their light from one probe | `tools/shaders/o2n_vsprobe.py` |
 | Pieces under a number of pixels left out of the depth pass | `gpu_hide_pieces` |

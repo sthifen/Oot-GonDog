@@ -1,6 +1,6 @@
 """Rebuilds Ocarina of Time's plant compute shaders so that the plants stand still, into a fix pack.
 
-usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--far F] [--keep K] [--uam PATH] [--gfx-scratch-max N]
+usage: o2n_stillwind.py --work DIR --base PACK --out PACK [--far F] [--keep K] [--leaves L] [--uam PATH] [--gfx-scratch-max N]
 
 The plants are bent by compute shaders (ApplicationPackage). About 130 of them have the
 wind's waves, and which ones run depends on the place, so every shader of the work dir is looked at
@@ -10,7 +10,10 @@ wind's waves, and which ones run depends on the place, so every shader of the wo
 Phase and direction are set to one value, strength and push to 0. --far F multiplies the distance up to
 which plants are drawn (w of row 16); they fade out over the last 10 units as before. --keep K (0 to 1) leaves
 only that part of the grass blades in the lists the mesh shaders draw: the shaders that write them hash
-each blade's place in the world, so the same ones stay wherever the camera is. The work dir
+each blade's place in the world, so the same ones stay wherever the camera is. --leaves L (0 to 1) leaves
+that part of the trees' leaf clusters 45 units away and half as many at 150, all of them up to 12; those
+that stay are larger, so that the tree keeps its mass, and one that goes shrinks first. Which ones go
+depends on their number in the tree only. The work dir
 must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the source tree; it
 holds game data.
 """
@@ -59,6 +62,49 @@ def thin(glsl, keep):
     return last.sub(lambda g: "%s%s ? (%s) : 0;" % (g.group(1), mine, g.group(2)), glsl), True
 
 
+
+# The leaf clusters' record, one invocation each: its slot comes from an atomicAdd, then place and size are
+# written. Every list (camera, near, shadows) names the record, so a cluster without one is drawn nowhere.
+SLOT = re.compile(r"\n    temp_\d+ = unpackUint2x32\(ballotARB\(true\)\)\.x;"
+                  r"(?=(?:(?!atomicAdd).)*atomicAdd\(cp_s\d+\.data\[int\(floatBitsToUint\(cp_c1\.data\[0\]\.z\) >> 2\)\]"
+                  r"(?:(?!atomicAdd).)*\+ 0x173060\))", re.S)
+PLACE = re.compile(r"(temp_\d+) = temp_\d+ \+ 0x173070;")
+SIZES = re.compile(r"(\+ 0x1730[89]C\) >> 2\)\] = )(floatBitsToUint|uint)\((temp_\d+)\);")
+
+
+def real(how, name):
+    """What is written as a float: some shaders hold its bits in an integer."""
+    return name if how == "floatBitsToUint" else "intBitsToFloat(%s)" % name
+
+
+def fewer_leaves(glsl, part):
+    """(the shader with fewer and larger leaf clusters far away, whether it writes their records)."""
+    slots = list(SLOT.finditer(glsl))
+    if part >= 1.0 or not slots or WAVES not in glsl:
+        return glsl, False
+    tail = glsl[slots[-1].start():]
+    place = PLACE.findall(tail)
+    if len(slots) != 1 or len(place) != 1 or len(SIZES.findall(tail)) != 2:
+        raise ValueError("the leaf clusters' record is not written as expected")
+    at = []
+    for off in ("", " + 4", " + 8"):
+        v = re.findall(r"data\[int\(uint\(%s%s\) >> 2\)\] = (floatBitsToUint|uint)\((temp_\d+)\);" % (place[0], re.escape(off)), tail)
+        if len(v) != 1:
+            raise ValueError("the leaf cluster's place is not written as expected")
+        at.append(real(*v[0]))
+    mine = """
+    float o2n_far = distance(vec3(%s, %s, %s), cp_c3.data[4].xyz);
+    float o2n_part = mix(mix(1.17, %r, clamp((o2n_far - 12.0) / 33.0, 0.0, 1.0)), %r, clamp((o2n_far - 45.0) / 105.0, 0.0, 1.0));
+    float o2n_stay = (o2n_part - fract(float(gl_LocalInvocationID.x & 31u) * 0.618034)) * 6.0;
+    if (o2n_stay <= 0.0)
+    {
+        return;
+    }
+    float o2n_size = min(o2n_stay, 1.0) * inversesqrt(min(o2n_part, 1.0));""" % (*at, part, part / 2)
+    tail = SIZES.sub(lambda m: "%sfloatBitsToUint(%s * o2n_size);" % (m.group(1), real(m.group(2), m.group(3))), tail)
+    return glsl[:slots[-1].start()] + mine + tail, True
+
+
 def still(glsl, far=1.0):
     """(the shader with no wind and no push, reads of the clock, reads of the push, of the distance)."""
     if WAVES not in glsl:
@@ -81,6 +127,7 @@ def main():
     ap.add_argument("--uam", default=os.path.join(HERE, "..", "..", "external", "bin", "o2n-uam"))
     ap.add_argument("--far", type=float, default=1.0)
     ap.add_argument("--keep", type=float, default=1.0)
+    ap.add_argument("--leaves", type=float, default=1.0)
     ap.add_argument("--gfx-scratch-max", type=lambda s: int(s, 0))
     opts = ap.parse_args()
     sp.GFX_SCRATCH_MAX = opts.gfx_scratch_max
@@ -92,6 +139,7 @@ def main():
         if not n:
             return None
         text, thinned = thin(text, opts.keep)
+        text, fewer = fewer_leaves(text, opts.leaves)
         src, dst = os.path.join(out, key + ".glsl"), os.path.join(out, key + ".dksh")
         with open(src, "w") as f:
             f.write(text)
@@ -99,14 +147,14 @@ def main():
         if r.returncode != 0:
             sys.exit("%s: uam: %s" % (key, (r.stdout + r.stderr)[:400]))
         with open(os.path.join(opts.work, "glsl", key + ".json")) as m, open(dst, "rb") as f:
-            return key, sp.entry(json.load(m), f.read())[0], n, push, dist, thinned
+            return key, sp.entry(json.load(m), f.read())[0], n, push, dist, thinned, fewer
 
     work = sorted({f[:16] for f in os.listdir(os.path.join(opts.work, "glsl")) if f.endswith(".json")})
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         done = [d for d in pool.map(build, work) if d]
-    for key, entry, n, push, dist, thinned in done:
+    for key, entry, n, push, dist, thinned, fewer in done:
         entries[key] = entry
-        print("%s: %d reads of the clock, %d of the push, %d of the distance%s" % (key, n, push, dist, "; blades left out" if thinned else ""))
+        print("%s: %d reads of the clock, %d of the push, %d of the distance%s" % (key, n, push, dist, "; blades left out" if thinned else "; fewer leaves" if fewer else ""))
     if not done:
         sys.exit("no shader with the waves in the work dir")
     keys = sorted(entries, key=lambda k: int(k, 16))
