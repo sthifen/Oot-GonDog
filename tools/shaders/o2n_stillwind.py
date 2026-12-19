@@ -11,7 +11,7 @@ Phase and direction are set to one value, strength and push to 0. --far F multip
 which plants are drawn (w of row 16); they fade out over the last 10 units as before. --keep K (0 to 1) leaves
 only that part of the grass blades in the lists the mesh shaders draw: the shaders that write them hash
 each blade's place in the world, so the same ones stay wherever the camera is. --leaves L (0 to 1) leaves
-that part of the trees' leaf clusters 45 units away and half as many at 150, all of them up to 12; those
+that part of the trees' leaf clusters 35 units away and half as many at 120, all of them up to 8; those
 that stay are larger, so that the tree keeps its mass, and one that goes shrinks first. Which ones go
 depends on their number in the tree only. The work dir
 must be of the game's profile (o2n_shbuild.py --profile). Write the pack outside the source tree; it
@@ -94,7 +94,7 @@ def fewer_leaves(glsl, part):
         at.append(real(*v[0]))
     mine = """
     float o2n_far = distance(vec3(%s, %s, %s), cp_c3.data[4].xyz);
-    float o2n_part = mix(mix(1.17, %r, clamp((o2n_far - 12.0) / 33.0, 0.0, 1.0)), %r, clamp((o2n_far - 45.0) / 105.0, 0.0, 1.0));
+    float o2n_part = mix(mix(1.17, %r, clamp((o2n_far - 8.0) / 27.0, 0.0, 1.0)), %r, clamp((o2n_far - 35.0) / 85.0, 0.0, 1.0));
     float o2n_stay = (o2n_part - fract(float(gl_LocalInvocationID.x & 31u) * 0.618034)) * 6.0;
     if (o2n_stay <= 0.0)
     {

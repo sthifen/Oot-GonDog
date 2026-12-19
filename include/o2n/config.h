@@ -450,7 +450,7 @@ typedef struct {
     /* reclaim_urgent_below_mib (0..1024, default 0): under this free, a
        reclaim pass no thread waits for runs in the urgent form; 0: only a
        pass for a thread waiting for memory or a failed map does
-       (o2n/rpace.h). */
+       (o2n/rpace.h), and with memory_pack one under 256 MiB. */
     uint32_t reclaim_urgent_below_mib;
     /* memory_wait_wake = off | on (default off): a game thread whose map
        failed for want of memory is woken as soon as a reclaim gives memory

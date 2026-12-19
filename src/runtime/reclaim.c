@@ -2464,11 +2464,12 @@ void o2n_reclaim_tick(void)
     uint32_t rc0 = g_stat.last_rc; /* kept for its log line, unless this pass sets one */
     g_stat.last_rc = 0;
     /* reclaim_urgent_below_mib: below it a pass runs in the old, urgent form.
-       With the LZ4 packing (ours) the fork's own bound holds as well: below
-       RECLAIM_PACK_URGENT every pass was urgent, and no pass was light. */
+       With the LZ4 packing (ours) and no bound given, the fork's own holds:
+       below RECLAIM_PACK_URGENT every pass was urgent, and no pass was light.
+       A game that stays just under it got one of some 370 ms every 2 s. */
     const bool lz4 = o2n_pack_on();
     const uint64_t urgent_below =
-        lz4 && g_urgent_below < RECLAIM_PACK_URGENT ? RECLAIM_PACK_URGENT : g_urgent_below;
+        lz4 && !g_urgent_below ? RECLAIM_PACK_URGENT : g_urgent_below;
     bool old_form = left < urgent_below;
     uint64_t got = pass(want, !oom && !old_form, !lz4 && g_pace.light && !oom && !old_form, oom,
                         false, oom ? "of the supervisor for a failed map" : "of the supervisor");
