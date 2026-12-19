@@ -340,6 +340,9 @@ static void service_main(void *arg)
         uint64_t a[2];
         uint32_t seq;
         uint32_t op = o2n_gfx_peek(a, &seq);
+        if (op != O2N_GFX_OP_NONE && o2n_nvn_request_held()) {
+            op = O2N_GFX_OP_NONE; /* its GPU block is being made (gpu_block_thread) */
+        }
         if (op != O2N_GFX_OP_NONE && o2n_nvn_request_ready()) {
             o2n_gfx_serve_done(serve(op, a));
         } else if (op != O2N_GFX_OP_NONE && o2n_nvn_serve_early()) {

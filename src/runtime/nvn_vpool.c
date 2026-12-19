@@ -1062,6 +1062,32 @@ struct NvnXImg *o2n_nvn_ximg_create(uint32_t slot, DkMemBlock mb, uint8_t *cpu, 
     return x;
 }
 
+/* The block-linear mapping of block mb, made ahead (the block thread,
+   gpu_block_thread: nothing here but the driver call); 0 when it is left to
+   the first texture. Then o2n_nvn_ximg_give, or o2n_nvn_ximg_unmap. */
+uint64_t o2n_nvn_ximg_premap(DkMemBlock mb, const void *cpu, uint64_t size, uint32_t flags)
+{
+    const uint32_t handle =
+        g_as && g_nvn_ximg_test != 2 ? block_nvmap_handle(mb, cpu, size) : 0;
+    iova_t iova = 0;
+    if (!handle || R_FAILED(nvAddressSpaceMap(g_as, handle, !o2n_nvn_pool_gpu_uncached(flags),
+                                              NvKind_Generic_16BX2, &iova))) {
+        return 0;
+    }
+    return iova;
+}
+
+void o2n_nvn_ximg_give(struct NvnXImg *x, uint32_t slot, uint64_t iova)
+{
+    x->generic = iova;
+    o2n_nvn_space_note(O2N_SPACE_XGENERIC, slot, iova, x->size);
+}
+
+void o2n_nvn_ximg_unmap(uint64_t iova)
+{
+    unmap_at(iova);
+}
+
 /* Which of x's image mappings holds GPU address addr (its name, NULL for
    none) and how far into the mapping it lies; with near, the mapping
    nearest to addr and its distance instead. The GPU fault report. */

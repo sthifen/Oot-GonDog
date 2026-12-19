@@ -432,6 +432,10 @@ void o2n_nvn_set_map_quick(bool on);
 void o2n_nvn_set_shader_prefetch(uint32_t mib);
 /* gpu_early_make_ms (o2n/config.h); 0: no limit. */
 void o2n_nvn_set_early_make(uint32_t ms);
+/* gpu_block_thread (o2n/config.h), and whether the waiting request waits for
+   that thread. */
+void o2n_nvn_set_block_thread(bool on);
+bool o2n_nvn_request_held(void);
 /* gpu_mesh_learn_room (o2n/config.h). */
 void o2n_nvn_set_mesh_learn_room(bool on);
 

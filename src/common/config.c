@@ -1032,6 +1032,7 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
     gi->map_headroom_mib = 128;
     gi->shader_prefetch_mib = 0;
     gi->early_make_ms = 0;
+    gi->block_thread = false;
     gi->mesh_learn_room = false;
     gi->reclaim_urgent_below_mib = 0;
     gi->memory_wait_wake = false;
@@ -1214,6 +1215,12 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
         } else if (strcmp(key, "gpu_mesh_learn_room") == 0) {
             if (strcmp(val, "on") == 0 || strcmp(val, "off") == 0) {
                 gi->mesh_learn_room = val[1] == 'n';
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_block_thread") == 0) {
+            if (strcmp(val, "on") == 0 || strcmp(val, "off") == 0) {
+                gi->block_thread = val[1] == 'n';
             } else if (!gi->mem_bad_line) {
                 gi->mem_bad_line = lineno;
             }

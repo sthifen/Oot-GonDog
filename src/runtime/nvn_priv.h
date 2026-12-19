@@ -1378,6 +1378,9 @@ bool o2n_nvn_pool_gpu_uncached(uint32_t flags);
    a pool with these flags, NULL on failure (logged). An image at off in it
    (pitch: at pitch_gpu + off) is pointed at them. Destroyed before mb. */
 struct NvnXImg;
+uint64_t o2n_nvn_ximg_premap(DkMemBlock mb, const void *cpu, uint64_t size, uint32_t flags);
+void o2n_nvn_ximg_give(struct NvnXImg *x, uint32_t slot, uint64_t iova);
+void o2n_nvn_ximg_unmap(uint64_t iova);
 struct NvnXImg *o2n_nvn_ximg_create(uint32_t slot, DkMemBlock mb, uint8_t *cpu, uint64_t size,
                                     uint32_t flags);
 void o2n_nvn_ximg_destroy(struct NvnXImg *x);

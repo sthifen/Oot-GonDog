@@ -3146,6 +3146,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("NVN: batched mesh draws take the mesh ring room their shaders used of late "
                  "(gpu_mesh_learn_room)");
     }
+    o2n_nvn_set_block_thread(gi->block_thread);
+    if (gi->block_thread) {
+        O2N_INFO("NVN: GPU blocks of textures and pool ranges are made by a thread of their own "
+                 "(gpu_block_thread)");
+    }
     o2n_nvn_set_early_make(gi->early_make_ms);
     if (gi->early_make_ms) {
         O2N_INFO("NVN: at most %u ms of a frame go to pool ranges and textures made ahead of "
