@@ -1781,7 +1781,8 @@ static bool pf_heap_room(uint32_t size)
 /* A load waits this long at most for the thread's read, then reads itself. */
 #define PF_WAIT_MAX_NS 100000000ull
 
-enum { PF_FREE, PF_QUEUED, PF_READING, PF_READY };
+/* PF_LATER: the heap had no room; queued again when a load takes a read entry. */
+enum { PF_FREE, PF_QUEUED, PF_READING, PF_READY, PF_LATER };
 
 typedef struct {
     uint64_t key;
@@ -1803,7 +1804,8 @@ static struct {
     FILE *f[O2N_PACK_PARTS + 1];
     /* Since the start, under lock. */
     uint64_t asked, dropped, evicted, failed_reads, found, waited, wait_ticks, own;
-    uint64_t heap_skips; /* reads left out for the runtime heap's room (pf_heap_room) */
+    uint64_t heap_skips; /* reads put off for the runtime heap's room (pf_heap_room) */
+    uint64_t again;      /* of those, tried again */
     uint64_t reads, queue_ticks, read_ticks; /* the thread's reads: request to start, the read */
 } g_pf;
 
@@ -1995,7 +1997,7 @@ static void pf_main(void *arg)
             g_pf.bytes += size;
             pf_evict_locked(e);
         } else {
-            e->state = PF_FREE;
+            e->state = no_room ? PF_LATER : PF_FREE;
             if (no_room) {
                 g_pf.heap_skips++;
             } else {
@@ -2003,6 +2005,25 @@ static void pf_main(void *arg)
             }
         }
         condvarWakeAll(&g_pf.done);
+    }
+}
+
+/* A read entry was taken, and its memory is the caller's to free: the oldest
+   one that had no room gets another try. Under lock. */
+static void pf_again_locked(void)
+{
+    PfEnt *next = NULL;
+    for (uint32_t i = 0; i < PF_ENTS; i++) {
+        PfEnt *e = &g_pf.e[i];
+        if (e->state == PF_LATER && (!next || e->seq < next->seq)) {
+            next = e;
+        }
+    }
+    if (next) {
+        next->state = PF_QUEUED;
+        next->asked = armGetSystemTick();
+        g_pf.again++;
+        condvarWakeOne(&g_pf.work);
     }
 }
 
@@ -2050,9 +2071,12 @@ static void pf_request(uint64_t key)
         return;
     }
     mutexLock(&g_pf.lock);
-    PfEnt *slot = NULL, *old = NULL;
+    PfEnt *slot = NULL, *old = NULL, *later = NULL;
     for (uint32_t i = 0; i < PF_ENTS; i++) {
         PfEnt *e = &g_pf.e[i];
+        if (e->state == PF_LATER && (!later || e->seq < later->seq)) {
+            later = e;
+        }
         if (e->state != PF_FREE && e->key == key) {
             mutexUnlock(&g_pf.lock);
             return;
@@ -2063,6 +2087,9 @@ static void pf_request(uint64_t key)
         if (e->state == PF_READY && (!old || e->seq < old->seq)) {
             old = e;
         }
+    }
+    if (!slot) {
+        slot = later;
     }
     if (!slot && old) {
         free(old->buf);
@@ -2109,7 +2136,7 @@ static uint8_t *pf_take(uint64_t key, uint32_t size)
         if (!e) {
             break;
         }
-        if (e->state == PF_QUEUED) {
+        if (e->state == PF_QUEUED || e->state == PF_LATER) {
             e->state = PF_FREE; /* read here instead */
             g_pf.own++;
             break;
@@ -2132,6 +2159,7 @@ static uint8_t *pf_take(uint64_t key, uint32_t size)
         e->buf = NULL;
         g_pf.bytes -= e->size;
         e->state = PF_FREE;
+        pf_again_locked();
         break;
     }
     if (waited) {
@@ -33789,12 +33817,13 @@ static void fp_window_log(void)
     }
     O2N_INFO("frame pacing: shader prefetch since the start: %lu read ahead, %lu loads found "
              "them read, %lu waited for the read (%lu ms in all), %lu read their own, %lu "
-             "dropped, %lu evicted unused, %lu reads failed, %lu left out for the runtime "
-             "heap's room",
+             "dropped, %lu evicted unused, %lu reads failed, %lu put off for the runtime "
+             "heap's room (%lu tries again)",
              (unsigned long)g_pf.asked, (unsigned long)g_pf.found, (unsigned long)g_pf.waited,
              (unsigned long)(armTicksToNs(g_pf.wait_ticks) / 1000000ull),
              (unsigned long)g_pf.own, (unsigned long)g_pf.dropped, (unsigned long)g_pf.evicted,
-             (unsigned long)g_pf.failed_reads, (unsigned long)g_pf.heap_skips);
+             (unsigned long)g_pf.failed_reads, (unsigned long)g_pf.heap_skips,
+             (unsigned long)g_pf.again);
     if (g_pf.reads) {
         const uint64_t q_us = armTicksToNs(g_pf.queue_ticks) / g_pf.reads / 1000u;
         const uint64_t r_us = armTicksToNs(g_pf.read_ticks) / g_pf.reads / 1000u;
