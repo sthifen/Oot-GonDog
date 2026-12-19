@@ -3,14 +3,15 @@
 usage: o2n_farcut.py --work DIR --base PACK --out PACK --at D [--uam PATH]
 
 The vertex shaders of the ground (TerrainGround) and of the models' depth pass end with the same product by
-the projection, whose w is the distance ahead of the camera. A vertex past D goes far below the picture: a
-triangle with all of them there is clipped before it has pixels, and one across the line hangs down behind
-what is nearer. The cut is by vertex because a piece of the map can be larger than D: by its centre (the row
-Hide far models) near ground went and mountains stayed.
+the projection, whose w is the distance ahead of the camera. A vertex past D gets a depth 10,000 times its
+w, out of the clip volume whichever way the game's depth runs: a triangle with all of them there has no
+pixels, and one across the line is clipped right at its nearer vertices. (Moving them below the picture
+instead left walls hanging from the line, with depth and no colour.) The cut is by vertex because a piece
+of the map can be larger than D: by its centre (the row Hide far models) near ground went and mountains
+stayed.
 Of the models only the depth pass is cut. The game counts each piece's samples there and draws its colour
 only if some passed, so what is past D costs no colour draw; and colour is drawn where the depth is equal,
-so nothing else of it shows. Where a triangle hangs down there is depth and no colour: the haze must be full
-before D (o2n_farfog.py --full under D, --most 1). Passes that look straight down (w is 1) are not changed.
+so nothing else of it shows. Passes that look straight down (w is 1) are not changed.
 Shaders whose module comes out larger than 64 KiB are left as they are. The work dir must be of the game's
 profile (o2n_shbuild.py --profile) and hold only the shaders to cut. Write the pack outside the source tree;
 it holds game data.
@@ -30,16 +31,15 @@ import o2n_rawflat as rf  # noqa: E402
 import o2n_shpack as sp  # noqa: E402
 
 LAST = re.compile(r"\n( +)gl_Position\.w = [^;]*vp_c3\.data\[10\]\.z[^;]* \+ vp_c3\.data\[10\]\.w;")
-UP = "vp_c3.data[8].y"  # the projection's row for y: its sign is where up is in the picture
 MOST = 64 << 10
 
 
 def cut(glsl, at):
-    """The shader with its vertices past at below the picture; None when it has no such product."""
-    if len(LAST.findall(glsl)) != 1 or UP not in glsl:
+    """The shader with its vertices past at out of the clip volume; None when it has no such product."""
+    if len(LAST.findall(glsl)) != 1:
         return None
-    code = ("\n    if (gl_Position.w > %r)\n    {\n        gl_Position.y = (%s < 0.0 ? 4.0 : -4.0) * "
-            "gl_Position.w;\n    }" % (float(at), UP))
+    code = ("\n    if (gl_Position.w > %r)\n    {\n        gl_Position.z = 10000.0 * gl_Position.w;\n    }"
+            % float(at))
     return LAST.sub(lambda m: m.group(0) + code, glsl)
 
 
