@@ -267,7 +267,7 @@ static void run_unmap(NvnPoolHost *v, struct NvnVPool *vp, uint32_t i)
         vp->n--;
         __atomic_sub_fetch(&v->vpend, 1, __ATOMIC_RELEASE);
         __atomic_sub_fetch(&g_nvn_vp_runs, 1, __ATOMIC_RELAXED);
-        o2n_nvn_gmem_changed(); /* the mapped runs' order changed */
+        o2n_nvn_gmem_changed((uint32_t)(v - g_nvn.pools) + 1); /* the mapped runs' order changed */
         return;
     }
     if (g_as) {
@@ -282,7 +282,7 @@ static void run_unmap(NvnPoolHost *v, struct NvnVPool *vp, uint32_t i)
     vp->run[i] = vp->run[vp->n - 1];
     vp->n--;
     __atomic_sub_fetch(&g_nvn_vp_runs, 1, __ATOMIC_RELAXED);
-    o2n_nvn_gmem_changed();
+    o2n_nvn_gmem_changed((uint32_t)(v - g_nvn.pools) + 1);
 }
 
 /* Maps run e into range x of the pool too, as generic 16Bx2 (a depth
@@ -383,7 +383,7 @@ static uint32_t run_map(uint32_t vslot, NvnPoolHost *v, struct NvnVPool *vp, con
     dkind_note(vp, r->voff, r->voff + r->size, 0); /* generic in the depth range */
     vp->n++;
     __atomic_add_fetch(&g_nvn_vp_runs, 1, __ATOMIC_RELAXED);
-    o2n_nvn_gmem_changed();
+    o2n_nvn_gmem_changed(vslot);
     return 0;
 }
 

@@ -61,3 +61,28 @@ typedef struct {
     uint32_t chunks, several, deepest, left; /* with ranges; with more than one; most steps; not indexed */
 } O2nGmemIndex;
 void o2n_gmem_index(uint32_t *words, O2nGmemIndex *stats);
+
+/* The table's pieces kept from build to build, sorted: a change to one pool
+ * replaces that pool's pieces only, and the map comes out of one pass over
+ * the sorted pieces, instead of a walk over every pool and a sort (4 ms with
+ * 8000 pieces, once for each GPU block made in a frame). prio: the owner's
+ * slot << 32 | its place in the owner's pieces << 1 | 1 for a piece by CPU
+ * address; the highest wins where pieces overlap, so the ranges are those
+ * o2n_gmem_build makes of the owners' pieces one owner after the other. */
+typedef struct {
+    uint64_t start, end, host, prio;
+} O2nGmemPiece;
+typedef struct {
+    O2nGmemPiece *p, *tmp;
+    uint32_t *heap;
+    uint32_t n, cap;
+} O2nGmemLive;
+
+/* The pieces of every owner whose bit is set in dirty (bit slot % 64 of word
+ * slot / 64) become those in add (any order; add is sorted in place).
+ * *changed: whether that made any difference. false, with nothing changed,
+ * when there is no memory. */
+bool o2n_gmem_live_update(O2nGmemLive *live, const uint64_t *dirty, O2nGmemPiece *add,
+                          uint32_t n_add, bool *changed);
+/* As o2n_gmem_build; no_cpu: without the pieces by CPU address. */
+bool o2n_gmem_live_build(O2nGmemMap *map, O2nGmemLive *live, bool no_cpu, uint32_t *needed);

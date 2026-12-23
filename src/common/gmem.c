@@ -348,3 +348,189 @@ void o2n_gmem_index(uint32_t *words, O2nGmemIndex *stats)
         *stats = st;
     }
 }
+
+static int piece_cmp(const void *a, const void *b)
+{
+    const O2nGmemPiece *x = a, *y = b;
+    if (x->start != y->start) {
+        return x->start < y->start ? -1 : 1;
+    }
+    return x->prio < y->prio ? -1 : x->prio > y->prio;
+}
+
+static bool piece_same(const O2nGmemPiece *a, const O2nGmemPiece *b)
+{
+    return a->start == b->start && a->end == b->end && a->host == b->host && a->prio == b->prio;
+}
+
+static bool live_room(O2nGmemLive *l, uint32_t want)
+{
+    if (want <= l->cap) {
+        return true;
+    }
+    uint32_t cap = l->cap ? l->cap : 4096;
+    while (cap < want) {
+        cap *= 2;
+        if (cap > (1u << 22)) {
+            return false;
+        }
+    }
+    O2nGmemPiece *p = malloc((size_t)cap * sizeof(*p));
+    O2nGmemPiece *tmp = malloc((size_t)cap * sizeof(*tmp));
+    uint32_t *heap = malloc((size_t)cap * sizeof(*heap));
+    if (!p || !tmp || !heap) {
+        free(p);
+        free(tmp);
+        free(heap);
+        return false;
+    }
+    for (uint32_t i = 0; i < l->n; i++) {
+        p[i] = l->p[i];
+    }
+    free(l->p);
+    free(l->tmp);
+    free(l->heap);
+    l->p = p;
+    l->tmp = tmp;
+    l->heap = heap;
+    l->cap = cap;
+    return true;
+}
+
+bool o2n_gmem_live_update(O2nGmemLive *l, const uint64_t *dirty, O2nGmemPiece *add,
+                          uint32_t n_add, bool *changed)
+{
+    *changed = false;
+    if (n_add > (1u << 22) || !live_room(l, l->n + n_add)) {
+        return false;
+    }
+    if (n_add > 1) {
+        qsort(add, n_add, sizeof(*add), piece_cmp);
+    }
+    /* Both sorted: the pieces taken out are the new ones, one for one, when
+       nothing changed. */
+    uint32_t out = 0, a = 0, gone = 0;
+    bool same = true;
+    for (uint32_t i = 0; i < l->n; i++) {
+        const O2nGmemPiece *e = &l->p[i];
+        const uint32_t slot = (uint32_t)(e->prio >> 32);
+        if (dirty[slot / 64] >> (slot % 64) & 1) {
+            same = same && gone < n_add && piece_same(e, &add[gone]);
+            gone++;
+            continue;
+        }
+        while (a < n_add && piece_cmp(&add[a], e) < 0) {
+            l->tmp[out++] = add[a++];
+        }
+        l->tmp[out++] = *e;
+    }
+    if (same && gone == n_add) {
+        return true;
+    }
+    while (a < n_add) {
+        l->tmp[out++] = add[a++];
+    }
+    O2nGmemPiece *t = l->p;
+    l->p = l->tmp;
+    l->tmp = t;
+    l->n = out;
+    *changed = true;
+    return true;
+}
+
+/* Max-heap of piece indices by prio. */
+static void live_push(const O2nGmemPiece *p, uint32_t *h, uint32_t *n, uint32_t v)
+{
+    uint32_t i = (*n)++;
+    while (i && p[h[(i - 1) / 2]].prio < p[v].prio) {
+        h[i] = h[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    h[i] = v;
+}
+
+static void live_pop(const O2nGmemPiece *p, uint32_t *h, uint32_t *n)
+{
+    const uint32_t v = h[--*n];
+    uint32_t i = 0;
+    for (;;) {
+        uint32_t c = i * 2 + 1;
+        if (c >= *n) {
+            break;
+        }
+        if (c + 1 < *n && p[h[c + 1]].prio > p[h[c]].prio) {
+            c++;
+        }
+        if (p[v].prio >= p[h[c]].prio) {
+            break;
+        }
+        h[i] = h[c];
+        i = c;
+    }
+    if (*n) {
+        h[i] = v;
+    }
+}
+
+bool o2n_gmem_live_build(O2nGmemMap *map, O2nGmemLive *l, bool no_cpu, uint32_t *needed)
+{
+    const O2nGmemPiece *p = l->p;
+    const uint32_t n = l->n;
+    uint32_t *heap = l->heap, hn = 0, count = 0, next = 0;
+    O2nGmemRange last = {0, 0, 0};
+    uint64_t x = 0;
+    for (;;) {
+        while (no_cpu && next < n && (p[next].prio & 1)) {
+            next++;
+        }
+        if (!hn) {
+            if (next == n) {
+                break;
+            }
+            x = p[next].start;
+        }
+        while (next < n && p[next].start <= x) {
+            if (!(no_cpu && (p[next].prio & 1))) {
+                live_push(p, heap, &hn, next);
+            }
+            next++;
+        }
+        while (no_cpu && next < n && (p[next].prio & 1)) {
+            next++;
+        }
+        while (hn && p[heap[0]].end <= x) {
+            live_pop(p, heap, &hn);
+        }
+        if (!hn) {
+            continue;
+        }
+        const O2nGmemPiece *top = &p[heap[0]];
+        uint64_t to = top->end;
+        if (next < n && p[next].start < to) {
+            to = p[next].start;
+        }
+        const O2nGmemRange r = {x, to, top->host + (x - top->start)};
+        if (count && last.end == r.start && last.host + (last.end - last.start) == r.host) {
+            last.end = r.end;
+        } else {
+            if (count && count <= map->capacity) {
+                map->ranges[count - 1] = last;
+            }
+            last = r;
+            count++;
+        }
+        x = to;
+    }
+    if (count && count <= map->capacity) {
+        map->ranges[count - 1] = last;
+    }
+    if (needed) {
+        *needed = count;
+    }
+    if (count > map->capacity || map->capacity >= O2N_GMEM_MAX_ENTRIES) {
+        map->count = 0;
+        return false;
+    }
+    map->count = count;
+    return true;
+}

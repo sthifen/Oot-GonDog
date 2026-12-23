@@ -5961,7 +5961,7 @@ static NvnRange *share_range(uint32_t slot, NvnPoolHost *h)
     o2n_nvn_gpu_span_add(slot, e->gpu, size, 0);
     o2n_nvn_raw_changed();
     range_link(h, e);
-    o2n_nvn_gmem_changed();
+    o2n_nvn_gmem_changed(slot);
     if (!h->win[0]) {
         h->win_bytes += size;
     }
@@ -6240,9 +6240,17 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
     /* gpu_block_reuse: a block a finalized pool left over this memory. */
     DkMemBlock mb = own ? bk_take(addr, hi - lo, mm.flags) : NULL;
     const bool reused = mb != NULL;
+    uint64_t iova = 0; /* the block thread's mapping for block-linear images */
     if (reused) {
         space_note_at(O2N_SPACE_BLOCK, slot, dkMemBlockGetGpuAddr(mb), hi - lo, 0, false);
-    } else {
+    } else if (own && !buf_room) {
+        /* gpu_block_thread: the one the block thread made for this request. */
+        mb = bt_take(slot, lo, hi, mm.flags, &iova);
+        if (mb) {
+            space_note_at(O2N_SPACE_BLOCK, slot, dkMemBlockGetGpuAddr(mb), hi - lo, 0, false);
+        }
+    }
+    if (!mb) {
         g_space_pool = slot;
         mb = memblock_create(&mm);
     }
@@ -6267,6 +6275,9 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
     pool_attr_check(slot, h->cpu + lo, hi - lo, mm.flags);
     e = calloc(1, sizeof(*e));
     if (!e) {
+        if (iova) {
+            o2n_nvn_ximg_unmap(iova);
+        }
         dkMemBlockDestroy(mb);
         if (reused) {
             bk_publish();
@@ -6280,6 +6291,14 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
     e->image = image;
     e->fine = fine;
     e->pinned = !tex && !fine; /* a buffer's or a game address's window (win_census) */
+    if (iova) {
+        e->ximg = o2n_nvn_ximg_create(slot, mb, h->cpu + lo, hi - lo, h->flags);
+        if (e->ximg) {
+            o2n_nvn_ximg_give(e->ximg, slot, iova);
+        } else {
+            o2n_nvn_ximg_unmap(iova);
+        }
+    }
     /* In the index before any window names it; it stays mapped (and in the
        index) until the pool goes, also once a larger block covers it (a
        texture's own block: until its last texture goes, fine_reap). */
@@ -6288,7 +6307,7 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
     if (!fine) {
         /* a texture's own block is in neither table */
         o2n_nvn_raw_changed();
-        o2n_nvn_gmem_changed();
+        o2n_nvn_gmem_changed(slot);
     }
     if (fine) {
         g_nvn_blocks_made++;
@@ -7076,7 +7095,7 @@ static void ranges_destroy(NvnPoolHost *h)
     h->nwin = h->nranges = 0;
     h->range_bytes = 0;
     h->win_bytes = 0;
-    o2n_nvn_gmem_changed();
+    o2n_nvn_gmem_changed((uint32_t)(h - g_nvn.pools) + 1);
 }
 
 /* --- texture blocks that go with their textures (texture_size) --------------
@@ -8145,7 +8164,7 @@ static uint32_t pool_block(uint32_t slot, bool destroy)
         h->mb = NULL;
         h->gpu = 0;
         __atomic_store_n(&h->state, 0, __ATOMIC_RELEASE);
-        o2n_nvn_gmem_changed();
+        o2n_nvn_gmem_changed(slot);
         return 0;
     }
     if (h->state != 0) {
@@ -8237,7 +8256,7 @@ static uint32_t pool_block(uint32_t slot, bool destroy)
     pool_attr_check(slot, h->cpu, h->size, mm.flags);
     h->mb = mb;
     h->gpu = dkMemBlockGetGpuAddr(mb);
-    o2n_nvn_gmem_changed();
+    o2n_nvn_gmem_changed(slot);
     o2n_nvn_gpu_span_add(slot, h->gpu, h->size, 0);
     o2n_nvn_raw_changed();
     g_nvn.pool_bytes += h->size;
@@ -11728,10 +11747,36 @@ static void raw_add(RawEnt *e, uint32_t *n, uint32_t *lost, uint64_t lo, uint64_
     }
 }
 
-static int raw_cmp(const void *a, const void *b)
+/* By start, a byte at a time, leaving out the bytes all share (qsort took
+   some 100,000 calls for 8000 of them). tmp: room for n more. Returns where
+   the sorted ones are: e or tmp. */
+static RawEnt *raw_sort(RawEnt *e, RawEnt *tmp, uint32_t n)
 {
-    uint64_t x = ((const RawEnt *)a)->lo, y = ((const RawEnt *)b)->lo;
-    return x < y ? -1 : x > y;
+    uint64_t any = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        any |= e[i].lo ^ e[0].lo;
+    }
+    for (uint32_t shift = 0; shift < 64; shift += 8) {
+        if (!(any >> shift & 0xFF)) {
+            continue;
+        }
+        uint32_t at[256] = {0}, sum = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            at[e[i].lo >> shift & 0xFF]++;
+        }
+        for (uint32_t k = 0; k < 256; k++) {
+            const uint32_t c = at[k];
+            at[k] = sum;
+            sum += c;
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            tmp[at[e[i].lo >> shift & 0xFF]++] = e[i];
+        }
+        RawEnt *t = e;
+        e = tmp;
+        tmp = t;
+    }
+    return e;
 }
 
 static uint32_t *raw_table(uint32_t s)
@@ -11741,7 +11786,11 @@ static uint32_t *raw_table(uint32_t s)
 
 static void raw_build(DkCmdBuf cb)
 {
-    RawEnt *e = malloc(sizeof(RawEnt) * (RAW_ENTRIES - 1));
+    static RawEnt *room; /* kept: made again in many frames of a loading area */
+    if (!room) {
+        room = malloc(sizeof(RawEnt) * (RAW_ENTRIES - 1) * 2);
+    }
+    RawEnt *e = room;
     if (!e) {
         return;
     }
@@ -11809,7 +11858,7 @@ static void raw_build(DkCmdBuf cb)
         }
     }
     base1 = m1 ? base1 : 0;
-    qsort(e, m, sizeof(*e), raw_cmp);
+    e = raw_sort(e, room + (RAW_ENTRIES - 1), m);
     uint32_t over = 0;
     for (uint32_t k = 1; k < m; k++) {
         over += e[k].lo < e[k - 1].hi;
@@ -11822,7 +11871,9 @@ static void raw_build(DkCmdBuf cb)
                 over);
     }
     uint32_t s = (g_raw_slot + 1) % RAW_SLOTS;
-    for (uint32_t one = 0; one < 2; one++) {
+    /* With nothing in window 1 the second table would be the first again
+       (raw_stage gives that one). */
+    for (uint32_t one = 0; one < (m1 ? 2u : 1u); one++) {
         uint32_t ts = one * RAW_SLOTS + s, *t = raw_table(ts), j = 0;
         for (uint32_t k = 0; k < m; k++) {
             if (one && e[k].win) {
@@ -11860,7 +11911,6 @@ static void raw_build(DkCmdBuf cb)
     g_raw_slot = s;
     g_raw_base = base;
     g_raw_base1 = base1;
-    free(e);
 }
 
 /* The raw tables made on first need and built again (at most once a frame)
@@ -11910,7 +11960,7 @@ static DkBufExtents raw_stage(DkCmdBuf cb, uint32_t slot, bool two)
     }
     DkGpuAddr a = dkMemBlockGetGpuAddr(g_raw_mb);
     if (slot == O2N_PACK_SBUF_POOLS) {
-        return (DkBufExtents){a + (g_raw_slot + (two ? 0 : RAW_SLOTS)) * RAW_TABLE, RAW_TABLE};
+        return (DkBufExtents){a + (g_raw_slot + (two || !g_raw_base1 ? 0 : RAW_SLOTS)) * RAW_TABLE, RAW_TABLE};
     }
     if (slot == O2N_PACK_SBUF_POOL_LOG) {
         return (DkBufExtents){a + RAW_TABLES * RAW_TABLE, DK_MEMBLOCK_ALIGNMENT};
@@ -12029,11 +12079,22 @@ static uint32_t *g_gmem_words;
 /* The pieces of this call and of the last build: while they are the same,
    the last build's words (or its failure) stand, so a draw no longer
    rebuilds the whole table (EVT56; 8000 ranges took ~0.5 s a frame). */
-static O2nGmemList g_gmem_list, g_gmem_prev;
-/* The pieces without the pools' CPU addresses, for a table that does not fit
-   whole (EVT124), and whether the last build left them out. */
-static O2nGmemList g_gmem_alt;
+static O2nGmemLive g_gmem_live;
+/* The pools changed since (o2n_nvn_gmem_changed): only their pieces are read
+   again. A walk over all of them for each GPU block made was the larger part
+   of a long submit: 30 blocks in a frame, 291 ms of replay for its usual 15
+   (logs75). */
+uint64_t g_o2n_gmem_dirty[NVN_MAX_POOLS / 64 + 1];
+/* Scratch: one pool's pieces, or all of them (gmem_check, csrb_ptrs). */
+static O2nGmemList g_gmem_list;
+static O2nGmemPiece *g_gmem_add;
+static uint32_t g_gmem_add_cap;
+/* Whether the last build left out the pieces by the pools' CPU addresses,
+   for a table that does not fit whole (EVT124). */
 static bool g_gmem_no_cpu;
+/* Where the time goes: pieces, ranges and words, the copy for the GPU. */
+static uint64_t g_gmem_t_pieces, g_gmem_t_build, g_gmem_t_copy;
+static uint64_t g_gmem_checks, g_gmem_check_bad;
 static uint32_t g_gmem_mode_lines;
 static bool g_gmem_prev_valid, g_gmem_prev_ok;
 static uint32_t g_gmem_prev_n_words;
@@ -12207,7 +12268,7 @@ static void gmem_probe_read(const GmemSnapshot *s)
    went. All have GMEM_BLOCK bytes, room for a whole table and its log. */
 #define GMEM_LOG_MAX ((O2N_GMEM_MAX_ENTRIES / 32u) * 4u + LOG_PROBE_BYTES)
 #define GMEM_BLOCK O2N_ALIGN_UP(O2N_GMEM_TABLE_WORDS * 4u + GMEM_LOG_MAX, DK_MEMBLOCK_ALIGNMENT)
-#define GMEM_SPARE 8u
+#define GMEM_SPARE 24u /* 6 MiB, when a frame took that many */
 static DkMemBlock g_gmem_spare[GMEM_SPARE];
 static uint32_t g_gmem_spares;
 static uint64_t g_gmem_block_made, g_gmem_block_again;
@@ -12331,6 +12392,110 @@ static void gmem_drop(DkCmdBuf cb)
     free(ctx);
 }
 
+static void gmem_dirty_all(void)
+{
+    for (uint32_t i = 0; i < sizeof(g_o2n_gmem_dirty) / sizeof(g_o2n_gmem_dirty[0]); i++) {
+        __atomic_store_n(&g_o2n_gmem_dirty[i], ~0ull, __ATOMIC_RELEASE);
+    }
+}
+
+/* Reads the changed pools' pieces again (g_gmem_live). false: a piece was no
+   good, or no memory. */
+static bool gmem_pieces(bool *changed)
+{
+    uint64_t dirty[sizeof(g_o2n_gmem_dirty) / sizeof(g_o2n_gmem_dirty[0])];
+    static bool begun;
+    if (!begun) {
+        begun = true;
+        gmem_dirty_all();
+    }
+    uint32_t n = 0, tex = 0;
+    const uint32_t top = nvn_pools_top();
+    for (uint32_t i = 0; i < sizeof(dirty) / sizeof(dirty[0]); i++) {
+        dirty[i] = __atomic_exchange_n(&g_o2n_gmem_dirty[i], 0, __ATOMIC_ACQ_REL);
+        for (uint64_t b = dirty[i]; b; b &= b - 1) {
+            const uint32_t slot = i * 64 + (uint32_t)__builtin_ctzll(b);
+            if (!slot || slot > top) {
+                continue;
+            }
+            const NvnPoolHost *h = &g_nvn.pools[slot - 1];
+            g_gmem_list.n = 0;
+            if (!gmem_add_pool(&g_gmem_list, h, slot, &tex, true)) {
+                return false;
+            }
+            if (n + g_gmem_list.n > g_gmem_add_cap) {
+                const uint32_t cap = (n + g_gmem_list.n) * 2 + 256;
+                O2nGmemPiece *p = realloc(g_gmem_add, (size_t)cap * sizeof(*p));
+                if (!p) {
+                    return false;
+                }
+                g_gmem_add = p;
+                g_gmem_add_cap = cap;
+            }
+            for (uint32_t k = 0; k < g_gmem_list.n; k++) {
+                const O2nGmemRange *r = &g_gmem_list.items[k];
+                const uint64_t c = (uint64_t)(uintptr_t)h->cpu;
+                /* As gmem_add_pool's cpu: sent elsewhere, from the pool's own memory. */
+                const bool cpu = r->host != r->start && c && r->start >= c && r->end <= c + h->size;
+                g_gmem_add[n++] = (O2nGmemPiece){r->start, r->end, r->host,
+                                                 (uint64_t)slot << 32 | (uint64_t)k << 1 | cpu};
+            }
+        }
+    }
+    return o2n_gmem_live_update(&g_gmem_live, dirty, g_gmem_add, n, changed);
+}
+
+/* Every pool's pieces, into g_gmem_list (diagnostics and gmem_check). */
+static bool gmem_list_all(bool cpu)
+{
+    g_gmem_list.n = 0;
+    uint32_t tex = 0;
+    for (uint32_t slot = 1, top = nvn_pools_top(); slot <= top; slot++) {
+        if (!gmem_add_pool(&g_gmem_list, &g_nvn.pools[slot - 1], slot, &tex, cpu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* One build in GMEM_CHECK_EVERY is compared with one from all the pools: a
+   change nobody told of would leave a row to memory that is gone. false: they
+   differ (then all pools are read again). */
+#define GMEM_CHECK_EVERY 256u
+static bool gmem_check(const O2nGmemMap *map, bool no_cpu)
+{
+    if (!gmem_list_all(!no_cpu)) {
+        return true;
+    }
+    const size_t need = o2n_gmem_build_scratch(g_gmem_list.n) + 16;
+    if (need > g_gmem_scratch_size) {
+        void *s = heap_or_arena(16, need); /* nothing in the old one is needed */
+        if (!s) {
+            return true;
+        }
+        dk_free(NULL, g_gmem_scratch);
+        g_gmem_scratch = s;
+        g_gmem_scratch_size = need;
+    }
+    O2nGmemRange *r = malloc((O2N_GMEM_MAX_ENTRIES - 1) * sizeof(*r));
+    if (!r) {
+        return true;
+    }
+    O2nGmemMap whole = {r, 0, O2N_GMEM_MAX_ENTRIES - 1};
+    uint32_t needed = 0;
+    const bool ok = o2n_gmem_build(&whole, &g_gmem_list, g_gmem_scratch, &needed);
+    const bool same = ok && whole.count == map->count &&
+                      !memcmp(r, map->ranges, (size_t)map->count * sizeof(*r));
+    free(r);
+    g_gmem_checks++;
+    if (!same && g_gmem_check_bad++ < 8) {
+        O2N_ERR("NVN: the global-address table kept from build to build had %u ranges, all pools "
+                "make %u: a pool changed without a word; all are read again (build %lu)",
+                map->count, needed, (unsigned long)g_gmem_builds);
+    }
+    return same;
+}
+
 static GmemSnapshot *gmem_table(DkCmdBuf cb)
 {
     /* No pool change since this command buffer's table was last found right:
@@ -12359,47 +12524,34 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
         ONCE("NVN: no memory for the global-address table; raw-memory draws are skipped");
         return NULL;
     }
-    g_gmem_list.n = 0;
-    uint32_t tex = 0;
-    for (uint32_t slot = 1, top = nvn_pools_top(); slot <= top; slot++) {
-        if (!gmem_add_pool(&g_gmem_list, &g_nvn.pools[slot - 1], slot, &tex, true)) {
-            ONCE("NVN: a global-address piece was empty or wrapped, or no memory for the list "
-                 "(%u pieces); raw-memory draws are skipped", g_gmem_list.n);
-            g_gmem_prev_valid = false;
-            return NULL;
-        }
+    bool changed = false;
+    if (!gmem_pieces(&changed)) {
+        ONCE("NVN: a global-address piece was empty or wrapped, or no memory for the list "
+             "(%u pieces); raw-memory draws are skipped", g_gmem_live.n);
+        gmem_dirty_all();
+        g_gmem_prev_valid = false;
+        return NULL;
     }
-    if (g_gmem_prev_valid && g_gmem_prev.n == g_gmem_list.n &&
-        !memcmp(g_gmem_prev.items, g_gmem_list.items, (size_t)g_gmem_list.n * sizeof(O2nGmemRange))) {
+    uint64_t t1 = armGetSystemTick();
+    g_gmem_t_pieces += t1 - t0;
+    if (g_gmem_prev_valid && !changed) {
         g_gmem_reuses++;
         if (!g_gmem_prev_ok) {
             return NULL;
         }
     } else {
         g_gmem_builds++;
-        size_t need = o2n_gmem_build_scratch(g_gmem_list.n);
-        if (need > g_gmem_scratch_size) {
-            void *s = heap_or_arena(16, need); /* nothing in the old one is needed */
-            if (!s) {
-                ONCE("NVN: no memory to build the global-address table; raw-memory draws are skipped");
-                g_gmem_prev_valid = false;
-                return NULL;
-            }
-            dk_free(NULL, g_gmem_scratch);
-            g_gmem_scratch = s;
-            g_gmem_scratch_size = need;
-        }
         O2nGmemMap map = {g_gmem_ranges, 0, O2N_GMEM_MAX_ENTRIES - 1};
         uint32_t needed = 0;
         /* Not while it has about the pieces it did not fit with. */
         static uint32_t over_pieces, over_needed;
-        const bool still_over = g_gmem_no_cpu && over_pieces && g_gmem_list.n + 256u > over_pieces;
-        bool ok = !still_over && o2n_gmem_build(&map, &g_gmem_list, g_gmem_scratch, &needed) &&
+        const bool still_over = g_gmem_no_cpu && over_pieces && g_gmem_live.n + 256u > over_pieces;
+        bool ok = !still_over && o2n_gmem_live_build(&map, &g_gmem_live, false, &needed) &&
                   o2n_gmem_write(&map, g_gmem_words, O2N_GMEM_MAX_ENTRIES * O2N_GMEM_ENTRY_WORDS);
         if (still_over) {
             needed = over_needed;
         } else if (!ok && needed > O2N_GMEM_MAX_ENTRIES - 1) {
-            over_pieces = g_gmem_list.n;
+            over_pieces = g_gmem_live.n;
             over_needed = needed;
         }
         /* Too many ranges for the shaders' table (their lookup takes 13 bits
@@ -12414,22 +12566,13 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
            among them), and every one of them walked all the pools again for
            nothing (70 a frame), which took the replay from 13.5 to 128 ms a
            frame (186 ms frames, the GPU idle 58 ms of each). */
-        const uint32_t full_needed = needed, full_pieces = g_gmem_list.n;
+        const uint32_t full_needed = needed, full_pieces = g_gmem_live.n;
         bool no_cpu = false;
         if (!ok && needed > O2N_GMEM_MAX_ENTRIES - 1) {
-            g_gmem_alt.n = 0;
-            uint32_t tex2 = 0;
-            bool walked = true;
-            for (uint32_t slot = 1, top = nvn_pools_top(); walked && slot <= top; slot++) {
-                walked = gmem_add_pool(&g_gmem_alt, &g_nvn.pools[slot - 1], slot, &tex2, false);
-            }
-            if (walked) {
-                no_cpu = true;
-                map.count = 0;
-                ok = o2n_gmem_build(&map, &g_gmem_alt, g_gmem_scratch, &needed) &&
-                     o2n_gmem_write(&map, g_gmem_words,
-                                    O2N_GMEM_MAX_ENTRIES * O2N_GMEM_ENTRY_WORDS);
-            }
+            no_cpu = true;
+            map.count = 0;
+            ok = o2n_gmem_live_build(&map, &g_gmem_live, true, &needed) &&
+                 o2n_gmem_write(&map, g_gmem_words, O2N_GMEM_MAX_ENTRIES * O2N_GMEM_ENTRY_WORDS);
         }
         if (no_cpu != g_gmem_no_cpu && g_gmem_mode_lines < 16) {
             g_gmem_mode_lines++;
@@ -12445,22 +12588,24 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
         g_gmem_no_cpu = no_cpu;
         if (!ok && (g_gmem_prev_ok || !g_gmem_prev_valid) && g_gmem_fail_lines < 16) {
             g_gmem_fail_lines++;
-            O2N_ERR("NVN: the global-address table needs %u ranges (from %u pieces; %u texture "
-                      "blocks left out; %u without the pools' CPU addresses); the shaders' table "
+            O2N_ERR("NVN: the global-address table needs %u ranges (from %u pieces; "
+                      "%u without the pools' CPU addresses); the shaders' table "
                       "holds %u: raw-memory draws are skipped while so (built %lu times, reused "
                       "%lu)",
-                      full_needed, full_pieces, tex, needed, O2N_GMEM_MAX_ENTRIES - 1,
+                      full_needed, full_pieces, needed, O2N_GMEM_MAX_ENTRIES - 1,
                       (unsigned long)g_gmem_builds, (unsigned long)g_gmem_reuses);
         } else if (ok && (g_gmem_builds == 1 || needed >= g_gmem_logged_top + 1024)) {
             g_gmem_logged_top = needed;
-            O2N_INFO("NVN: the global-address table has %u ranges (from %u pieces; %u texture "
-                     "blocks left out; the shaders' table holds %u; built %lu times, "
-                     "reused %lu)", needed, g_gmem_list.n, tex, O2N_GMEM_MAX_ENTRIES - 1,
+            O2N_INFO("NVN: the global-address table has %u ranges (from %u pieces; "
+                     "the shaders' table holds %u; built %lu times, "
+                     "reused %lu)", needed, g_gmem_live.n, O2N_GMEM_MAX_ENTRIES - 1,
                      (unsigned long)g_gmem_builds, (unsigned long)g_gmem_reuses);
         }
-        O2nGmemList t = g_gmem_prev;
-        g_gmem_prev = g_gmem_list;
-        g_gmem_list = t;
+        if (ok && g_gmem_builds % GMEM_CHECK_EVERY == 0 && !gmem_check(&map, no_cpu)) {
+            gmem_dirty_all();
+            g_gmem_prev_valid = false;
+            return gmem_table(cb);
+        }
         g_gmem_prev_valid = true;
         g_gmem_prev_ok = ok;
         g_gmem_prev_n_words = 0;
@@ -12483,6 +12628,8 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
             return NULL;
         }
     }
+    const uint64_t t2 = armGetSystemTick();
+    g_gmem_t_build += t2 - t1;
     size_t words = g_gmem_prev_n_words;
     GmemContext *ctx = g_gmem_contexts;
     for (; ctx && ctx->cb != cb; ctx = ctx->next) {
@@ -12500,7 +12647,9 @@ static GmemSnapshot *gmem_table(DkCmdBuf cb)
                                                            (uint32_t)(words * 4), &g_gmem_ops, ctx);
     ctx->gen = gen;
     ctx->gen_valid = got != NULL;
-    g_gmem_ticks += armGetSystemTick() - t0;
+    const uint64_t t3 = armGetSystemTick();
+    g_gmem_t_copy += t3 - t2;
+    g_gmem_ticks += t3 - t0;
     return got;
 }
 
@@ -15381,6 +15530,7 @@ static void csrb_take(NvnQueueHost *q, DkCmdBuf cb, uint64_t key, const uint32_t
    them (a raw access outside it reads 0 and its writes are lost). */
 static void csrb_ptrs(const uint8_t *base)
 {
+    const bool have = g_gmem_prev_valid && gmem_list_all(true);
     uint64_t seen[64];
     uint32_t ns = 0;
     for (uint32_t i = 0; i < g_csrb_n; i++) {
@@ -15403,8 +15553,8 @@ static void csrb_ptrs(const uint8_t *base)
                 }
                 seen[ns++] = a;
                 const O2nGmemRange *hit = NULL;
-                for (uint32_t j = 0; j < g_gmem_prev.n && g_gmem_prev_valid; j++) {
-                    const O2nGmemRange *r = &g_gmem_prev.items[j];
+                for (uint32_t j = 0; have && j < g_gmem_list.n; j++) {
+                    const O2nGmemRange *r = &g_gmem_list.items[j];
                     if (r->start <= a && a < r->end) {
                         hit = r;
                     }
@@ -15442,8 +15592,8 @@ static void csrb_ptrs(const uint8_t *base)
    piece wins and a GPU address goes to other memory. */
 __attribute__((unused)) static void gmem_overlaps(void)
 {
-    const O2nGmemList *l = &g_gmem_prev;
-    if (!g_gmem_prev_valid) {
+    const O2nGmemList *l = &g_gmem_list;
+    if (!g_gmem_prev_valid || !gmem_list_all(true)) {
         return;
     }
     uint64_t lo = ~0ull, hi = 0, clo = ~0ull, chi = 0;
@@ -36372,6 +36522,21 @@ static void fp_window_log(void)
                      (unsigned long)(armTicksToNs(g_gmem_ticks - gt0) / 1000 / nf),
                      (unsigned long)(g_rawb_n - rn0),
                      (unsigned long)(armTicksToNs(g_rawb_ticks - rt0) / 1000 / nf));
+            static uint64_t tp0, tb0, tc0, bm0, ba0;
+            O2N_INFO("frame pacing: raw-address table: a walk's parts, us a frame: pieces %lu, "
+                     "ranges and words %lu, copy for the GPU %lu; %lu copies in a new GPU block, "
+                     "%lu in one kept; checked against all pools %lu times, %lu differed",
+                     (unsigned long)(armTicksToNs(g_gmem_t_pieces - tp0) / 1000 / nf),
+                     (unsigned long)(armTicksToNs(g_gmem_t_build - tb0) / 1000 / nf),
+                     (unsigned long)(armTicksToNs(g_gmem_t_copy - tc0) / 1000 / nf),
+                     (unsigned long)(g_gmem_block_made - bm0),
+                     (unsigned long)(g_gmem_block_again - ba0), (unsigned long)g_gmem_checks,
+                     (unsigned long)g_gmem_check_bad);
+            tp0 = g_gmem_t_pieces;
+            tb0 = g_gmem_t_build;
+            tc0 = g_gmem_t_copy;
+            bm0 = g_gmem_block_made;
+            ba0 = g_gmem_block_again;
             gt0 = g_gmem_ticks;
             rt0 = g_rawb_ticks;
             rn0 = g_rawb_n;
@@ -39810,14 +39975,15 @@ static void bt_begin(const NvnCall *c)
     if (!g_pf.up || !g_nvn.device_up || !h->used || !h->cpu || h->state == 1 || h->vp ||
         (h->flags & (NVN_POOL_VIRTUAL | NVN_POOL_SHADER_CODE)) || off >= h->size ||
         size > h->size - off || ((uint64_t)(uintptr_t)h->cpu & 0xFFF) || (h->size & 0xFFF) ||
-        !o2n_nvn_own_images() || __atomic_load_n(&g_nv_oom, __ATOMIC_ACQUIRE)) {
+        !o2n_nvn_own_images() || g_bk_on || o2n_nv_room_low() ||
+        __atomic_load_n(&g_nv_oom, __ATOMIC_ACQUIRE)) {
         return;
     }
     const bool fine = tex && cut && tex_fine(h);
     if (!fine && g_share_win) {
         return;
     }
-    const uint64_t al = fine ? (cut ? O2N_COMMIT_PAGE : NVN_FINE) : 1ull << NVN_RANGE_SHIFT;
+    const uint64_t al = fine ? g_fine_align : 1ull << NVN_RANGE_SHIFT; /* as range_make */
     const uint64_t lo = off & ~(al - 1);
     uint64_t hi = (off + size + al - 1) & ~(al - 1);
     hi = hi > h->size ? h->size : hi;

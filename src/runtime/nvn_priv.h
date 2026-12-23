@@ -1776,7 +1776,10 @@ bool o2n_nvn_vpool_gmem(uint32_t slot, O2nGmemList *map);
    virtual-pool run mapped or taken out. While it stays the same, a draw
    reuses the table its command buffer had (nvn_dk.c gmem_table). */
 extern uint64_t g_o2n_gmem_gen;
-static inline void o2n_nvn_gmem_changed(void)
+extern uint64_t g_o2n_gmem_dirty[];
+/* slot: the pool whose blocks changed; its pieces alone are read again. */
+static inline void o2n_nvn_gmem_changed(uint32_t slot)
 {
+    __atomic_or_fetch(&g_o2n_gmem_dirty[slot / 64], 1ull << (slot % 64), __ATOMIC_RELEASE);
     __atomic_add_fetch(&g_o2n_gmem_gen, 1, __ATOMIC_RELEASE);
 }
