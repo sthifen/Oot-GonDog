@@ -3425,7 +3425,8 @@ static uint64_t g_skip_mesh_by[O2N_SKIP_MAX];
 static bool g_skip_show;
 /* What the D-pad's left and right are showing (skip_toggle): 0 the game as
    set up, 1 without the mesh draws' quick paths (batches, index buffers,
-   gpu_mesh_cull, gpu_mesh_hidden, gpu_mesh_cond), 2 gpu_skip's work and what
+   gpu_mesh_cull, gpu_mesh_hidden, gpu_mesh_cond, gpu_mesh_cond_ind,
+   gpu_mesh_empty_skip), 2 gpu_skip's work and what
    gpu_hide_pieces leaves out too. */
 static uint32_t g_show_mode;
 /* Bumped at each change of the list: a shader's answer (NvnShader skip)
@@ -17814,7 +17815,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
     const bool gate = ts && g_mesh_cond && rs->render_cond && !g_show_mode;
     /* gpu_mesh_cond_ind (mesh_draw): the room of an indirect draw without
        tasks pushed under the game's condition, in the pushes step. */
-    const bool gate_ind = !ts && r->ind && rs->render_cond && g_mcond_ind;
+    const bool gate_ind = !ts && r->ind && rs->render_cond && g_mcond_ind && !g_show_mode;
     /* gpu_mesh_batch_ind: an indirect draw is one step of each kind, its
        counts from the game's record (meshfix, in the batch's MB_FIX step),
        with the room of its largest count, as mesh_draw gives it. */
@@ -17873,7 +17874,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         w[7] = (indexed ? 1u : 0u) | (g_thin_n ? mesh_thin_of(ms) << 8 : 0u); /* gpu_mesh_thin */
         w[13] = tpw;
         w[14] = tn;
-        w[15] = !ts && ind && g_mesh_empty ? MESHFIX_EMPTY : 0u; /* gpu_mesh_empty_skip */
+        w[15] = !ts && ind && g_mesh_empty && !g_show_mode ? MESHFIX_EMPTY : 0u; /* gpu_mesh_empty_skip */
         if (ts) {
             w[4] = w[5] = w[6] = 1u;
             w[9] = 1u;
@@ -18483,7 +18484,7 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
     const bool targs = ts && g_mesh_task_args;
     /* gpu_mesh_cond_ind: an indirect draw without tasks under the game's
        condition, its room pushed under it (mb_draw does the same). */
-    const bool gate_ind = !ts && r->ind && rs->render_cond && g_mcond_ind;
+    const bool gate_ind = !ts && r->ind && rs->render_cond && g_mcond_ind && !g_show_mode;
     g_mcond_ind_off += !ts && r->ind && rs->render_cond && !g_mcond_ind;
     if (ms->scratch > q->scratch || vs->scratch > q->scratch || (ps && ps->scratch > q->scratch) ||
         (ts && ts->scratch > q->scratch)) {
@@ -18575,7 +18576,7 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
         }
         w[13] = tpw;
         w[14] = nt;
-        w[15] = !ts && r->ind && g_mesh_empty ? MESHFIX_EMPTY : 0u; /* gpu_mesh_empty_skip */
+        w[15] = !ts && r->ind && g_mesh_empty && !g_show_mode ? MESHFIX_EMPTY : 0u; /* gpu_mesh_empty_skip */
         /* gpu_mesh_indexed: unused triangles as ones of no area (o2n_mesh.py). */
         w[7] = (vsi ? 1u : 0u) | (g_thin_n ? mesh_thin_of(ms) << 8 : 0u); /* gpu_mesh_thin */
         if (targs) {
