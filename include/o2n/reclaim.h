@@ -48,8 +48,9 @@ uint64_t o2n_reclaim_now(uint64_t want, bool failed);
 void o2n_reclaim_set_backoff(uint32_t ms);
 /* memory_pack_steady (o2n/config.h): 0 for none. Boot, before the game. */
 void o2n_reclaim_set_steady(uint32_t mib);
-/* memory_pack_burst (o2n/config.h). Boot, before the game. */
-void o2n_reclaim_set_burst(bool on);
+/* memory_pack_burst (o2n/config.h): 0 off, 1 on, 2 urgent. Boot, before the
+   game. */
+void o2n_reclaim_set_burst(uint32_t mode);
 
 /* memory_pack_card_below (o2n/cardwhen.h), boot. */
 void o2n_reclaim_set_card_below(uint32_t mib);
@@ -64,11 +65,27 @@ uint64_t o2n_reclaim_urgent_passes(void);
 /* reclaim_urgent_below_mib (o2n/config.h). */
 void o2n_reclaim_set_urgent_below(uint32_t mib);
 uint64_t o2n_reclaim_waited_passes(void);
+/* Whether the free memory has read under the reclaim mark at a tick since
+   boot. */
+bool o2n_reclaim_ran_short(void);
+/* Bytes the passes gave back so far (any thread; log figures). */
+uint64_t o2n_reclaim_bytes(void);
 
 /* The status line (supervisor). Also the least free memory seen at a tick
    since the last status line, when under the reclaim mark (always at the
    final one), and the least since boot. */
 void o2n_reclaim_log_status(bool final);
+
+/* The runtime heap (O2N_LAUNCHER_HEAP) for a log line: what it took from
+   the system, what is in use and free in it. With largest, also the
+   largest block one allocation gets now, found by taking blocks of the
+   heap's free size for a moment: for failure lines only, as another
+   thread's allocation can fail meanwhile. */
+void o2n_heap_text(char *buf, size_t cap, bool largest);
+/* Whether page-aligned blocks of a and b bytes, then margin bytes more,
+   can all be taken now, in that order (a size of 0 is skipped); nothing
+   is kept. */
+bool o2n_heap_room(uint64_t a, uint64_t b, uint64_t margin);
 
 /* The reclaim's checks for a give-back in a pause (RAM compression's
    self-test uses them too). */

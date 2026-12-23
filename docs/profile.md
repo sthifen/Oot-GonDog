@@ -43,8 +43,9 @@ Your own paths, never committed. Copy `games/local.ini.template` to
 | `icon` | the home-screen icon: a 256x256 baseline JPEG, at most 128 KiB |
 | `shader_pack` | the game's shader pack |
 | `movie_pack` | the game's movie pack |
-| `handheld_clocks` | `retail` (default), `memory_1600` or `system` |
-| `movie_size`, `movie_fps` | from older desktop apps, no longer read |
+| `dlc` | a folder with the game's DLC, when they are not in `dlc/` of the dump folder |
+| `dlc_off` | the IDs of the DLC not to copy, separated by spaces |
+| `handheld_clocks`, `movie_size`, `movie_fps` | from older desktop apps, no longer read |
 
 The dump must be the update the profile is made for. Its modules are
 compared with the profile's `module_id` lines, and another update is
@@ -74,8 +75,8 @@ new title needed). A key `sdftp.py` does not know stops the write, so none
 is left out:
 
 - memory: `memory = lazy | real`, `lazy_heap_mib`, `lazy_chunk_kib`;
-- settings defaults: `render`, `dynamic_floor`, `texture_size` and the
-  like, as in `config/settings.ini.example`;
+- settings defaults: `render`, `dynamic_floor`, `texture_size`,
+  `performance_profile` and the like, as in `config/settings.ini.example`;
 - patches, options, scene sizes and shader swaps;
 - GPU and memory switches: [engine-switches.md](engine-switches.md).
 
@@ -90,6 +91,28 @@ the GPU and timing keys:
 | `gpu_swapchain_images = game \| 2 \| 3 \| 4` | how many screen images the game gets (default `game`, its own count). Fewer means less input lag, and a late frame shows the last picture once more |
 | `nvn_command_min = 512 \| 1024 \| 2048 \| 4096 \| 8192` | the smallest piece of command memory the game asks for at a time (default `512`) |
 | `frame_steps = <module>+0x<offset> 0x<word> x<n> [max<k>]` | at a frame limit below the game's own rate, the game runs several steps of play in each frame instead of drawing frames nobody sees. It needs a hook in the game's code and changes the order of the game's logic, so it can stop a game mode; no profile uses it now (Mario Tennis Fever's frames not shown run the game's logic only instead) |
+
+## Language
+
+`language = <code>` tells the game which language to use in place of the
+console's: when the game asks the system for its language
+(IApplicationFunctions 21, GetDesiredLanguage), it gets this code. The
+codes are the system's: `ja`, `en-US`, `fr`, `de`, `it`, `es`, `zh-CN`,
+`ko`, `nl`, `pt`, `ru`, `zh-TW`, `en-GB`, `fr-CA`, `es-419`, `zh-Hans`,
+`zh-Hant` and `pt-BR` (letters, digits and `-`, at most 7 characters). A
+value that is not a code stops the boot with the line. The key goes in
+`profile.ini` like the other game keys, and from there into `game.ini`:
+
+```
+language = pt-BR
+```
+
+A player does not need to edit `game.ini`: **Language** in the settings
+app (under **Console**) writes `language` to the game's `settings.ini`,
+which goes over the profile's. The game is told, in this order:
+`settings.ini`'s `language`, `game.ini`'s, the console's own. **Game's
+default** (`language = game`, or no line) leaves it to `game.ini` and the
+console ([usage.md](usage.md)).
 
 ## Patches
 
@@ -168,6 +191,45 @@ scene_fxaa = @aa:fxaa on
 
 If the game also has an anti-aliasing pass of its own, patch it off in the
 same choice, so the two don't both run.
+
+A choice can also leave out shaders' work (`gpu_skip`,
+[engine-switches.md](engine-switches.md)) while it is on. The keys of a
+`gpu_skip = @<name> ...` line count toward its 64 keys whether the choice
+is on or not:
+
+```
+option = fog:game on Volumetric fog: On (the game's)
+option = fog:off off Volumetric fog: Off
+gpu_skip = @fog:off 9e6b00b050e30801 6ad776ca0a3d72b4
+```
+
+With the player's per-mode settings (`[handheld]`, `[handheld_charging]`,
+`[handheld_charging_usb]`, `[handheld_charging_official]` and `[docked]` in
+`settings.ini`, sys-clk's profiles, [usage.md](usage.md)), a choice whose
+only effects are `gpu_skip` lines switches as soon as the console is docked
+or a charger goes in or out. A
+choice of a group in which any choice has a patch, a shader swap, a
+`shader_depth_off`, `gpu_max_anisotropy` or `scene_fxaa` line takes effect
+at the next start in that mode: those are set when the game starts. So keep
+an option that only leaves shaders out apart from one that patches code,
+if both are wanted per mode.
+
+## Thread priorities after a graphics wait
+
+Over a long session, a game's background threads could end up with a higher
+priority than the game gave them, as high as the threads that draw each
+frame. They then took CPU time from that work, and frames got slower. So
+after a thread waits for the runtime's graphics helper, the runtime now
+gives it back the priority the game gave it. While a background thread uses
+the helper, it runs just above the game's main thread, so the main thread
+never waits behind it.
+
+If a game runs worse with this, this line in its profile brings back the
+old behaviour:
+
+```
+caller_priority = current
+```
 
 ## Several updates
 

@@ -1,6 +1,8 @@
 #include <switch.h>
 
+#include <malloc.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "o2n/config.h"
@@ -9,6 +11,8 @@
 #include "o2n/iface.h"
 #include "o2n/ipc.h"
 #include "o2n/log.h"
+#include "o2n/nvroom.h"
+#include "o2n/reclaim.h"
 
 /*
  * The graphics service thread: a libnx thread created before game entry. It
@@ -173,10 +177,13 @@ static void record_start(void)
 }
 
 /* The game's layer: am creates it for the game's applet, vi opens it for the
-   runtime's window. */
+   runtime's window. Once NVN presents on it, it stays open: a game that
+   closes its NVN window and makes another (SDL's GPU device does at start)
+   gets the same layer's window again, whose buffers the swapchain's
+   destruction released. A second layer for the applet is refused (vi). */
 static Result open_game_layer(void)
 {
-    if (g_cur == &g_game_fb) {
+    if (g_cur == &g_game_fb || g_o2n_gfx.nvn_window) {
         return 0;
     }
     record_start();
@@ -333,6 +340,7 @@ static Result serve(uint32_t op, const uint64_t a[2])
 static void service_main(void *arg)
 {
     (void)arg;
+    __atomic_store_n(&g_o2n_gfx_service_tls, (uint64_t)(uintptr_t)armGetTls(), __ATOMIC_RELEASE);
     for (;;) {
         bool overlay = g_o2n_gfx.nvn_window && g_o2n_gfx.overlay;
         uint32_t bell = o2n_gfx_bell();
@@ -384,6 +392,69 @@ uint32_t o2n_gfx_service_handle(void)
 #define LIBNX_NV_TRANSFERMEM (8u << 20)
 u32 __nx_nv_transfermem_size = O2N_NV_TRANSFERMEM;
 
+uint64_t o2n_gfx_start_heap(uint64_t *tmem, uint64_t *fb)
+{
+    /* framebufferCreate: rows padded to 64-byte GOBs, the height to blocks
+       of 16 GOBs (128 lines), every buffer in one page-aligned block. */
+    uint64_t row = ((uint64_t)FB_WIDTH * 4 + 63) & ~(uint64_t)63;
+    uint64_t lines = ((uint64_t)FB_HEIGHT + 127) & ~(uint64_t)127;
+    *fb = (FB_COUNT * row * lines + 0xFFF) & ~(uint64_t)0xFFF;
+    *tmem = __nx_nv_transfermem_size;
+    return *tmem + *fb;
+}
+
+/* The blocks o2n_gfx_keep_heap took, until libnx asks for their sizes. */
+static void *g_kept[2];
+static size_t g_kept_size[2];
+
+bool o2n_gfx_keep_heap(void)
+{
+    uint64_t tmem, fb;
+    o2n_gfx_start_heap(&tmem, &fb);
+    void *a = memalign(0x1000, tmem);
+    void *b = a ? memalign(0x1000, fb) : NULL;
+    if (!b) {
+        free(a);
+        return false;
+    }
+    g_kept_size[0] = tmem;
+    g_kept_size[1] = fb;
+    __atomic_store_n(&g_kept[0], a, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_kept[1], b, __ATOMIC_RELEASE);
+    return true;
+}
+
+bool o2n_gfx_heap_kept(void)
+{
+    return __atomic_load_n(&g_kept[0], __ATOMIC_ACQUIRE) &&
+           __atomic_load_n(&g_kept[1], __ATOMIC_ACQUIRE);
+}
+
+/* libnx's page-aligned allocations (nvInitialize's transfer memory,
+   framebufferCreate's buffers): a kept block of the size asked for, once;
+   else the heap, as libnx's own does. */
+void *__libnx_aligned_alloc(size_t alignment, size_t size)
+{
+    size = (size + alignment - 1) & ~(alignment - 1);
+    for (int i = 0; i < 2; i++) {
+        if (alignment <= 0x1000 && size == g_kept_size[i]) {
+            void *p = __atomic_exchange_n(&g_kept[i], NULL, __ATOMIC_ACQ_REL);
+            if (p) {
+                return p;
+            }
+        }
+    }
+    return aligned_alloc(alignment, size);
+}
+
+/* A kept block libnx did not ask for (its fallback sizes) goes back. */
+static void drop_kept(void)
+{
+    for (int i = 0; i < 2; i++) {
+        free(__atomic_exchange_n(&g_kept[i], NULL, __ATOMIC_ACQ_REL));
+    }
+}
+
 uint32_t o2n_nv_status(uint32_t sizes[4], uint32_t *nv_error)
 {
     /* As the Switch 1 SDK reads it: 0x20 bytes of status, of which
@@ -403,6 +474,175 @@ uint32_t o2n_nv_status(uint32_t sizes[4], uint32_t *nv_error)
     return rc;
 }
 
+/* --- nvmap handles and GPU mappings (o2n/nvroom.h) --------------------------
+ *
+ * app/Makefile wraps libnx's nvMapCreate, nvMapClose, nvAddressSpaceMap,
+ * nvAddressSpaceMapFixed and nvAddressSpaceUnmap, for every caller: deko3d's
+ * memory blocks, virtual pools and image mappings of the runtime's own
+ * (nvn_vpool.c), libnx's framebuffers. Each new handle reads GetStatus
+ * first, and each new handle or mapping is refused under
+ * O2N_NV_FLOOR_BYTES free, as nvdrv refuses one when its memory is used up
+ * (0x235c, which every caller already takes as a failure), before that
+ * memory runs out. Live counts for the log. Any thread. */
+Result __real_nvMapCreate(NvMap *m, void *cpu_addr, u32 size, u32 align, NvKind kind,
+                          bool is_cpu_cacheable);
+void __real_nvMapClose(NvMap *m);
+Result __real_nvAddressSpaceMap(NvAddressSpace *a, u32 nvmap_handle, bool is_gpu_cacheable,
+                                NvKind kind, iova_t *iova_out);
+Result __real_nvAddressSpaceMapFixed(NvAddressSpace *a, u32 nvmap_handle, bool is_gpu_cacheable,
+                                     NvKind kind, iova_t iova);
+Result __real_nvAddressSpaceUnmap(NvAddressSpace *a, iova_t iova);
+
+static uint32_t g_nv_handles, g_nv_maps;   /* live */
+static uint32_t g_nv_handles_peak, g_nv_maps_peak;
+static uint32_t g_nv_refused;              /* handles and mappings refused under the floor */
+static uint64_t g_nv_free = UINT64_MAX;    /* free bytes at the last GetStatus (MAX: unknown) */
+
+#define NV_REFUSED_RC MAKERESULT(Module_LibnxNvidia, LibnxNvidiaError_SharedMemoryTooSmall)
+
+static void nv_peak(uint32_t *peak, uint32_t n)
+{
+    uint32_t p = __atomic_load_n(peak, __ATOMIC_RELAXED);
+    while (n > p && !__atomic_compare_exchange_n(peak, &p, n, true, __ATOMIC_RELAXED,
+                                                 __ATOMIC_RELAXED)) {
+    }
+}
+
+/* The thread that set what its next handles and mappings are for
+   (o2n_nv_for), and that; 0: none (O2N_NV_FOR_ANY). */
+static Handle g_nv_for_thread;
+static int g_nv_for_what;
+static uint32_t g_nv_refused_tex;
+
+int o2n_nv_for(int what)
+{
+    const Handle me = threadGetCurHandle();
+    const int was = __atomic_load_n(&g_nv_for_thread, __ATOMIC_RELAXED) == me ? g_nv_for_what
+                                                                              : O2N_NV_FOR_ANY;
+    g_nv_for_what = what;
+    __atomic_store_n(&g_nv_for_thread, what == O2N_NV_FOR_ANY ? 0 : me, __ATOMIC_RELEASE);
+    return was;
+}
+
+static int nv_for_now(void)
+{
+    Handle h = __atomic_load_n(&g_nv_for_thread, __ATOMIC_ACQUIRE);
+    return h && h == threadGetCurHandle() ? g_nv_for_what : O2N_NV_FOR_ANY;
+}
+
+/* GetStatus now: the free bytes (word 0; word 1 is the least so far), kept
+   for o2n_nv_room_low. */
+static int nv_level_read(int what)
+{
+    uint32_t sz[4], err;
+    if (o2n_nv_status(sz, &err) != 0) {
+        return O2N_NV_ROOM_OK;
+    }
+    __atomic_store_n(&g_nv_free, (uint64_t)sz[0], __ATOMIC_RELAXED);
+    return o2n_nv_room_level(true, sz[0], what);
+}
+
+static int nv_level_last(int what)
+{
+    uint64_t f = __atomic_load_n(&g_nv_free, __ATOMIC_RELAXED);
+    return o2n_nv_room_level(f != UINT64_MAX, f, what);
+}
+
+bool o2n_nv_room_low(void)
+{
+    return nv_level_last(O2N_NV_FOR_ANY) >= O2N_NV_ROOM_LOW;
+}
+
+static void nv_stop_low(const char *what);
+
+/* Whether a new handle (read: GetStatus now) or mapping may be made. */
+static bool nv_room(bool read, const char *why)
+{
+    const int what = nv_for_now();
+    const bool tex = what == O2N_NV_FOR_TEXTURE;
+    int lv = read ? nv_level_read(what) : nv_level_last(what);
+    if (lv < O2N_NV_ROOM_REFUSE) {
+        return true;
+    }
+    uint32_t n = __atomic_add_fetch(&g_nv_refused, 1, __ATOMIC_RELAXED);
+    if (tex) {
+        __atomic_add_fetch(&g_nv_refused_tex, 1, __ATOMIC_RELAXED);
+    }
+    if (n <= 4 || !(n & (n - 1))) {
+        O2N_ERR("gfx: %s%s refused: the GPU driver's memory for this process has %lu KiB free, "
+                "under the %lu KiB kept so it never runs out (%u nvmap handles and %u GPU "
+                "mappings live; %u refused so far, %u of them for textures); what needs it is "
+                "not drawn",
+                why, tex ? " for a texture" : what == O2N_NV_FOR_SERVICE ? " for the service" : "",
+                (unsigned long)(__atomic_load_n(&g_nv_free, __ATOMIC_RELAXED) >> 10),
+                (unsigned long)(o2n_nv_floor(what) >> 10),
+                __atomic_load_n(&g_nv_handles, __ATOMIC_RELAXED),
+                __atomic_load_n(&g_nv_maps, __ATOMIC_RELAXED), n,
+                __atomic_load_n(&g_nv_refused_tex, __ATOMIC_RELAXED));
+    }
+    if (lv == O2N_NV_ROOM_STOP) {
+        nv_stop_low(why);
+    }
+    return false;
+}
+
+Result __wrap_nvMapCreate(NvMap *m, void *cpu_addr, u32 size, u32 align, NvKind kind,
+                          bool is_cpu_cacheable)
+{
+    if (!nv_room(true, "a new nvmap handle")) {
+        memset(m, 0, sizeof(*m));
+        return NV_REFUSED_RC;
+    }
+    Result rc = __real_nvMapCreate(m, cpu_addr, size, align, kind, is_cpu_cacheable);
+    if (R_SUCCEEDED(rc)) {
+        nv_peak(&g_nv_handles_peak, __atomic_add_fetch(&g_nv_handles, 1, __ATOMIC_RELAXED));
+    }
+    return rc;
+}
+
+void __wrap_nvMapClose(NvMap *m)
+{
+    if (m && m->has_init) {
+        __atomic_sub_fetch(&g_nv_handles, 1, __ATOMIC_RELAXED);
+    }
+    __real_nvMapClose(m);
+}
+
+Result __wrap_nvAddressSpaceMap(NvAddressSpace *a, u32 nvmap_handle, bool is_gpu_cacheable,
+                                NvKind kind, iova_t *iova_out)
+{
+    if (!nv_room(false, "a new GPU mapping")) {
+        return NV_REFUSED_RC;
+    }
+    Result rc = __real_nvAddressSpaceMap(a, nvmap_handle, is_gpu_cacheable, kind, iova_out);
+    if (R_SUCCEEDED(rc)) {
+        nv_peak(&g_nv_maps_peak, __atomic_add_fetch(&g_nv_maps, 1, __ATOMIC_RELAXED));
+    }
+    return rc;
+}
+
+Result __wrap_nvAddressSpaceMapFixed(NvAddressSpace *a, u32 nvmap_handle, bool is_gpu_cacheable,
+                                     NvKind kind, iova_t iova)
+{
+    if (!nv_room(false, "a new GPU mapping")) {
+        return NV_REFUSED_RC;
+    }
+    Result rc = __real_nvAddressSpaceMapFixed(a, nvmap_handle, is_gpu_cacheable, kind, iova);
+    if (R_SUCCEEDED(rc)) {
+        nv_peak(&g_nv_maps_peak, __atomic_add_fetch(&g_nv_maps, 1, __ATOMIC_RELAXED));
+    }
+    return rc;
+}
+
+Result __wrap_nvAddressSpaceUnmap(NvAddressSpace *a, iova_t iova)
+{
+    Result rc = __real_nvAddressSpaceUnmap(a, iova);
+    if (R_SUCCEEDED(rc) && __atomic_load_n(&g_nv_maps, __ATOMIC_RELAXED)) {
+        __atomic_sub_fetch(&g_nv_maps, 1, __ATOMIC_RELAXED);
+    }
+    return rc;
+}
+
 void o2n_nv_status_text(char *buf, size_t cap)
 {
     uint32_t sz[4], err;
@@ -411,34 +651,62 @@ void o2n_nv_status_text(char *buf, size_t cap)
         snprintf(buf, cap, "nvdrv GetStatus failed: 0x%x", rc);
         return;
     }
-    snprintf(buf, cap, "%u MiB, GetStatus %u/%u/%u/%u KiB%s", __nx_nv_transfermem_size >> 20,
-             sz[0] >> 10, sz[1] >> 10, sz[2] >> 10, sz[3] >> 10,
-             err == O2N_NV_OUT_OF_MEMORY ? ", OUT OF MEMORY (0x1000)" : "");
+    __atomic_store_n(&g_nv_free, (uint64_t)sz[0], __ATOMIC_RELAXED);
+    snprintf(buf, cap,
+             "%u MiB, GetStatus %u/%u/%u/%u KiB%s; %u nvmap handles live (peak %u), %u GPU "
+             "mappings live (peak %u), %u refused (%u for textures, under %u KiB free; others "
+             "under %u)",
+             __nx_nv_transfermem_size >> 20, sz[0] >> 10, sz[1] >> 10, sz[2] >> 10, sz[3] >> 10,
+             err == O2N_NV_OUT_OF_MEMORY ? ", OUT OF MEMORY (0x1000)" : "",
+             __atomic_load_n(&g_nv_handles, __ATOMIC_RELAXED),
+             __atomic_load_n(&g_nv_handles_peak, __ATOMIC_RELAXED),
+             __atomic_load_n(&g_nv_maps, __ATOMIC_RELAXED),
+             __atomic_load_n(&g_nv_maps_peak, __ATOMIC_RELAXED),
+             __atomic_load_n(&g_nv_refused, __ATOMIC_RELAXED),
+             __atomic_load_n(&g_nv_refused_tex, __ATOMIC_RELAXED), O2N_NV_TEX_FLOOR_BYTES >> 10,
+             O2N_NV_FLOOR_BYTES >> 10);
 }
+
+static int g_nv_stopped;
 
 bool o2n_nv_out_of_memory(const char *what)
 {
     uint32_t sz[4], err;
-    if (o2n_nv_status(sz, &err) != 0 || err != O2N_NV_OUT_OF_MEMORY) {
+    if (o2n_nv_status(sz, &err) != 0) {
+        return false;
+    }
+    /* EVT213: nvdrv never set the error word while GetStatus read 0 KiB
+       free and every new handle failed; free under O2N_NV_STOP_BYTES counts
+       as used up too. */
+    if (err != O2N_NV_OUT_OF_MEMORY && sz[0] >= O2N_NV_STOP_BYTES) {
         return false;
     }
     int expected = 0;
-    static int stopped;
-    if (__atomic_compare_exchange_n(&stopped, &expected, 1, false, __ATOMIC_ACQ_REL,
+    if (__atomic_compare_exchange_n(&g_nv_stopped, &expected, 1, false, __ATOMIC_ACQ_REL,
                                     __ATOMIC_ACQUIRE)) {
         O2N_ERR("gfx: the GPU driver's memory for this process (%u MiB) is used up (GetStatus "
-                "0x1000, %u/%u/%u/%u KiB) after %s; the Switch 1 SDK stops a game here, and so "
-                "does the runtime, before the GPU driver stops the whole system",
-                __nx_nv_transfermem_size >> 20, sz[0] >> 10, sz[1] >> 10, sz[2] >> 10,
-                sz[3] >> 10, what);
+                "error 0x%x, %u/%u/%u/%u KiB; %u nvmap handles and %u GPU mappings live) after "
+                "%s; the Switch 1 SDK stops a game here, and so does the runtime, before the "
+                "GPU driver stops the whole system",
+                __nx_nv_transfermem_size >> 20, err, sz[0] >> 10, sz[1] >> 10, sz[2] >> 10,
+                sz[3] >> 10, __atomic_load_n(&g_nv_handles, __ATOMIC_RELAXED),
+                __atomic_load_n(&g_nv_maps, __ATOMIC_RELAXED), what);
         o2n_gate_stop_what(O2N_STOP_GPU_MEMORY, err, sz[0], 0, "GPU driver memory used up");
     }
     return true;
 }
 
+static void nv_stop_low(const char *what)
+{
+    (void)o2n_nv_out_of_memory(what);
+}
+
 bool o2n_gfx_service_start(void)
 {
     g_aruid = appletGetAppletResourceUserId();
+    char heap[192];
+    o2n_heap_text(heap, sizeof(heap), false);
+    O2N_INFO("memory: runtime heap at the graphics start: %s", heap);
     /* References that keep nvdrv, nvmap and the fences open whatever happens
        to the framebuffers. */
     Result rc = nvInitialize();
@@ -456,7 +724,7 @@ bool o2n_gfx_service_start(void)
            Switch 1 game sends. */
         uint64_t on = 1;
         Result mrc = serviceDispatchIn(nvGetServiceSession(), 13, on);
-        char st[96];
+        char st[224];
         o2n_nv_status_text(st, sizeof(st));
         O2N_INFO("gfx: nvdrv up; GPU driver memory %s; firmware memory margin on: 0x%x", st, mrc);
     }
@@ -467,6 +735,7 @@ bool o2n_gfx_service_start(void)
         rc = nvFenceInit();
     }
     if (R_FAILED(rc)) {
+        drop_kept();
         O2N_ERR("gfx: nv services: 0x%x; no graphics", rc);
         return false;
     }
@@ -478,9 +747,13 @@ bool o2n_gfx_service_start(void)
     rc = framebufferCreate(&g_boot_fb, win, FB_WIDTH, FB_HEIGHT, PIXEL_FORMAT_RGBA_8888,
                            FB_COUNT);
     if (R_FAILED(rc)) {
-        O2N_ERR("gfx: framebuffer on the default window: 0x%x; no graphics", rc);
+        drop_kept();
+        o2n_heap_text(heap, sizeof(heap), true);
+        O2N_ERR("gfx: framebuffer on the default window: 0x%x; no graphics (runtime heap: %s)",
+                rc, heap);
         return false;
     }
+    drop_kept();
     int core = g_o2n_gate.service3 ? 3 : SERVICE_CORE;
     uint32_t mask = g_o2n_gate.service3 ? 0xF : SERVICE_CORE_MASK;
     rc = threadCreate(&g_thread, service_main, NULL, NULL, SERVICE_STACK, SERVICE_PRIORITY,

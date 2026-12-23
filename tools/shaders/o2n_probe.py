@@ -57,11 +57,14 @@ def _named(lines):
     return out, decl
 
 
-def one_probe(text, seeds, largest=False):
-    """(the shader with its probe blocks cut to one probe, {facts}), or a Refused. text: a whole wrapped
-    shader whose body is o2n_mesh_body(); seeds: expressions of type int that stay the same for a leaf.
-    largest: the probe with the largest weight instead of a pick by the odds (no seeds then)."""
-    m = re.search(r"^void o2n_mesh_body\(\)\n?\s*\{\n(.*?)^\}\n", text, re.M | re.S)
+def one_probe(text, seeds, body="o2n_mesh_body", largest=False):
+    """(the shader with its probe blocks cut to one probe, {facts}), or a Refused. text: a whole
+    shader whose body is `body`(); seeds: expressions of type int that stay the same for a leaf
+    (weighted stochastic pick), or None to pick the single probe with the largest weight (deterministic,
+    noise-free for vertex shaders)."""
+    if largest:
+        seeds = None
+    m = re.search(r"^void %s\(\)\n?\s*\{\n(.*?)^\}(?:\n|\Z)" % re.escape(body), text, re.M | re.S)
     if not m:
         raise Refused("no body")
     lines, decl = _named(m[1].split("\n"))
@@ -93,10 +96,11 @@ def one_probe(text, seeds, largest=False):
             blocks.append((v, w))
     if not blocks:
         raise Refused("no sum of eight probes' weights")
-    for x in seeds:
-        for t in _NAME.findall(x):
-            if t not in count:
-                raise Refused("the seed %s is not the shader's" % t)
+    if seeds is not None:
+        for x in seeds:
+            for t in _NAME.findall(x):
+                if t not in count:
+                    raise Refused("the seed %s is not the shader's" % t)
     new, gone, put = {}, set(), {}
     for b, (total, w) in enumerate(blocks):
         probe = []
@@ -160,13 +164,15 @@ def one_probe(text, seeds, largest=False):
             raise Refused("the block has an end in it")
         sp = " " * deep
         nm = lambda x: "o2n_p%d%s" % (b, x)
-        decl += ["    int %s;" % nm(x) for x in ("k", "i", "b", "a", "h")] + ["    precise float %s;" % nm(x) for x in ("u", "c")]
-        if largest:
+        if seeds is None:
+            decl += ["    int %s;" % nm(x) for x in ("k", "i", "b", "a")] + ["    precise float %s;" % nm("c")]
             out = ["%s = %s;" % (nm("k"), probe[0][0]), "%s = %s;" % (nm("c"), w[0])]
             for i in range(1, 8):
-                out += ["%s = %s > %s ? %s : %s;" % (nm("k"), w[i], nm("c"), probe[i][0], nm("k")),
-                        "%s = max(%s, %s);" % (nm("c"), nm("c"), w[i])]
+                out += ["%s = %s > %s ? %s : %s;" % (nm("k"), w[i], nm("c"), probe[i][0], nm("k"))]
+                if i < 7:
+                    out += ["%s = %s > %s ? %s : %s;" % (nm("c"), w[i], nm("c"), w[i], nm("c"))]
         else:
+            decl += ["    int %s;" % nm(x) for x in ("k", "i", "b", "a", "h")] + ["    precise float %s;" % nm(x) for x in ("u", "c")]
             out = ["%s = %s;" % (nm("h"), " ^ ".join("(%s) * %d" % (x, (0x9E3779B1, 0x85EBCA77, 0xC2B2AE3D)[k % 3] - (1 << 32)) for k, x in enumerate(seeds))),
                    "%s = (%s ^ int(uint(%s) >> 15)) * -1153374643;" % (nm("h"), nm("h"), nm("h")),
                    "%s = (%s ^ int(uint(%s) >> 13)) * -1028477379;" % (nm("h"), nm("h"), nm("h")),

@@ -17,7 +17,7 @@ FRONT       ?= game
 INCLUDES    := ../include
 DATA        :=
 APP_AUTHOR  := Ounce2NX contributors
-APP_VERSION := 0.1.5
+APP_VERSION := 0.1.6.1
 NO_ICON     := 1
 
 ifeq ($(FRONT),game)
@@ -41,15 +41,16 @@ APP_TITLE   := Ounce2NX game runtime
 # The default display open is wrapped to keep libnx's display: vi opens a
 # display once per client, and the game's vsync event needs it (gfx_service.c).
 # deko3d's 2D engine blit is wrapped to give it an image's true width
-# (third_party/deko3d/o2n_dk_blit.cpp).
+# (third_party/deko3d/o2n_dk_blit.cpp). libnx's nvmap handle and GPU mapping
+# calls are wrapped to count them and to refuse new ones before the GPU
+# driver's memory for the process runs out (gfx_service.c, o2n/nvroom.h).
 DK_BLIT2D     := _ZN2dk6detail12Blit2DEngineEPNS0_6CmdBufERKNS0_9ImageInfoES5_RKNS0_10BlitParamsEiijj
 FRONT_LDFLAGS := -Wl,--wrap=__libnx_exception_entry -Wl,--wrap=nvioctlChannel_KickoffPb \
                  -Wl,--wrap=nvGpuChannelAppendEntry \
                  -Wl,--wrap=dkMemBlockDestroy -Wl,--wrap=nvioctlChannel_AllocGpfifoEx2 \
-                 -Wl,--wrap=nvMapCreate -Wl,--wrap=nvAddressSpaceMap \
-                 -Wl,--wrap=nvAddressSpaceMapFixed -Wl,--wrap=nvAddressSpaceAlloc \
-                 -Wl,--wrap=nvAddressSpaceUnmap \
-                 -Wl,--wrap=nvFenceWait -Wl,--wrap=viOpenDisplay -Wl,--wrap=$(DK_BLIT2D)
+                 -Wl,--wrap=nvFenceWait -Wl,--wrap=viOpenDisplay -Wl,--wrap=$(DK_BLIT2D) \
+                 -Wl,--wrap=nvMapCreate -Wl,--wrap=nvMapClose -Wl,--wrap=nvAddressSpaceMap \
+                 -Wl,--wrap=nvAddressSpaceMapFixed -Wl,--wrap=nvAddressSpaceAlloc -Wl,--wrap=nvAddressSpaceUnmap
 # GLSL compiled for Maxwell with uam and embedded (*_vsh.glsl vertex,
 # *_fsh.glsl fragment, *_gsh.glsl geometry, *_csh.glsl compute): the
 # graphics self-test's own shaders.
@@ -164,8 +165,9 @@ $(OFILES_SRC): $(HFILES_BIN)
 # game thread (its helpers' start-up allocates on the launcher thread only).
 # zram.o is not here: it calls newlib's memcpy, and the exception entry saves
 # every SIMD register around o2n_zram_fault.
-GAME_THREAD_OBJS := gate.o ipc.o iface.o gfx.o crash.o log.o util.o romfs.o romfs_io.o \
-                    commit.o nvn_cmd.o s2only.o gamelog.o zerofill.o pacga.o pack.o giveback.o \
+GAME_THREAD_OBJS := gate.o ipc.o iface.o gfx.o crash.o log.o util.o romfs.o romfs_io.o dlc.o \
+                    commit.o nvn_cmd.o s2only.o gamelog.o zerofill.o spinsleep.o spinlook.o \
+                    heapfree.o freedrop.o freekeep.o pack.o giveback.o \
                     misalign.o packcard_io.o heapalias.o pinfault.o
 $(GAME_THREAD_OBJS): CFLAGS += -mgeneral-regs-only -fno-tree-loop-distribute-patterns
 # The NVN entry points (nvn.o, with the format table) run on game threads too,
@@ -252,6 +254,14 @@ o2n_dk_fence.o: $(DK_DIR)/o2n_dk_fence.cpp
 OFILES      += o2n_dk_fence.o
 $(OUTPUT).elf: o2n_dk_fence.o
 -include o2n_dk_fence.d
+# An uncompressed alias of a block-compressed image's level, checked against
+# deko3d's own layout (o2n_dk_alias.cpp, our own; include/o2n/bcalias.h).
+o2n_dk_alias.o: $(DK_DIR)/o2n_dk_alias.cpp
+	@echo $(notdir $<)
+	@$(CXX) $(DK_CXXFLAGS) -I$(DK_DIR)/source/maxwell -I$(TOPDIR)/../include -MMD -MP -c $< -o $@
+OFILES      += o2n_dk_alias.o
+$(OUTPUT).elf: o2n_dk_alias.o
+-include o2n_dk_alias.d
 endif
 
 %.bin.o %_bin.h : %.bin
