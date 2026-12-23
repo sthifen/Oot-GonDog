@@ -2576,6 +2576,8 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->mesh_thin_bad_line) {
                 gi->mesh_thin_bad_line = lineno;
             }
+        } else if (strcmp(key, "cpu_profile") == 0 && (!strcmp(val, "on") || !strcmp(val, "off"))) {
+            gi->cpu_profile = strcmp(val, "on") == 0;
         } else if (strcmp(key, "gpu_hide_pieces") == 0) {
             char *end = NULL;
             unsigned long by = strtoul(val, &end, 10);

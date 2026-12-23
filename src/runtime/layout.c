@@ -1,6 +1,7 @@
 #include "o2n/layout.h"
 
 #include "o2n/util.h"
+#include "o2n/patch.h"
 
 void o2n_layout_add(O2nArenaLayout *l, const char *name, const O2nNsoHeader *hdr)
 {
@@ -29,5 +30,8 @@ void o2n_layout_finish(O2nArenaLayout *l, uint64_t patch_words)
     l->patch_offset = O2N_ALIGN_UP(end, 0x1000);
     /* Slack for alignment padding the scan cannot predict exactly. */
     l->patch_size = O2N_ALIGN_UP(patch_words * 4 + 0x4000, 0x1000);
+    /* And the cave's data page, the last one: read-write, while the rest of
+       the patch area is read-execute (o2n/patch.h O2N_CAVE_DATA_MAGIC). */
+    l->patch_size += O2N_CAVE_DATA_BYTES;
     l->total_size = l->patch_offset + l->patch_size;
 }

@@ -93,7 +93,14 @@ uint32_t o2n_patch_cave_bytes(const O2nPatch *patches, uint32_t count);
  */
 #define O2N_CODE_WORDS (O2N_PATCH_CAVE_MAX / 4)
 #define O2N_CODE_LINE_WORDS 16 /* words on one code line, at most */
-#define O2N_CODE_BRANCH_MAX 32
+/* The cave's data page: the patch area's last page, which stays read-write
+   for the cave code (the rest of the area is read-execute). A code word
+   O2N_CAVE_DATA_MAGIC | <register> becomes `adrp x<register>, <data page>` at
+   boot. The runtime writes the page too (g_o2n_cave_data): its first word is
+   the frozen-view mode of the D-pad (0 off, 1 capture the main view, 2 frozen). */
+#define O2N_CAVE_DATA_BYTES 0x1000u
+#define O2N_CAVE_DATA_MAGIC 0x0da7a000u
+#define O2N_CODE_BRANCH_MAX 256 /* 92-offcam-edges alone has 230 */
 
 typedef struct {
     uint32_t word[O2N_CODE_WORDS];

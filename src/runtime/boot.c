@@ -918,14 +918,45 @@ const char *o2n_sup_step_now(uint64_t *since)
     *since = __atomic_load_n(&g_sup_step_t0, __ATOMIC_RELAXED);
     return g_sup_step;
 }
+/* After the console sleeps (a gap of WAKE_GAP_NS or more between two steps of
+   the supervisor, or one step that long): for WAKE_TRACE_NS each step is
+   logged before it runs, with the frames presented, and the log is written at
+   once, so a stop after the wake shows the step it stopped in (a run froze
+   after a sleep with no trace of where). */
+#define WAKE_GAP_NS (10ull * 1000000000ull)
+#define WAKE_TRACE_NS (30ull * 1000000000ull)
+static u64 g_wake_last, g_wake_until;
+static void sup_wake_step(const char *what, u64 now)
+{
+    if (g_wake_last && armTicksToNs(now - g_wake_last) >= WAKE_GAP_NS) {
+        O2N_INFO("supervisor: woke after %lu s (frame %u, before \"%s\")",
+                 (unsigned long)(armTicksToNs(now - g_wake_last) / 1000000000ull),
+                 __atomic_load_n(&g_o2n_gfx.frames, __ATOMIC_RELAXED), what);
+        g_wake_until = now + armNsToTicks(WAKE_TRACE_NS);
+    }
+    g_wake_last = now;
+    if (g_wake_until && now < g_wake_until && strcmp(what, "log write") != 0) {
+        O2N_INFO("after wake: %s (frame %u)", what,
+                 __atomic_load_n(&g_o2n_gfx.frames, __ATOMIC_RELAXED));
+        o2n_logfile_pump();
+    }
+}
+
 #define SUP_STEP(what, call)                                                                   \
     do {                                                                                       \
         u64 sup_t0_ = armGetSystemTick();                                                      \
+        sup_wake_step(what, sup_t0_);                                                          \
         __atomic_store_n(&g_sup_step_t0, sup_t0_, __ATOMIC_RELAXED);                           \
         g_sup_step = what;                                                                     \
         g_o2n_step = what; /* the run watchdog's heartbeat */                                  \
         call;                                                                                  \
         sup_step_done(what, sup_t0_);                                                          \
+        g_wake_last = armGetSystemTick();                                                      \
+        if (armTicksToNs(g_wake_last - sup_t0_) >= WAKE_GAP_NS) {                              \
+            O2N_INFO("supervisor: woke in \"%s\" (frame %u)", what,                            \
+                     __atomic_load_n(&g_o2n_gfx.frames, __ATOMIC_RELAXED));                    \
+            g_wake_until = g_wake_last + armNsToTicks(WAKE_TRACE_NS);                          \
+        }                                                                                      \
     } while (0)
 
 /* --- supervisor watchdog ------------------------------------------------------
@@ -2662,7 +2693,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         int wrc = g_b.dst ? 0 : -1;
         O2nRewriteTarget t = {
             .patch = (uint32_t *)(uintptr_t)(g_b.src + g_b.lay.patch_offset),
-            .patch_cap = g_b.lay.patch_size / 4,
+            .patch_cap = (g_b.lay.patch_size - O2N_CAVE_DATA_BYTES) / 4,
             .patch_addr = g_b.dst + g_b.lay.patch_offset,
         };
         for (uint32_t m = 0; m < g_b.lay.count && wrc == 0; m++) {
@@ -2959,6 +2990,32 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
                            sizeof(rerr)) < 0) {
             wrc = -1;
         }
+        /* O2N_CAVE_DATA_MAGIC words: adr to the data page (patch.h). */
+        if (wrc == 0 && cave) {
+            const uint64_t data = g_b.dst + g_b.lay.patch_offset + g_b.lay.patch_size -
+                                  O2N_CAVE_DATA_BYTES;
+            uint32_t adrs = 0;
+            for (uint32_t i = 0; i < cave_bytes / 4; i++) {
+                if ((cave[i] & 0xffffffe0u) != O2N_CAVE_DATA_MAGIC) {
+                    continue;
+                }
+                /* adrp: the page is 4 KiB aligned, so its page address is
+                   the address (the patch area can be past adr's 1 MiB). */
+                const int64_t d = (int64_t)(data >> 12) - (int64_t)((cave_addr + i * 4ull) >> 12);
+                if (d >= (1 << 20) || d < -(1 << 20)) {
+                    o2n_snprintf(rerr, sizeof(rerr), "cave data page out of adrp reach");
+                    wrc = -1;
+                    break;
+                }
+                const uint32_t imm = (uint32_t)d & 0x1fffffu;
+                cave[i] = 0x90000000u | ((imm & 3u) << 29) | ((imm >> 2) << 5) | (cave[i] & 31u);
+                adrs++;
+            }
+            if (adrs) {
+                O2N_INFO("patch cave: %u adrp(s) to its data page at 0x%lx", adrs,
+                         (unsigned long)data);
+            }
+        }
         bool patched[O2N_PATCH_USE_MAX] = {false};
         if (wrc == 0 && cave &&
             o2n_patch_apply((uint8_t *)cave, cave_bytes, 0, 0, O2N_PATCH_CAVE, use, nuse, patched,
@@ -3016,10 +3073,20 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("mapped %-8s at 0x%lx", ml->name, (unsigned long)(g_b.dst + ml->offset));
     }
     o2n_logfile_pump();
-    rc = svcSetProcessMemoryPermission(self, g_b.dst + g_b.lay.patch_offset, g_b.lay.patch_size,
-                                       Perm_Rx);
+    rc = svcSetProcessMemoryPermission(self, g_b.dst + g_b.lay.patch_offset,
+                                       g_b.lay.patch_size - O2N_CAVE_DATA_BYTES, Perm_Rx);
     if (R_FAILED(rc)) {
         FAIL("permissions for the patch area: 0x%x", rc);
+    }
+    {
+        const uint64_t data =
+            g_b.dst + g_b.lay.patch_offset + g_b.lay.patch_size - O2N_CAVE_DATA_BYTES;
+        rc = svcSetProcessMemoryPermission(self, data, O2N_CAVE_DATA_BYTES, Perm_Rw);
+        if (R_FAILED(rc)) {
+            FAIL("permissions for the cave data page: 0x%x", rc);
+        }
+        extern volatile uint32_t *g_o2n_cave_data;
+        g_o2n_cave_data = (volatile uint32_t *)(uintptr_t)data;
     }
 
     virtmemLock();
@@ -4099,6 +4166,14 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
                  gi->scene_fxaa_opt ? gi->option[gi->scene_fxaa_opt - 1].name : "");
     }
     g_o2n_gfx.diagnostics = cfg->diagnostics;
+    {
+        extern bool g_o2n_cpu_profile;
+        g_o2n_cpu_profile = gi->cpu_profile;
+        if (g_o2n_cpu_profile) {
+            O2N_INFO("stall: cpu_profile on: the play profile samples the busiest game threads "
+                     "every 5 ms without the diagnostics setting");
+        }
+    }
     /* Before the service thread, which polls it at each present. */
     o2n_modeprof_init(gi, base_cfg, cfg, boot_mode);
     g_o2n_gfx.draw_timing = cfg->draw_timing || gi->draw_timing;

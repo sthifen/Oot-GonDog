@@ -22772,13 +22772,24 @@ static uint32_t g_ptw_made;
 
 /* The D-pad's left and right together: the next g_show_mode, with a label in
    the picture's corner, to find in play what hides something. */
+volatile uint32_t *g_o2n_cave_data; /* boot.c: the cave's data page (o2n/patch.h) */
+
 static void skip_toggle(uint64_t n)
 {
     static bool held;
+    static uint32_t step; /* 0 as set up, 1 frozen view, 2 and 3 g_show_mode 1 and 2 */
     bool now = dd_pad_in(HidNpadButton_Left | HidNpadButton_Right) > 0;
     if (now && !held) {
-        g_show_mode = (g_show_mode + 1u) % 3u;
+        step = (step + 1u) % 4u;
+        g_show_mode = step >= 2u ? step - 1u : 0u;
         g_skip_show = g_show_mode == 2;
+        /* The frozen view: the cave code (asm/92-offcam-edges.s) copies the
+           main view's culling frustum at its next test and puts it back at
+           every test after, so the game culls by where the camera was. */
+        if (g_o2n_cave_data) {
+            __atomic_store_n(g_o2n_cave_data, step == 1u ? 1u : 0u, __ATOMIC_RELEASE);
+            O2N_INFO("NVN: frozen view (D-pad left and right) %s", step == 1u ? "on" : "off");
+        }
         if (!g_bisect_n) {
             g_bisect_phases = 3; /* the label is bisect's: a bit a square */
         }

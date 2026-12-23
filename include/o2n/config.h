@@ -1400,6 +1400,10 @@ typedef struct {
        boot refuses. */
     uint32_t hide_pieces;
     uint32_t hide_pieces_bad_line;
+    /* cpu_profile = on: the play profile of the stall report (where the busiest game
+       threads spend their CPU time, sampled every 5 ms) without the diagnostics
+       setting, whose other checks change the replay. */
+    bool cpu_profile;
     /* gpu_dispatch_every = <n> <key> ... (at most 8 lines of 8 keys; n from 2
        to 60): the compute dispatches of these shaders run in one frame of n,
        decided at the line's first shader (o2n/every.h). A bad line sets

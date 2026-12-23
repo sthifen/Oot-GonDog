@@ -1500,9 +1500,11 @@ static void play_find_game(void)
     }
 }
 
+bool g_o2n_cpu_profile;
+
 static void play_tick(uint32_t f)
 {
-    if (!g_o2n_gfx.diagnostics || g_prof_on) {
+    if ((!g_o2n_gfx.diagnostics && !g_o2n_cpu_profile) || g_prof_on) {
         return;
     }
     uint32_t frame = f - g_base_frames;
@@ -2060,7 +2062,7 @@ void o2n_stall_final(void)
 
 uint64_t o2n_stall_wait_ns(void)
 {
-    bool play = g_armed && g_o2n_gfx.diagnostics;
+    bool play = g_armed && (g_o2n_gfx.diagnostics || g_o2n_cpu_profile);
     if ((g_prof_on && g_prof_ticks < PROF_MAX_SAMPLES) || play) {
         return PROF_EVERY_NS;
     }

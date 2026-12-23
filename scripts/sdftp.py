@@ -1508,7 +1508,7 @@ PROBE_MAX = 8  # O2N_PROBE_MAX
 
 CODE_RE = re.compile(r"cave\+0x([0-9a-fA-F]{1,8})((?: (?:0x[0-9a-fA-F]{1,8}|bl?:[A-Za-z0-9]{1,15}"
                      r"\+0x[0-9a-fA-F]{1,8})){1,16})")
-CODE_BRANCH_MAX = 32  # O2N_CODE_BRANCH_MAX
+CODE_BRANCH_MAX = 256  # O2N_CODE_BRANCH_MAX
 
 
 def read_code(path):
