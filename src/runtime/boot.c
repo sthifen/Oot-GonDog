@@ -3744,7 +3744,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     if (gi->skip_n) {
         /* The keys of lines whose option is off stay in (and come back with
            a mode profile that turns it on: o2n_modeprof_poll). */
-        uint64_t skip[64];
+        uint64_t skip[O2N_SKIP_KEYS];
         uint32_t by_opt = 0;
         uint32_t n = o2n_mode_skip_keys(gi, cfg, skip, &by_opt);
         if (n) {

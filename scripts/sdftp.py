@@ -1271,7 +1271,7 @@ def read_skip(path, opts=()):
     """The profile's 'gpu_skip = [@<option>] <key> ...' keys
     (docs/engine-switches.md): (the keys without an option, {option: its
     keys} in the order the options come); an option must be declared above.
-    64 keys at most in all."""
+    128 keys at most in all (O2N_SKIP_KEYS)."""
     names = [o.split()[0] for o in opts]
     keys, by_opt = [], {}
     for at, v in read_key_lines(path, "gpu_skip"):
@@ -1289,8 +1289,8 @@ def read_skip(path, opts=()):
                 die("%s: gpu_skip takes [@<option>] then 16-digit shader keys" % at)
             (by_opt.setdefault(opt, []) if opt else keys).append(w.lower())
     n = len(keys) + sum(len(k) for k in by_opt.values())
-    if n > 64:
-        die("%s: gpu_skip lists %d keys (64 at most)" % (path, n))
+    if n > 128:
+        die("%s: gpu_skip lists %d keys (128 at most)" % (path, n))
     return keys, by_opt
 
 

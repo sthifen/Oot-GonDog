@@ -36,11 +36,11 @@ void o2n_text_add(O2nText *x, const char *fmt, ...)
     }
 }
 
-uint32_t o2n_mode_skip_keys(const O2nGameInfo *gi, const O2nConfig *cfg, uint64_t keys[64],
+uint32_t o2n_mode_skip_keys(const O2nGameInfo *gi, const O2nConfig *cfg, uint64_t keys[O2N_SKIP_KEYS],
                             uint32_t *by_opt)
 {
     uint32_t n = 0, opt = 0;
-    for (uint32_t i = 0; i < gi->skip_n && n < 64; i++) {
+    for (uint32_t i = 0; i < gi->skip_n && n < O2N_SKIP_KEYS; i++) {
         if (!gi->skip_opt[i] || o2n_option_on(gi, cfg, gi->skip_opt[i] - 1u, NULL)) {
             opt += gi->skip_opt[i] != 0;
             keys[n++] = gi->skip[i];

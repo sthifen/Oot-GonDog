@@ -509,7 +509,7 @@ void o2n_nvn_set_bisect(const uint64_t *keys, uint32_t n, uint32_t phase_ms);
    draw, or the graphics service thread between frames (the per-mode
    profiles, src/runtime/modeprof.c): the replay that reads the list runs
    on that thread. */
-#define O2N_SKIP_MAX 64u
+#define O2N_SKIP_MAX 128u /* O2N_SKIP_KEYS */
 /* Waits up to ms while the replay thread writes a GPU fault report, so a
    game that stops on the failed GPU work does not cut it off. */
 void o2n_nvn_fault_report_wait(uint32_t ms);

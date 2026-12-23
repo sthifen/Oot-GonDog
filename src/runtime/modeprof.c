@@ -187,7 +187,7 @@ void o2n_modeprof_poll(void)
     o2n_text_init(&live);
 
     /* gpu_skip */
-    uint64_t kl[64], kc[64];
+    uint64_t kl[O2N_SKIP_KEYS], kc[O2N_SKIP_KEYS];
     uint32_t nl = o2n_mode_skip_keys(gi, l, kl, NULL);
     uint32_t nc = o2n_mode_skip_keys(gi, c, kc, NULL);
     if (nl != nc || memcmp(kl, kc, nl * sizeof(kl[0])) != 0) {

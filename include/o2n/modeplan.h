@@ -24,7 +24,7 @@ void o2n_text_add(O2nText *x, const char *fmt, ...) __attribute__((format(printf
 /* The gpu_skip keys in effect for cfg: lines without an option, and those
    whose option is on. Returns their number (at most 64); *by_opt (may be
    NULL): how many came from options. */
-uint32_t o2n_mode_skip_keys(const O2nGameInfo *gi, const O2nConfig *cfg, uint64_t keys[64],
+uint32_t o2n_mode_skip_keys(const O2nGameInfo *gi, const O2nConfig *cfg, uint64_t keys[O2N_SKIP_KEYS],
                             uint32_t *by_opt);
 /* Whether fps_limit can change while gi runs: nothing the boot builds takes
    it (no present gate, frame steps, scene GPU time or scene_size sites). */

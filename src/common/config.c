@@ -2554,7 +2554,7 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             uint8_t opt = 0;
             uint32_t from = gi->skip_n;
             bool ok = parse_option_prefix(gi, &v, &opt) &&
-                      o2n_bisect_add_keys(v, gi->skip, &gi->skip_n, 64) &&
+                      o2n_bisect_add_keys(v, gi->skip, &gi->skip_n, O2N_SKIP_KEYS) &&
                       (!opt || gi->skip_n > from);
             for (uint32_t k = from; k < gi->skip_n; k++) {
                 gi->skip_opt[k] = opt;

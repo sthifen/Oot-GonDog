@@ -33,6 +33,8 @@
 /* Option sets (game.ini "option" lines): how many, and the longest name and
    label (bytes with the terminator). */
 #define O2N_OPTION_MAX 48
+/* gpu_skip: the most shader keys of all its lines, option rows included. */
+#define O2N_SKIP_KEYS 128
 #define O2N_OPTION_NAME_MAX 16
 #define O2N_OPTION_LABEL_MAX 64
 #define O2N_OPTION_NOTE_MAX 96
@@ -1377,8 +1379,8 @@ typedef struct {
        listed shader. With "@<option>" (declared above) the line's keys are
        left out only while that option is on (skip_opt: its index + 1, 0 for
        always). A bad line sets skip_bad_line; the boot refuses. */
-    uint64_t skip[64];
-    uint8_t skip_opt[64];
+    uint64_t skip[O2N_SKIP_KEYS];
+    uint8_t skip_opt[O2N_SKIP_KEYS];
     uint32_t skip_n;
     uint32_t skip_bad_line;
     /* gpu_mesh_thin = <n> <key> ... (lines add up, at most 64 keys; n from 2
