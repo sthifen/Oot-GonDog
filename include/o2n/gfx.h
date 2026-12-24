@@ -469,8 +469,9 @@ void o2n_nvn_set_pool_parts(uint32_t mib);
 /* gpu_uncached_pools (o2n/config.h, O2N_CACHED_POOLS_*). Boot, before the game. */
 void o2n_nvn_set_uncached_pools(uint32_t mode);
 /* gpu_map_quick (o2n/gpumap.h): small GPU maps that fit above the 4 MiB
-   floor are made at once instead of waiting for the headroom. */
-void o2n_nvn_set_map_quick(bool on);
+   floor are made at once instead of waiting for the headroom; tight: the
+   floor is 512 KiB, and the waits keep only that from the first on. */
+void o2n_nvn_set_map_quick(bool on, bool tight);
 /* gpu_map_first (o2n/gpumap.h): a GPU map that waits for memory holds the
    game's own maps back meanwhile, at most half the time. */
 void o2n_nvn_set_map_first(bool on);
@@ -616,6 +617,8 @@ void o2n_nvn_channel_brief(char *out, size_t n);
 /* texture_size (o2n/config.h O2nConfig): the longest texture side drawn, 0
    for full detail. Boot, before the game runs. */
 void o2n_nvn_set_texture_size(uint32_t size);
+/* texture_astc_min (o2n/config.h, o2n/texlimit.h). Before the game runs. */
+void o2n_nvn_set_texture_astc_min(uint32_t size);
 /* gpu_max_anisotropy (o2n/config.h): 0 for the game's own. Boot. */
 void o2n_nvn_set_max_anisotropy(uint32_t max);
 

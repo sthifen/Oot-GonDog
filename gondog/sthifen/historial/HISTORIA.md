@@ -1,4 +1,4 @@
-# Historia de las pruebas (notas de trabajo, de la primera a la 74)
+# Historia de las pruebas (notas de trabajo, de la primera a la 80)
 
 16/12/2026: el usuario quiere mejorar el port y ayudar con un fork. Clon en Ounce2NX (origin = sthifen, upstream = arthur-moebios; el original es traumzip/Ounce2NX).
 
@@ -195,3 +195,5 @@ prueba72 JUGADA 23/12: el usuario dice que A ÉL le aguantó (log aún sin leer)
 CORRECCIÓN (23/12) a logs77/prueba71 y prueba72: el cierre NO era (o no solo) win_reap. La 72 de un compa cerró igual al cargar partida en zona grande: fallo de página de GPU en la malla d98076e4148db34f, justo después de 25c4a740, lo mismo que en la 71. Causa: gpu_mesh_learn_room reserva 1/8 del máximo (384 grupos) para los dibujos indirectos sin task, pero mb_draw le daba a la GPU el máximo (3072) como límite; al pasar de 384 se dibujaban índices que nadie escribió y se leían vértices en cualquier dirección.
 prueba73 (solo game.ini, sin probar): offcam:off + gpu_hide_pieces off, para las paredes que faltan. Ahora es prueba74/game-paredes.ini.
 prueba74 (23/12, NSP nuevo, SIN PROBAR en consola): límite = sitio reservado (w[2] y room en mb_draw); prueba nueva en tests/test_mesh_batch.py que falla con el código viejo; texheap:768; opción grassden (de gonplop); tope de opciones 48→64. Memoria aparte: las dos sesiones de la 72 y la del compa llegaron a 0 MiB libres (pool 129: ~500 MiB en las cortas, 843 en la larga).
+pruebas 75 a 79 (23/12): límite de texturas por formato, memoria de pools, tabla raw con sitio reservado y piezas fuera del borde de la vista. La 77 y la 79 se cerraron al cargar una zona: cola 2 (cómputo) colgada con ~70 MiB libres, causa sin confirmar.
+prueba80 (23/12, JUGADA, sin cierres en ~10 200 cuadros): una sonda de luz para 628 sombreadores de vértices más y 52 mallas, farhide borra de verdad, árboles lejanos fuera, texturas del romfs recortadas a 128. Ver gondog/LEEME.md. Ojo: la carpeta romfs.o2n-image solo admite los archivos 0..63; con uno de más (3.viejo) el juego no abre.

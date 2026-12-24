@@ -24,6 +24,11 @@
 // 7/8 rule is not used, so rocks and trees next to Link stay. The depth is the
 // register the game multiplied the third plane row by, or, where that register
 // is the one compared, the memory it was loaded from (base unchanged since).
+//
+// Behind the camera (z > 0) that exception holds only for large models: one
+// whose radius is under 10 and whose centre is more than half its radius behind
+// the camera has the 7/8 rule again. Terrain and buildings (large spheres) keep
+// the game's test, and so does everything whose centre is in front.
 //! base = 0x1000
 //! patch = @offcam:on main+0x7dfc0 0x1e2020a0 b:{e0} View edge: 7/8 of the sphere inside
 //! patch = @offcam:on main+0x84214 0x1e2020a0 b:{e1} View edge: 7/8 of the sphere inside
@@ -157,6 +162,13 @@ e0:
     fadd    s5, s5, s5
     fcmp    s5, s0
     b.mi    3f
+    fadd    s5, s1, s1
+    fcmp    s5, s0
+    b.mi    4f
+    fmov    s5, #10.0
+    fcmp    s0, s5
+    b.mi    2f
+4:
     fadd    s5, s1, s0
     fadd    s5, s5, s0
     fadd    s5, s5, s0
@@ -179,6 +191,13 @@ e1:
     fadd    s5, s5, s5
     fcmp    s5, s0
     b.mi    3f
+    fadd    s5, s1, s1
+    fcmp    s5, s0
+    b.mi    4f
+    fmov    s5, #10.0
+    fcmp    s0, s5
+    b.mi    2f
+4:
     fadd    s5, s1, s0
     fadd    s5, s5, s0
     fadd    s5, s5, s0
@@ -201,6 +220,13 @@ e2:
     fadd    s5, s5, s5
     fcmp    s5, s0
     b.mi    3f
+    fadd    s5, s1, s1
+    fcmp    s5, s0
+    b.mi    4f
+    fmov    s5, #10.0
+    fcmp    s0, s5
+    b.mi    2f
+4:
     fadd    s5, s1, s0
     fadd    s5, s5, s0
     fadd    s5, s5, s0
@@ -223,6 +249,13 @@ e3:
     fadd    s5, s5, s5
     fcmp    s5, s0
     b.mi    3f
+    fadd    s5, s4, s4
+    fcmp    s5, s0
+    b.mi    4f
+    fmov    s5, #10.0
+    fcmp    s0, s5
+    b.mi    2f
+4:
     fadd    s5, s4, s0
     fadd    s5, s5, s0
     fadd    s5, s5, s0
@@ -245,6 +278,13 @@ e4:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -268,6 +308,14 @@ e5:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -290,6 +338,13 @@ e6:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -313,6 +368,14 @@ e7:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -335,6 +398,13 @@ e8:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -358,6 +428,14 @@ e9:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -380,6 +458,13 @@ e10:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -403,6 +488,14 @@ e11:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -425,6 +518,13 @@ e12:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -448,6 +548,14 @@ e13:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -470,6 +578,13 @@ e14:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -493,6 +608,14 @@ e15:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -515,6 +638,13 @@ e16:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -537,6 +667,13 @@ e17:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -559,6 +696,13 @@ e18:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -582,6 +726,14 @@ e19:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -604,6 +756,13 @@ e20:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -627,6 +786,14 @@ e21:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -649,6 +816,13 @@ e22:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -672,6 +846,14 @@ e23:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x21, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x21, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -694,6 +876,13 @@ e24:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -717,6 +906,14 @@ e25:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x21, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x21, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -739,6 +936,13 @@ e26:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -762,6 +966,14 @@ e27:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -784,6 +996,13 @@ e28:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -807,6 +1026,14 @@ e29:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -829,6 +1056,13 @@ e30:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -851,6 +1085,13 @@ e31:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -874,6 +1115,14 @@ e32:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -896,6 +1145,13 @@ e33:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -919,6 +1175,14 @@ e34:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -941,6 +1205,13 @@ e35:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -964,6 +1235,14 @@ e36:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -986,6 +1265,13 @@ e37:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1009,6 +1295,14 @@ e38:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1031,6 +1325,13 @@ e39:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1054,6 +1355,14 @@ e40:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1076,6 +1385,13 @@ e41:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1099,6 +1415,14 @@ e42:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1114,6 +1438,13 @@ e43:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1136,6 +1467,13 @@ e44:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1158,6 +1496,13 @@ e45:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1181,6 +1526,14 @@ e46:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1203,6 +1556,13 @@ e47:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1226,6 +1586,14 @@ e48:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1248,6 +1616,13 @@ e49:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1271,6 +1646,14 @@ e50:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x21, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x21, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1293,6 +1676,13 @@ e51:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1316,6 +1706,14 @@ e52:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x21, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x21, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1338,6 +1736,13 @@ e53:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1361,6 +1766,14 @@ e54:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1383,6 +1796,13 @@ e55:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1406,6 +1826,14 @@ e56:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1421,6 +1849,13 @@ e57:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1443,6 +1878,13 @@ e58:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1465,6 +1907,13 @@ e59:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1488,6 +1937,14 @@ e60:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1510,6 +1967,13 @@ e61:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1533,6 +1997,14 @@ e62:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1555,6 +2027,13 @@ e63:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1578,6 +2057,14 @@ e64:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1600,6 +2087,13 @@ e65:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1623,6 +2117,14 @@ e66:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1645,6 +2147,13 @@ e67:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1668,6 +2177,14 @@ e68:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1690,6 +2207,13 @@ e69:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1713,6 +2237,14 @@ e70:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1728,6 +2260,13 @@ e71:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1743,6 +2282,13 @@ e72:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1765,6 +2311,13 @@ e73:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1788,6 +2341,14 @@ e74:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1810,6 +2371,13 @@ e75:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1833,6 +2401,14 @@ e76:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1855,6 +2431,13 @@ e77:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1878,6 +2461,14 @@ e78:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x20, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x20, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1900,6 +2491,13 @@ e79:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1923,6 +2521,14 @@ e80:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x20, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x20, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1945,6 +2551,13 @@ e81:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -1968,6 +2581,14 @@ e82:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -1990,6 +2611,13 @@ e83:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2013,6 +2641,14 @@ e84:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2028,6 +2664,13 @@ e85:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2050,6 +2693,13 @@ e86:
     fadd    s5, s5, s5
     fcmp    s5, s0
     b.mi    3f
+    fadd    s5, s1, s1
+    fcmp    s5, s0
+    b.mi    4f
+    fmov    s5, #10.0
+    fcmp    s0, s5
+    b.mi    2f
+4:
     fadd    s5, s1, s0
     fadd    s5, s5, s0
     fadd    s5, s5, s0
@@ -2072,6 +2722,13 @@ e87:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2095,6 +2752,14 @@ e88:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2117,6 +2782,13 @@ e89:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2140,6 +2812,14 @@ e90:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2162,6 +2842,13 @@ e91:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2185,6 +2872,14 @@ e92:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2207,6 +2902,13 @@ e93:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2230,6 +2932,14 @@ e94:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2252,6 +2962,13 @@ e95:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2275,6 +2992,14 @@ e96:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2297,6 +3022,13 @@ e97:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2320,6 +3052,14 @@ e98:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2335,6 +3075,13 @@ e99:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2350,6 +3097,13 @@ e100:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2372,6 +3126,13 @@ e101:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2395,6 +3156,14 @@ e102:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2417,6 +3186,13 @@ e103:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2440,6 +3216,14 @@ e104:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2462,6 +3246,13 @@ e105:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2485,6 +3276,14 @@ e106:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x20, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x20, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2507,6 +3306,13 @@ e107:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2530,6 +3336,14 @@ e108:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x20, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x20, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2552,6 +3366,13 @@ e109:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2575,6 +3396,14 @@ e110:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2597,6 +3426,13 @@ e111:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2620,6 +3456,14 @@ e112:
     fcmp    s1, s0
     b.mi    3f
     ldr     s1, [x28, #16]
+    fadd    s1, s1, s1
+    fcmp    s1, s0
+    b.mi    4f
+    fmov    s1, #10.0
+    fcmp    s0, s1
+    b.mi    2f
+4:
+    ldr     s1, [x28, #16]
     fadd    s1, s1, s0
     fadd    s1, s1, s0
     fadd    s1, s1, s0
@@ -2635,6 +3479,13 @@ e113:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0
@@ -2650,6 +3501,13 @@ e114:
     fadd    s2, s2, s2
     fcmp    s2, s0
     b.mi    3f
+    fadd    s2, s1, s1
+    fcmp    s2, s0
+    b.mi    4f
+    fmov    s2, #10.0
+    fcmp    s0, s2
+    b.mi    2f
+4:
     fadd    s2, s1, s0
     fadd    s2, s2, s0
     fadd    s2, s2, s0

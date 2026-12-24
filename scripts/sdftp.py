@@ -1525,7 +1525,7 @@ def read_code(path):
         off = int(m.group(1), 16)
         words = m.group(2).split()
         for i, w in enumerate(words):
-            if off + 4 * i >= 0x4000 or off + 4 * i in taken:
+            if off + 4 * i >= 0x5000 or off + 4 * i in taken:
                 die("%s: code word cave+0x%x is outside the cave or set twice" % (
                     at, off + 4 * i))
             taken.add(off + 4 * i)

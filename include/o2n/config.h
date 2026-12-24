@@ -591,12 +591,16 @@ typedef struct {
        same key as headroom_mib below, read once into both: a bad line sets
        headroom_bad_line (the boot refuses), not mem_bad_line. */
     uint32_t map_headroom_mib;
-    /* gpu_map_quick = off | on (default off): a GPU map of new lazy memory
-       at most a quarter of map_headroom_mib that fits above the 4 MiB floor
-       is made at once instead of after the service thread's pass and 100 ms
-       of waits for the headroom (o2n/gpumap.h). A bad value sets
+    /* gpu_map_quick = off | on | tight (default off): a GPU map of new lazy
+       memory at most a quarter of map_headroom_mib that fits above the 4 MiB
+       floor is made at once instead of after the service thread's pass and
+       100 ms of waits for the headroom (o2n/gpumap.h). tight: the floor is
+       512 KiB, and a map that still waits keeps only that much free from
+       the first wait on, mapping its block piece by piece as memory comes
+       back, instead of after 100 ms with 4 MiB kept. A bad value sets
        mem_bad_line. */
     bool map_quick;
+    bool map_quick_tight;
     /* gpu_map_first = off | on (default off): a GPU map of new lazy memory
        that must wait for memory holds the game's own maps of lazy memory
        back until it is made, at most half the time (o2n/gpumap.h). A bad
@@ -611,6 +615,10 @@ typedef struct {
        keeps read ahead (nvn_dk.c), packed, in a ring in the GPU arena; 0 is
        its own 8 MiB in at most 512 entries, unpacked in the runtime's heap. */
     uint32_t shader_prefetch_mib;
+    /* texture_astc_min (128 or 256, default 256): the side texture_size does
+       not cut an ASTC texture below (o2n/texlimit.h). 128 saves memory; one
+       player saw magenta edges with it. */
+    uint32_t texture_astc_min;
     /* gpu_early_make_ms (0..100, default 0): the most time a frame's queued
        work is held up by pool ranges and textures made ahead of it
        (nvn_dk.c, early_may_make); 0: no limit. */

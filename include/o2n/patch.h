@@ -39,7 +39,7 @@
 #define O2N_PATCH_MODULE_MAX 16
 #define O2N_PATCH_NOTE_MAX 64
 #define O2N_PATCH_CAVE "cave"
-#define O2N_PATCH_CAVE_MAX 0x4000u /* bytes */
+#define O2N_PATCH_CAVE_MAX 0x5000u /* bytes */
 
 /* A patch's new word: the word itself, or a branch to encode at boot. */
 enum { O2N_PATCH_WORD = 0, O2N_PATCH_B = 1, O2N_PATCH_BL = 2 };

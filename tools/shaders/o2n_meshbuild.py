@@ -109,7 +109,8 @@ def build(uam, gdir, out, j, indexed=False, direct=False, direct_task=False, fas
     text = om.wrap_compute(src, i, direct, fast, flat)
     if probe and k in probe:
         try:
-            text, facts = op.one_probe(text, *(([], True) if probe[k] == ["largest"] else (probe[k],)))
+            text, facts = (op.one_probe(text, [], largest=True) if probe[k] == ["largest"]
+                           else op.one_probe(text, probe[k]))
         except op.Refused as e:
             raise ValueError("--one-probe: %s" % e)
         print("%s: %d probe blocks, %d reads left out" % (k, facts["probe blocks"], facts["reads left out"]))

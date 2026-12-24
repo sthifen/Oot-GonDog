@@ -119,6 +119,12 @@ typedef struct {
 } Boot;
 
 static Boot g_b;
+
+/* Room for the debug cheats' mailbox (upstream tools/cheat-generators): they
+   keep it in the last 0x400 bytes of the runtime's last page, and .bss ended
+   0x18 bytes before that page's end. Common: the linker puts it last, past
+   the page-aligned blocks that would take its place up. */
+uint8_t g_cheat_room[0x100] __attribute__((common));
 /* The probe veneers' entries: game.ini's probes, then its present gate at
    g_gate_slot, its scene GPU time hook at g_load_slot, its environment
    map hook at g_cube_slot and its frame steps hook at g_steps_slot
@@ -1909,6 +1915,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
        boot runs with those settings; base keeps the file's for the live
        switch (o2n_modeprof_init copies both). */
     static O2nConfig mode_cfg;
+    __asm__ volatile("" : : "r"(g_cheat_room)); /* kept by the linker */
     const O2nConfig *base_cfg = cfg;
     uint32_t boot_mode = o2n_modeprof_boot(base_cfg, &mode_cfg);
     cfg = &mode_cfg;
@@ -3340,7 +3347,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     o2n_nvn_set_trails(gi->trails_off == 0, gi->trails_off != 1);
     if (gi->trails_off == 2) {
         O2N_INFO("%s: the mesh trail alone on the GPU (gpu_trails mesh): a timestamp after "
-                 "each step of a mesh draw, no wait; no compute trail",
+                 "each step of a mesh draw and before each dispatch, no wait",
                  O2N_GAME_INFO_NAME);
     } else if (gi->trails_off) {
         O2N_INFO("%s: no compute or mesh trail on the GPU (gpu_trails off): the game's "
@@ -3578,8 +3585,12 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     }
     /* gpu_map_headroom_mib: set once, above (o2n_nvn_set_map_headroom with
        the small maps' headroom too). */
-    o2n_nvn_set_map_quick(gi->map_quick);
-    if (gi->map_quick) {
+    o2n_nvn_set_map_quick(gi->map_quick, gi->map_quick_tight);
+    if (gi->map_quick_tight) {
+        O2N_INFO("memory: a small GPU map that fits above 512 KiB free is made at once instead of "
+                 "waiting for the headroom, and one that waits keeps only 512 KiB free and maps "
+                 "piece by piece from its first wait (gpu_map_quick tight)");
+    } else if (gi->map_quick) {
         O2N_INFO("memory: a small GPU map that fits above 4 MiB free is made at once instead of "
                  "waiting for the headroom (gpu_map_quick)");
     }
@@ -3839,6 +3850,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     }
     o2n_nvn_set_max_anisotropy(aniso);
     o2n_nvn_set_texture_size(cfg->texture_size);
+    o2n_nvn_set_texture_astc_min(gi->texture_astc_min);
+    if (gi->texture_astc_min != 256) {
+        O2N_INFO("NVN: texture_size cuts ASTC textures down to %u too (texture_astc_min)",
+                 gi->texture_astc_min);
+    }
     if (cfg->texture_size) {
         O2N_INFO("settings: textures with mip levels are drawn at most %u pixels on a side "
                  "(texture_size); the memory of their larger levels is given back",

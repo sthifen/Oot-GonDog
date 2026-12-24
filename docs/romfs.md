@@ -53,6 +53,12 @@ run alone, with the same `<romfs>` and `<work>`:
 | `image <romfs> <work> <out>` | Writes the whole RomFS, the changed files in place of the dump's, as `<out>/0`, `1`, ... (0xFFFF0000 bytes each, the last one shorter) with `build/host/o2n_romfs_image`. |
 | `check <out> <romfs> <work> [--full]` | Reads the image back: every file's size and its first and last 64 KiB (with `--full`, all of it) against the file it came from. |
 
+With `O2N_DIET_DRAWN=128` in the environment, `textures` only takes out the
+levels the runtime leaves out at `texture_size = 128` (2D textures with mip
+levels; needs neither EGL nor `astcenc`). The picture is the one that setting
+draws, but the game no longer reads and keeps the rest. A higher
+`texture_size` then changes nothing for those textures.
+
 A changed file is compressed the way the game's own file was: its zstd
 dictionary (from `Pack/ZsDic.pack.zs`), its window, a content size and no
 checksum. The same dump and the same libzstd give the same bytes.

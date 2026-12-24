@@ -1,0 +1,21 @@
+COMPRIMIR TEXTURAS (opcional, pero es lo que más RAM libera)
+
+Quita de TUS archivos del juego la parte de las texturas que la Switch 1 nunca dibuja.
+Se ve igual. No trae datos del juego: trabaja con tu propia copia.
+
+Necesitas: Linux, Python 3, numpy y unos 12 GB libres (más tu copia de las partes).
+
+1. Copia de la consola a tu PC la carpeta
+   switch/ounce2nx/games/oot-test/updates/131072/romfs.o2n-image
+   Guárdala: es tu respaldo.
+2. Ejecuta:
+   python3 comprimir_texturas.py romfs.o2n-image salida
+3. Al final dice qué partes cambiaron (por ejemplo 3 y 4). Copia SOLO esas a la misma
+   carpeta de la consola, reemplazando las que hay.
+
+IMPORTANTE: en esa carpeta de la consola solo pueden estar 0, 1, 2, 3, 4...
+Si dejas otro archivo ahí (por ejemplo "3.viejo"), el juego se cierra al abrir.
+
+Para volver atrás, copia de nuevo las partes de tu respaldo.
+Después de esto, subir texture_size a más de 128 ya no mejora esas texturas.
+No compartas los archivos que salen: son datos del juego.

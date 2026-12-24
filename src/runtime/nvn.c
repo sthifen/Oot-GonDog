@@ -41,6 +41,7 @@
 #include "o2n/livesize.h"
 #include "o2n/pgate.h"
 #include "o2n/rawgob.h"
+#include "o2n/texlimit.h"
 #include "o2n/rpace.h"
 #include "o2n/staledesc.h"
 #include "o2n/util.h"
@@ -4672,6 +4673,7 @@ static size_t nvnTextureBuilderGetStorageAlignment(const NvnTexBuilder *b)
  * deko3d's plain block-linear kind. The sampler's minimum and maximum level
  * of detail then count from the cut too. Game threads. */
 static uint32_t g_tex_size;
+static uint32_t g_tex_astc_min = O2N_TEX_ASTC_MIN;
 uint8_t g_nvn_cut_test, g_nvn_cut_cpu_test;
 
 void o2n_nvn_set_texture_size(uint32_t size)
@@ -4679,25 +4681,14 @@ void o2n_nvn_set_texture_size(uint32_t size)
     g_tex_size = size;
 }
 
+void o2n_nvn_set_texture_astc_min(uint32_t size)
+{
+    g_tex_astc_min = size;
+}
+
 uint32_t o2n_nvn_texture_size(void)
 {
     return g_tex_size;
-}
-
-/* The longest side a w x h texture keeps (0: no limit). A texture 4:1 or
-   longer (sky strips, gradients) is limited on its shortest side instead,
-   its longest side at most 512, what 512 keeps: at 256 or 128 a 1024x128
-   cloud strip would be 128x16, blocky across the sky. At 512 and above
-   nothing changes. */
-static uint32_t tex_limit(uint32_t w, uint32_t h)
-{
-    uint32_t lim = g_tex_size;
-    uint32_t side = w > h ? w : h, shortest = w < h ? w : h;
-    if (lim && lim < 512 && side / shortest >= 4) {
-        uint64_t l = (uint64_t)lim * (side / shortest);
-        lim = l > 512 ? 512 : (uint32_t)l;
-    }
-    return lim;
 }
 
 static uint32_t tex_cut(const NvnTex *t, const DkImageLayout *full, uint64_t *skip)
@@ -4708,7 +4699,7 @@ static uint32_t tex_cut(const NvnTex *t, const DkImageLayout *full, uint64_t *sk
     uint32_t w = (uint32_t)(t->width > 0 ? t->width : 1);
     uint32_t h = (uint32_t)(t->height > 0 ? t->height : 1);
     uint32_t side = w > h ? w : h;
-    uint32_t lim = tex_limit(w, h);
+    uint32_t lim = o2n_tex_limit(g_tex_size, g_tex_astc_min, (uint32_t)t->format, w, h);
     if (!lim || side <= lim || t->target != NVN_TARGET_2D || t->levels < 2 ||
         t->samples > 1 || !f || !f->image || !p || !p->mem || t->off < 0) {
         return 0;

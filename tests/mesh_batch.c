@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "nvn_priv.h"
+#include "o2n/rawtable.h"
 #include "o2n/config.h"
 #include "o2n/nvn_pack.h"
 

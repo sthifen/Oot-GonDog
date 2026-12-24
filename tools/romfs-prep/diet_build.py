@@ -41,6 +41,30 @@ import diet_lib as dl  # noqa: E402
 zr = bl.zr
 Z = zr.Z
 MIP_CAP, FLAT_CAP, UI_CAP = 1024, 2048, 2048
+# --drawn N (O2N_DIET_DRAWN, for the worker processes): only what the runtime's texture_size = N
+# leaves out goes (include/o2n/texlimit.h, nvn.c tex_cut), so the picture is the one it draws.
+DRAWN = int(os.environ.get("O2N_DIET_DRAWN", "0"))
+
+
+def drawn_limit(size, w, h):
+    """include/o2n/texlimit.h o2n_tex_limit, with texture_astc_min no higher than size."""
+    side, short = max(w, h), min(w, h)
+    if size < 512 and side // short >= 4:
+        return min(512, size * (side // short))
+    return size
+
+
+def decide_drawn(t, size):
+    if t["fmt"] >> 8 not in dl.FORMATS or VAT.search(t["name"]) or (t["fmt"] & 0xFF) in (3, 4, 5):
+        return 0, "keep", "data"
+    # Arrays and cube maps keep their size: the runtime cuts 2D textures only.
+    if t["depth"] > 1 or t["tdim"] != 1 or t["layers"] != 1 or t["mips"] < 2:
+        return 0, "keep", "not a 2D texture with levels"
+    side, lim, k = max(t["w"], t["h"]), drawn_limit(size, t["w"], t["h"]), 0
+    while (side >> k) > lim and k + 1 < t["mips"]:
+        k += 1
+    return (k, "mip", "") if k else (0, "keep", "small")
+
 VAT = re.compile(r"_V[a-z]{2}$")
 RESAMPLE = {"BC4", "BC5", "BC6H", "BC7", "R8", "RG8", "R16", "RGBA8", "BGRA8"}
 _dec = None
@@ -56,6 +80,8 @@ def decoder():
 
 def decide(t, top):
     """(halvings, method, why) for one texture."""
+    if DRAWN:
+        return decide_drawn(t, DRAWN)
     f, typ = t["fmt"] >> 8, t["fmt"] & 0xFF
     if f not in dl.FORMATS:
         return 0, "keep", "format"

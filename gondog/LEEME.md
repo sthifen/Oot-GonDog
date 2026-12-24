@@ -1,16 +1,18 @@
 # Oot GonDog: Zelda OoT (Switch 2) en Switch 1
 
-Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 23/12/2026, prueba74.
+Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 23/12/2026, **prueba80**.
 
-> **No uses la 71 ni la 72.** Pueden cerrarse por un fallo de GPU al cargar zonas con mucho follaje.
+> **Usa la 80.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
 
 | Carpeta | Qué tiene |
 |---|---|
-| la raíz del repo | Todo el código, con lo de la prueba74 |
+| la raíz del repo | Todo el código, con lo de la prueba80 |
 | `gondog/banco-de-pruebas` | Pruebas en PC, revisor de `game.ini` y lectores de logs |
+| `gondog/sthifen/prueba80` | `game.ini`, `settings.ini` y `one-probe-80.txt` (mallas con una sola sonda de luz) |
+| `gondog/sthifen/comprimir-texturas` | Recorta las texturas de tu copia a lo que se dibuja: lo que más RAM libera |
 | `gondog/sthifen/prueba74` | `settings.ini` y tres `game.ini`: normal, `-fps` (mitad de pasto) y `-paredes` (para saber por qué faltan paredes) |
 | `gondog/sthifen/prueba72` | Los ajustes de la 72, como referencia |
-| Releases | NSP y ajustes de la 74. Los registros de consola no están aquí: pídelos a sthifen |
+| Releases | NSP y ajustes de la 80. Los registros de consola no están aquí: pídelos a sthifen |
 | `gondog/sthifen/historial` | `HISTORIA.md` (qué se probó, qué sirvió y qué no), ajustes de cada prueba, capturas y parches de diagnóstico |
 | `gondog/gonplop` | Revisión de los parches de gonplop; su zip está pendiente |
 
@@ -26,7 +28,7 @@ No hay archivos del juego, claves ni paquetes de shaders (`.pack`): cada quien g
 ```
 cd gondog/banco-de-pruebas
 ./probar.sh ../..                                  # pruebas del repo
-./validar.sh ../.. ../sthifen/prueba74/game.ini    # debe acabar en "bad 0"
+./validar.sh ../.. ../sthifen/prueba80/game.ini    # debe acabar en "bad 0"
 python3 comparar-ini.py uno.ini otro.ini
 python3 analizar-logs/jugando.py <logs>/logs77-prueba71/last.log   # FPS y GPU solo jugando
 python3 analizar-logs/tramos.py  <logs>/logs77-prueba71/last.log   # por tramo: FPS, GPU, tarjeta SD, memoria, relojes
@@ -46,10 +48,19 @@ python3 -I scripts/pack-game.py pack games/oot-test     # el NSP; pide tus clave
 El NSP y los `.ini` van juntos: el cierre se arregla en el NSP, no en el `game.ini`. Para usar un `game-….ini`, renómbralo a `game.ini`.
 Después de jugar, copia `switch/ounce2nx/games/oot-test/logs/last.log` antes de volver a abrir el juego.
 
+## Qué trae la 80
+- **Texturas.** Con `texture_size = 128` el juego cargaba niveles de hasta 1024 que nunca se dibujan. `comprimir-texturas` los quita del romfs: 18 045 texturas, de 2231 a 213 MiB. El pool 129 pasó de unos 690 a 384 MiB (en partidas distintas).
+- **Luz de modelos.** Los sombreadores de vértices de `Model.Product` leían 8 sondas de luz por vértice; con una sola (`o2n_vsprobe.py`, `one_probe largest`) son 628 más y 52 mallas (`o2n_meshbuild.py --one-probe=one-probe-80.txt`). En el coliseo, dos de ellos costaban unos 20 ms por cuadro. El paquete no se publica: cada quien lo genera.
+- **`farhide`.** Hasta la 79 solo quitaba la sombra de los modelos lejanos; ahora los pequeños no se dibujan (`asm/88-hide-far-models.s`).
+- **Árboles lejanos fuera:** `gpu_skip = 73dc0b90c4082e43 25c4a740753e7d7a`.
+- **`texture_astc_min`** (nueva, 128 o 256): con 128 un jugador vio bordes morados.
+- **`gpu_trails = mesh`** marca ahora cada trabajo de las colas de cómputo sin esperar, para saber cuál cuelga la cola 2.
+
+Medido (una partida, sin cierres, unos 10 200 cuadros): 15 a 20 FPS a 1020/461 y 20 a 24 a 1785/614; 9 a 14 al cargar zonas. La GPU sigue siendo el límite: 46 a 57 ms sin overclock.
+
 ## Lo que falta
-- **Probar la 74 en consola.** El cierre está arreglado y con prueba en PC, pero nadie la ha jugado aún.
-- Memoria: al cambiar de zona llega a 0 MiB libres (pasa en tres registros de la 72). Es otro problema: congela o cierra. `texheap:768` solo pone tope en sesiones largas.
-- Zonas pesadas: 55–90 ms de GPU por cuadro. Ahí mandan los dibujos normales, no solo las mallas. No está confirmado que sea el Valle de las Sombras.
-- Llanuras: ~42 ms de GPU (~22 FPS con 1785/614/1600). Castillo de Hyrule: unos 9 FPS.
-- Paredes que faltan: sospecha en `offcam:on` o `gpu_hide_pieces`; `game-paredes.ini` apaga las dos.
-- Ideas sin probar: `memory_game_budget_mib` 1792, quitar árboles lejanos y plantas (`ftrees`, `plants`).
+- Cierre al cargar zonas: en la 77 y la 79 se colgó la cola 2 (cómputo) con unos 70 MiB libres. En la 80 no ha pasado, pero la causa no está confirmada. Si pasa, busca `compute trail q2` en `last.log`.
+- La RAM libre aún bajó a 5 MiB en una carga.
+- Quedan unos 2 GB de texturas sin recortar (capas agrupadas y las que no tienen niveles).
+- Coliseo: `484d5d14` y `821d024c` ya usan una sonda y siguen en 3 a 4,5 ms.
+- Paredes que faltan: sospecha en `offcam:on` o `gpu_hide_pieces` (`prueba74/game-paredes.ini` apaga las dos).

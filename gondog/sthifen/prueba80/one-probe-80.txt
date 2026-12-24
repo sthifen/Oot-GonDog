@@ -1,0 +1,64 @@
+# The plants' mesh shaders that take their light from one probe of eight (tools/shaders/o2n_probe.py,
+# o2n_meshbuild.py --one-probe), each with what picks the probe: the x and z of the plant's root, or the
+# number the shader itself makes of them. The wind moves neither.
+fed302d791a4ba43 floatBitsToInt(temp_339); floatBitsToInt(temp_337)
+edeefae4c37b0257 floatBitsToInt(temp_365); floatBitsToInt(temp_367)
+604134a5262ff670 floatBitsToInt(temp_352); floatBitsToInt(temp_353)
+73dc0b90c4082e43 floatBitsToInt(temp_302); floatBitsToInt(temp_304)
+4c7d6be5a7717c8d floatBitsToInt(temp_368); floatBitsToInt(temp_370)
+eb021183bf9b0092 temp_438
+bc9d26e29a45e6b6 temp_375
+3439aaa071d868ae floatBitsToInt(temp_287)
+0207d3440d0e8dda largest
+04452448ac915259 largest
+0fa5296327f206ae largest
+11174218d5ca5a69 largest
+1926f39f751f0832 largest
+1ba45cc5e92558a0 largest
+1f2fb1156a7a57f1 largest
+25dbd12d550054d0 largest
+27460d7d2e44d06c largest
+321a5382ac85e119 largest
+3439aaa071d868ae largest
+3e5871d52354f82f largest
+3f288c4af8b8b112 largest
+4020ce7a672598ac largest
+42df0fc9c1e7fd56 largest
+4de024f1d3ce64c3 largest
+4e8106bcc18c51d7 largest
+4fdaea2481975cdc largest
+53793e857b0a1764 largest
+53dc93ba404ae78c largest
+57ed4680e3042998 largest
+61f870eb53afbb82 largest
+6218f01c6a85975e largest
+65e41ccb855e028b largest
+67a1fbfedd23356f largest
+68d5404d3bcff8b3 largest
+7c1ec235f4af1b56 largest
+7d6e93b912703c79 largest
+80c1f56adcb866bd largest
+860669ede5e1e3d6 largest
+878258378f950793 largest
+989ed4ce491746ca largest
+9df3c6c01fec0193 largest
+a0596e6b108400b1 largest
+acf47e2515a2aad1 largest
+addf9ae4710f93ef largest
+ae304dcfae390386 largest
+b903546b6b988e5f largest
+bfffcc65fc1326f8 largest
+c0211369c4a04e28 largest
+c031acc8f608ac40 largest
+d1cb997bfbc1a924 largest
+d744d81c38c5831a largest
+d788b4fb57384f36 largest
+e5d7cd51f02e07ee largest
+e85675e0a97aecfd largest
+ecc0ca991b47f7a2 largest
+ede598c4e962ffeb largest
+ee58c98a09deb393 largest
+f50ebf71a95b3404 largest
+f5886b9299ffe6c8 largest
+f76901c3e24261ba largest
+f8277375bc39eb8d largest

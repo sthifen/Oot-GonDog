@@ -33,7 +33,7 @@ import tempfile
 
 ARCH = "armv8-a"
 WORDS_PER_LINE = 8
-CAVE_MAX = 0x4000
+CAVE_MAX = 0x5000
 MODULE = re.compile(r"^(main|rtld|sdk|subsdk[0-9])_([0-9a-f]+)$")
 R_AARCH64_JUMP26 = 282
 R_AARCH64_CALL26 = 283
