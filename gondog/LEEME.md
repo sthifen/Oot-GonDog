@@ -7,6 +7,7 @@ Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/a
 | Carpeta | Qué tiene |
 |---|---|
 | la raíz del repo | Todo el código, con lo de la prueba80 |
+| `gondog/app` | **GonDog**, la app de Switch que instala las versiones y comprime las texturas (GPL-3.0; el resto del repo es MIT) |
 | `gondog/banco-de-pruebas` | Pruebas en PC, revisor de `game.ini` y lectores de logs |
 | `gondog/sthifen/prueba80` | `game.ini`, `settings.ini` y `one-probe-80.txt` (mallas con una sola sonda de luz) |
 | `gondog/sthifen/comprimir-texturas` | Recorta las texturas de tu copia a lo que se dibuja: lo que más RAM libera |

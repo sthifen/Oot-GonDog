@@ -1,0 +1,259 @@
+// Compresión de texturas dentro de la imagen del juego (partes 0..63 de romfs.o2n-image).
+#include <dirent.h>
+#include <sys/stat.h>
+#include <zstd.h>
+
+#include <algorithm>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#ifdef __SWITCH__
+#include <switch.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+#include "core.hpp"
+extern "C" {
+#include "o2n/texdiet.h"
+}
+
+namespace diet {
+namespace {
+bool is_dir(const std::string& p) {
+    struct stat st;
+    return !stat(p.c_str(), &st) && S_ISDIR(st.st_mode);
+}
+// La misma carpeta que elige el NSP: la actualización más alta, luego base, luego el juego.
+std::string image_dir(const std::string& game) {
+    std::string best;
+    uint64_t ver = 0;
+    auto has = [](const std::string& p) { return is_dir(p) || is_dir(p + ".o2n-pack") || is_dir(p + ".o2n-image"); };
+    if (DIR* d = opendir((game + "/updates").c_str())) {
+        while (dirent* e = readdir(d)) {
+            std::string n = e->d_name, p = game + "/updates/" + n + "/romfs";
+            if (n.empty() || n.size() > 10 || n.find_first_not_of("0123456789") != std::string::npos || !has(p)) continue;
+            uint64_t v = strtoull(n.c_str(), nullptr, 10);
+            if (best.empty() || v > ver) { best = p; ver = v; }
+        }
+        closedir(d);
+    }
+    if (best.empty() && has(game + "/base/romfs")) best = game + "/base/romfs";
+    if (best.empty() && has(game + "/romfs")) best = game + "/romfs";
+    return !best.empty() && is_dir(best + ".o2n-image") ? best + ".o2n-image" : "";
+}
+uint32_t texture_size(const std::string& game) {
+    core::Bytes b;
+    if (!core::read_file(game + "/settings.ini", b)) return 0;
+    std::string s = "\n" + std::string(b.begin(), b.end());
+    size_t p = s.find("\ntexture_size");
+    if (p == std::string::npos || (p = s.find('=', p)) == std::string::npos) return 0;
+    return strtoul(s.c_str() + p + 1, nullptr, 10);
+}
+
+const std::string kMark = std::string(core::kData) + "/texturas.txt";
+int recipe() {
+#ifndef __SWITCH__
+    if (const char* e = getenv("GONDOG_RECIPE")) return atoi(e);
+#endif
+    return kRecipe;
+}
+// Sin anotar = la primera (la hizo el NSP 81 o esta app antes de llevar la cuenta).
+int applied() {
+    core::Bytes b;
+    return core::read_file(kMark, b) && !b.empty() ? atoi(std::string(b.begin(), b.end()).c_str()) : 1;
+}
+
+struct Image {
+#ifdef __SWITCH__
+    FsFile f[64];
+#else
+    int f[64];
+#endif
+    uint64_t size[64];
+    int n = 0;
+    O2nDietIo io = {this, 0, rd, wr, fl};
+
+    explicit Image(const std::string& dir) {
+#ifdef __SWITCH__
+        FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc");
+        while (sd && n < 64) {
+            char p[FS_MAX_PATH] = {0};
+            snprintf(p, sizeof(p), "%s/%d", dir.c_str() + dir.find(':') + 1, n);
+            s64 z = 0;
+            if (R_FAILED(fsFsOpenFile(sd, p, FsOpenMode_Read | FsOpenMode_Write, &f[n]))) break;
+            if (R_FAILED(fsFileGetSize(&f[n], &z)) || z <= 0) { fsFileClose(&f[n]); break; }
+#else
+        while (n < 64) {
+            struct stat st;
+            if ((f[n] = open((dir + "/" + std::to_string(n)).c_str(), O_RDWR)) < 0) break;
+            fstat(f[n], &st);
+            uint64_t z = st.st_size;
+#endif
+            size[n++] = z;
+            io.size += z;
+        }
+    }
+    ~Image() {
+        while (n--)
+#ifdef __SWITCH__
+            fsFileClose(&f[n]);
+#else
+            close(f[n]);
+#endif
+    }
+    int move(uint64_t off, uint8_t* b, size_t len, bool write) {
+        for (int k = 0; k < n && len; k++) {
+            if (off >= size[k]) { off -= size[k]; continue; }
+            size_t m = len < size[k] - off ? len : (size_t)(size[k] - off);
+#ifdef __SWITCH__
+            u64 got = m;
+            ::Result rc = write ? fsFileWrite(&f[k], (s64)off, b, m, FsWriteOption_None)
+                              : fsFileRead(&f[k], (s64)off, b, m, FsReadOption_None, &got);
+            if (R_FAILED(rc) || got != m) return 1;
+#else
+            if ((write ? pwrite(f[k], b, m, off) : pread(f[k], b, m, off)) != (ssize_t)m) return 1;
+#endif
+            b += m;
+            len -= m;
+            off = 0;
+        }
+        return len != 0;
+    }
+    static int rd(void* c, uint64_t o, void* b, size_t n) { return ((Image*)c)->move(o, (uint8_t*)b, n, false); }
+    static int wr(void* c, uint64_t o, const void* b, size_t n) { return ((Image*)c)->move(o, (uint8_t*)b, n, true); }
+    static int fl(void* c) {
+#ifdef __SWITCH__
+        Image* i = (Image*)c;
+        for (int k = 0; k < i->n; k++)
+            if (R_FAILED(fsFileFlush(&i->f[k]))) return 1;
+#else
+        (void)c;
+#endif
+        return 0;
+    }
+    Image(const Image&) = delete;
+};
+// Las herramientas de PC de antes (comprimir-texturas) no dejan marca. Entonces se mira el contenido: una
+// muestra repartida de texturas, y basta una con niveles de sobra para saber que falta comprimir.
+constexpr size_t kSample = 400;
+const std::string kSeen = std::string(core::kData) + "/texturas-vistas.txt";
+bool g_found = false;
+
+uint64_t u64(const uint8_t* p) { uint64_t v; memcpy(&v, p, 8); return v; }
+uint32_t u32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
+
+bool already_cut(Image& img, const std::string& game, uint32_t size) {
+    struct stat st;
+    // Una pausa de esta app: faltan texturas, o al menos la tabla de tamaños.
+    if (!stat((game + "/texture-diet.list").c_str(), &st)) return false;
+    uint8_t h[0x50];
+    if (img.io.size < sizeof(h) || img.move(0, h, sizeof(h), false) || u64(h) != 0x50) return false;
+    uint64_t at = u64(h + 0x38), n = u64(h + 0x40), data = u64(h + 0x48);
+    if (n < 0x20 || n > (64u << 20) || at > img.io.size || n > img.io.size - at || data > img.io.size) return false;
+    core::Bytes t(n);
+    if (img.move(at, t.data(), n, false)) return false;
+    // La tabla dice el tamaño de cada archivo: si no cambió, la respuesta de la otra vez sigue valiendo.
+    std::string now = std::to_string(size) + " " + core::sha_hex(t.data(), t.size());
+    core::Bytes seen;
+    if (core::read_file(kSeen, seen) && std::string(seen.begin(), seen.end()) == now) return true;
+
+    struct Tex { uint64_t off; uint32_t size; };
+    std::vector<Tex> v;
+    for (uint64_t e = 0; e + 0x20 <= n;) {
+        uint64_t len = u32(&t[e + 0x1C]), off = u64(&t[e + 8]), sz = u64(&t[e + 0x10]);
+        if (len > n - e - 0x20) return false;
+        if (len >= 8 && !memcmp(&t[e + 0x20 + len - 8], ".bntx.zs", 8) && sz >= 16 && sz <= (4u << 20) &&
+            off <= img.io.size - data && sz <= img.io.size - data - off)
+            v.push_back({data + off, (uint32_t)sz});
+        e += 0x20 + ((len + 3) & ~3ull);
+    }
+    if (v.empty()) return false;
+    std::sort(v.begin(), v.end(), [](const Tex& a, const Tex& b) { return a.off < b.off; });
+    size_t count = std::min(kSample, v.size()), good = 0;
+    core::Bytes z, plain;
+    for (size_t i = 0; i < count; i++) {
+        const Tex& x = v[count > 1 ? i * (v.size() - 1) / (count - 1) : 0];
+        z.resize(x.size);
+        if (img.move(x.off, z.data(), x.size, false)) return false;
+        unsigned long long pn = ZSTD_getFrameContentSize(z.data(), z.size());
+        if (pn < 0x60 || pn > (6u << 20)) continue; // las mismas que deja quietas la compresión
+        plain.resize(pn);
+        if (ZSTD_decompress(plain.data(), pn, z.data(), z.size()) != pn) continue;
+        int64_t m = o2n_diet_bntx(plain.data(), pn, size);
+        if (m > 0) return false;
+        good += m == 0;
+    }
+    if (good < count / 2) return false; // casi nada se pudo leer: mejor no afirmar nada
+    core::make_dirs(core::kData);
+    core::write_file(kSeen, core::Bytes(now.begin(), now.end()));
+    return true;
+}
+struct Prog {
+    std::atomic<uint64_t>&done, &total;
+    const std::atomic<bool>& stop;
+};
+bool progress(void* c, uint64_t d, uint64_t t) {
+    Prog* p = (Prog*)c;
+    p->done = d;
+    p->total = t;
+    return !p->stop;
+}
+} // namespace
+
+bool found() { return g_found; }
+
+State check(const std::string& game) {
+    g_found = false;
+    if (game.empty()) return Unknown;
+    if (o2n_diet_pending(game.c_str())) return Halfway;
+    std::string dir = image_dir(game);
+    if (dir.empty()) return NoImage;
+    uint32_t t = texture_size(game);
+    if (t != 128 && t != 256) return NotNeeded;
+    Image img(dir);
+    if (!img.n) return NoImage;
+    if (!o2n_diet_is_done(&img.io, game.c_str(), t)) {
+        if (!already_cut(img, game, t)) return Ready;
+        g_found = true;
+    }
+    return applied() < recipe() ? Outdated : Done;
+}
+
+Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total,
+           const std::atomic<bool>& stop) {
+    Result r;
+    if (title::running() == title::Game) { r.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return r; }
+    std::string dir = image_dir(game);
+    uint32_t t = texture_size(game);
+    if (dir.empty() || (t != 128 && t != 256)) { r.err = "No encuentro la imagen del juego."; return r; }
+    title::begin_work();
+#ifdef __SWITCH__
+    appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
+#endif
+    {
+        Image img(dir);
+        Prog p{done, total, stop};
+        O2nDietStats st = {};
+        char e[200] = "";
+        r.rc = img.n ? o2n_diet_run(&img.io, game.c_str(), t, progress, &p, &st, e, sizeof(e)) : -1;
+        r.err = e;
+        r.cut = st.cut;
+        if (r.rc == 0) {
+            std::string v = std::to_string(recipe());
+            core::make_dirs(core::kData);
+            core::write_file(kMark, core::Bytes(v.begin(), v.end()));
+        }
+        r.before = st.plain0;
+        r.after = st.plain1;
+    }
+#ifdef __SWITCH__
+    appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+#endif
+    title::end_work();
+    return r;
+}
+} // namespace diet

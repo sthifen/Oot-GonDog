@@ -1,0 +1,10 @@
+build/
+build-pc/
+*.elf
+*.nacp
+*.nro
+*.map
+sdmc:
+titulo
+source/built.inc
+source/version.inc
