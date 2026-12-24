@@ -20,3 +20,4 @@ struct HttpResult {
 HttpResult http_get(const std::string& url, const std::atomic<bool>* cancel = nullptr, long timeout_s = 30);
 
 bool net_stuck(); // quedó una petición abandonada que no termina
+std::string local_ip(); // "" sin red

@@ -5,6 +5,7 @@ App de Switch para el port de prueba de [Oot-GonDog](https://github.com/sthifen/
 - **Versiones:** qué trae cada una (sale de las notas del release) y el botón para instalarla. Comprueba las descargas y, si algo falla, deja lo que había.
 - **Texturas:** quita los niveles que `texture_size` nunca dibuja. No se puede deshacer desde la app. Si cambia lo que hace, sube `kRecipe` en `source/core.hpp` y a la gente le sale «Actualizar».
   Si ya se recortaron con otra herramienta (el `comprimir-texturas` de PC, el NSP 81), lo reconoce mirando una muestra de las texturas.
+- **Reportar:** junta en un `.zip` los registros de las dos últimas partidas, los ajustes y el contexto (qué pasó, dónde, versión, texturas, shaders y consola). La propia Switch lo sirve en la red local con un QR y una clave al azar; la app no lo manda a ningún sitio. Se guardan los cinco últimos en `/switch/gondog/reportes/`.
 - **GitHub:** quiénes lo hacen y un QR al repositorio.
 
 Copia `gondog.nro` a `/switch/gondog/`.

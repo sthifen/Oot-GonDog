@@ -114,7 +114,7 @@ static std::atomic<unsigned> g_beat{0};
 // PC: se usa el programa curl del sistema (solo para pruebas).
 void net_init() {}
 void net_exit() {}
-std::string local_ip() { return "192.168.1.50"; }
+std::string local_ip() { const char* e = getenv("GONDOG_IP"); return e ? e : "192.168.1.50"; }
 static HttpResult http_req(const std::string& url, const std::string* post, long timeout_s) {
     HttpResult r;
     std::string extra;

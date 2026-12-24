@@ -14,6 +14,7 @@
 #include "icons.hpp"
 #include "logo.inc"
 #include "net.hpp"
+#include "report.hpp"
 #include "qrcodegen.h"
 
 using ui::T;
@@ -21,7 +22,7 @@ using ui::T;
 namespace {
 constexpr float DT = 1 / 60.f;
 constexpr float CX = 328, CW = 920, TOP = 116, BOT = 628; // área de la derecha
-enum Section { Versions, Textures, Github, UpdateApp };
+enum Section { Versions, Textures, Reports, Github, UpdateApp };
 
 // Una fila de Versiones: un release, o una versión sin publicar que está instalada o guardada.
 struct Version {
@@ -173,8 +174,16 @@ struct Home : Screen {
     rd::Tex logo, qr;
     People people;
     std::unique_ptr<Compress> job;
+    // Reportar
+    report::Answers ans;
+    std::unique_ptr<report::Report> rep;
+    std::string rep_url, rep_err;
+    rd::Tex rep_qr;
+    int rep_at = 0;
 
     ~Home() override {
+        report::stop();
+        rd::destroy(rep_qr);
         rd::destroy(logo);
         rd::destroy(qr);
     }
@@ -345,22 +354,132 @@ struct Home : Screen {
                             "Tarda varios minutos. No se puede deshacer desde aquí: tendrías que copiar otra vez el juego a la SD.",
                             {"Ahora no", "Comprimir"}, [this](int b) { if (b == 1) compress(); });
             else compress();
-        } else if (sec == UpdateApp) update_app();
+        } else if (sec == Reports) report_press();
+        else if (sec == UpdateApp) update_app();
+    }
+
+    // ── Reportar ──
+    // 0-5 qué pasó, 6-7 cuándo, 8 texto, 9 crear.
+    struct Box { float x, y, w, h; };
+    static Box rep_box(int i) {
+        const float x = CX + 32, w = CW - 64, c3 = (w - 32) / 3, c2 = (w - 16) / 2;
+        if (i < 6) return {x + (i % 3) * (c3 + 16), TOP + 58 + (i / 3) * 58.f, c3, 46};
+        if (i < 8) return {x + (i - 6) * (c2 + 16), TOP + 216, c2, 46};
+        if (i == 8) return {x, TOP + 312, w, 54};
+        return {CX + 28, BOT - 28 - BH, CW - 56, BH};
+    }
+    void close_report() {
+        report::stop();
+        rd::destroy(rep_qr);
+        rep_qr = {};
+        rep.reset();
+    }
+    void report_press() {
+        if (rep) return;
+        if (rep_at < 6) { ans.what = rep_at; return; }
+        if (rep_at < 8) { ans.before = rep_at == 7; return; }
+        if (rep_at == 8) {
+            std::string t;
+            if (plat::keyboard("¿Dónde o qué estabas haciendo?", "Por ejemplo: al entrar al bosque", ans.where, t, 160)) {
+                for (auto& c : t) if ((unsigned char)c < 32) c = ' ';
+                ans.where = t;
+            }
+            return;
+        }
+        if (ans.what < 0) { app::toast("Elige qué pasó"); rep_at = 0; return; }
+        auto r = std::make_shared<report::Report>();
+        auto err = std::make_shared<std::string>();
+        app::run_busy("Juntando los registros…",
+            [=, this](const std::atomic<bool>&) { app::set_cancelable(false); report::make(ans, g.st, g.diet, *r, *err); },
+            [=, this] {
+                if (!err->empty()) { app::dialog("No se pudo", *err); return; }
+                rep = std::make_unique<report::Report>(std::move(*r));
+                rep_err.clear();
+                if (report::serve(*rep, rep_url, rep_err)) rep_qr = make_qr(rep_url.c_str());
+            });
+    }
+    void report_input(const Input& in) {
+        if (rep) return;
+        int row = rep_at < 6 ? rep_at / 3 : rep_at < 8 ? 2 : rep_at - 5, col = rep_at < 6 ? rep_at % 3 : rep_at < 8 ? rep_at - 6 : 0;
+        if (in.rep & B_DOWN) row = std::min(4, row + 1);
+        if (in.rep & B_UP) row = std::max(0, row - 1);
+        if (in.rep & B_RIGHT) col++;
+        if (in.rep & B_LEFT) col--;
+        col = std::clamp(col, 0, row < 2 ? 2 : row == 2 ? 1 : 0);
+        rep_at = row < 2 ? row * 3 + col : row == 2 ? 6 + col : row + 5;
+    }
+    void reports() {
+        if (rep) { report_ready(); return; }
+        heading("Reportar", "Cuéntame qué pasó antes de volver a jugar: solo se guardan las dos últimas partidas.");
+        ui::panel(CX, TOP, CW, BOT - TOP, 24);
+        const float x = CX + 32;
+        rd::text("¿Qué pasó?", x, TOP + 22, 20, T.text, rd::Left, 0, true);
+        rd::text("¿Cuándo?", x, TOP + 180, 20, T.text, rd::Left, 0, true);
+        rd::text("¿Dónde o qué estabas haciendo?", x, TOP + 276, 20, T.text, rd::Left, 0, true);
+        for (int i = 0; i < 8; i++) {
+            Box b = rep_box(i);
+            ui::chip(b.x, b.y, b.w, b.h, i < 6 ? report::kWhat[i] : i == 6 ? "La última vez que jugué" : "La vez anterior",
+                     i < 6 ? ans.what == i : ans.before == (i == 7));
+        }
+        Box f = rep_box(8);
+        rd::rect(f.x, f.y, f.w, f.h, 16, T.field);
+        rd::text(ans.where.empty() ? "Toca para escribir (opcional)" : ans.where, f.x + 20, f.y + 15, 19, ans.where.empty() ? T.sub : T.text, rd::Left, f.w - 40);
+        rd::text("Lleva los registros, los ajustes del juego y el modelo de consola. Nada personal.", x, TOP + 385, 16, T.sub, rd::Left, CW - 64);
+        Box b = rep_box(9);
+        ui::button(b.x, b.y, b.w, b.h, "Crear reporte", UG_PHONE, ans.what >= 0);
+        Box o = rep_box(rep_at);
+        focus.to(o.x, o.y, o.w, o.h, rep_at == 8 ? 16 : o.h / 2, DT);
+        if (in_content) focus.draw();
+    }
+    void report_ready() {
+        heading("Reporte listo", rep->title);
+        const float W = 500, QX = CX + W + 20, QW = CW - W - 20;
+        ui::panel(CX, TOP, rep_qr ? W : CW, BOT - TOP, 24);
+        float y = TOP + 32, w = (rep_qr ? W : CW) - 64;
+        auto step = [&](const char* n, const std::string& t) {
+            rd::circle(CX + 50, y + 15, 17, T.accent);
+            rd::text(n, CX + 50, y + 3, 18, T.on_accent, rd::Center, 0, true);
+            y += std::max(34.f, rd::text_wrap(t, CX + 84, y + 2, 20, T.text, w - 52, 28)) + 20;
+        };
+        if (rep_qr) {
+            step("1", "Conecta el celular al mismo Wi-Fi que la consola.");
+            step("2", "Escanea el código con la cámara.");
+            step("3", "Descarga el archivo y envíaselo a sthifen, o crea el reporte en GitHub desde la misma página.");
+            y += 4;
+            if (report::downloads()) {
+                rd::circle(CX + 50, y + 15, 17, T.accent);
+                ui::icon(UG_CHECK, CX + 50, y + 15, 22, T.on_accent);
+                rd::text("Ya se descargó", CX + 84, y + 2, 21, T.accent, rd::Left, 0, true);
+            } else rd::text("No cierres esta pantalla hasta descargarlo.", CX + 34, y + 2, 18, warn(), rd::Left, w);
+            ui::panel(QX, TOP, QW, BOT - TOP, 24);
+            rd::image(rep_qr, QX + 30, TOP + 30, QW - 60, QW - 60, 16);
+            rd::text("O abre esta dirección:", QX + QW / 2, TOP + QW - 10, 17, T.sub, rd::Center, QW - 30);
+            size_t s = rep_url.rfind('/');
+            rd::text(rep_url.substr(7, s - 7), QX + QW / 2, TOP + QW + 16, 20, T.text, rd::Center, QW - 30, true);
+            rd::text(rep_url.substr(s), QX + QW / 2, TOP + QW + 44, 20, T.text, rd::Center, QW - 30, true);
+        } else {
+            y += rd::text_wrap(rep_err + " Conéctala y crea el reporte otra vez, o saca el archivo de la SD.", CX + 32, y, 21, T.text, w, 30) + 14;
+        }
+        if (!rep->saved.empty()) {
+            rd::text("También quedó en la SD:", CX + 34, BOT - 74, 16, T.sub);
+            rd::text(rep->saved, CX + 34, BOT - 50, 16, T.sub, rd::Left, w);
+        }
     }
 
     // ── Entrada ──
     Hints hints() override {
         if (job) return job->stop ? Hints{} : Hints{{"B", "Pausar"}};
+        if (sec == Reports && rep) return {{"B", "Listo"}};
         if (!in_content && sec == Github) return {{"+", "Salir"}};
         if (!in_content) return {{"+", "Salir"}, {"A", sec == UpdateApp ? "Actualizar" : "Entrar"}};
         bool p;
-        std::string l = sec == Versions ? version_button(p) : sec == Textures ? texture_button() : "";
+        std::string l = sec == Versions ? version_button(p) : sec == Textures ? texture_button() : sec == Reports ? (rep_at < 8 ? "Elegir" : rep_at == 8 ? "Escribir" : "Crear") : "";
         Hints h{{"B", "Menú"}};
         if (sec == Versions && max_scroll > 1) h.push_back({"R", "Leer más"});
         if (!l.empty()) h.push_back({"A", l});
         return h;
     }
-    int items() const { return new_app() ? 4 : 3; }
+    int items() const { return new_app() ? 5 : 4; }
     static float item_y(int i) { return i == UpdateApp ? 486 : 170 + i * 62.f; }
     static constexpr float LX = CX, LW = 268, LH = 74, DX = CX + LW + 20, DW = CW - LW - 20;
     static float row_y(int i) { return TOP + i * (LH + 10); }
@@ -374,6 +493,10 @@ struct Home : Screen {
             return;
         }
         if (sec >= items()) sec = Versions;
+        if (sec == Reports && rep) {
+            if (in.down & B_B) { close_report(); return; }
+            if (in.tap && in.tx < 300) { close_report(); } else return;
+        }
         if (sec == Github) people.load();
         if (in.down & B_PLUS) { app::quit(); return; }
         int n = g.ver.size();
@@ -386,7 +509,9 @@ struct Home : Screen {
                 return;
             }
         } else {
-            if (in.down & (B_B | B_LEFT)) { in_content = false; return; }
+            bool inside = sec == Reports && !(rep_at == 0 || rep_at == 3 || rep_at == 6 || rep_at > 7);
+            if ((in.down & B_B) || ((in.down & B_LEFT) && !inside)) { in_content = false; return; }
+            if (sec == Reports) report_input(in);
             if (sec == Versions && n) {
                 int o = ver;
                 if (in.rep & B_DOWN) ver = std::min(n - 1, ver + 1);
@@ -415,6 +540,13 @@ struct Home : Screen {
             if (sec == Versions)
                 for (int i = 0; i < n; i++)
                     if (ui::hit(in, LX, row_y(i) - list_scroll, LW, LH)) { ver = i; scroll = 0; in_content = true; return; }
+            if (sec == Reports) {
+                for (int i = 0; i < 10; i++) {
+                    Box b = rep_box(i);
+                    if (ui::hit(in, b.x, b.y, b.w, b.h)) { rep_at = i; in_content = true; report_press(); return; }
+                }
+                return;
+            }
             float x = sec == Versions ? DX : LX, w = sec == Versions ? DW : CW;
             if (sec != Github && ui::hit(in, x + 28, BOT - 28 - BH, w - 56, BH)) { in_content = true; press(); }
         }
@@ -441,8 +573,8 @@ struct Home : Screen {
         rd::text(std::string("v") + core::kVersion, 133, 86, 16, T.sub, rd::Left, 150);
         pill.step(item_y(sec), DT);
         rd::rect(36, pill.x, 248, 54, 16, rd::alpha(T.accent2, in_content ? 0.16f : 0.26f));
-        const char* names[] = {"Versiones", "Texturas", "GitHub", "Actualizar app"};
-        const int icons[] = {UG_GRID, UG_PHOTO, UG_USERS, UG_SPARK};
+        const char* names[] = {"Versiones", "Texturas", "Reportar", "GitHub", "Actualizar app"};
+        const int icons[] = {UG_GRID, UG_PHOTO, UG_NEWS, UG_USERS, UG_SPARK};
         for (int i = 0; i < items(); i++) {
             float y = item_y(i);
             ui::icon(icons[i], 68, y + 27, 28, i == sec ? T.accent : T.sub);
@@ -596,6 +728,7 @@ struct Home : Screen {
     void draw(float) override {
         sidebar();
         if (sec == Textures) textures();
+        else if (sec == Reports) reports();
         else if (sec == Github) github();
         else if (sec == UpdateApp) {
             heading("Actualizar app", "Hay una versión más nueva de GonDog. Se cierra y se vuelve a abrir sola.");
