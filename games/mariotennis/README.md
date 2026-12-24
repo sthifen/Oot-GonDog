@@ -27,5 +27,5 @@ the homebrew menu.
 - `patches/`: patches for this update only, and the settings' rows, each with
   a comment
 
-How to set a game up is in the [README](../../README.md#getting-started), and
+How to set a game up is in the [README](../../OUNCE2NX.md#getting-started), and
 what each file may hold in [docs/profile.md](../../docs/profile.md).

@@ -34,5 +34,5 @@ the homebrew menu.
   a comment
 - `asm/`: the source of longer patches
 
-How to set a game up is in the [README](../../README.md#getting-started), and
+How to set a game up is in the [README](../../OUNCE2NX.md#getting-started), and
 what each file may hold in [docs/profile.md](../../docs/profile.md).

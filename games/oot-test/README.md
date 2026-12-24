@@ -203,4 +203,4 @@ packs you build: they hold game data.
 ## Thanks
 
 The people and projects this profile builds on are in the
-[credits](../../README.md#credits).
+[credits](../../OUNCE2NX.md#credits).

@@ -54,7 +54,7 @@ from the home screen as its own title.
 
 ### Does it run on Windows?
 
-In WSL2 with Ubuntu: see the [README](../README.md#windows-wsl2).
+In WSL2 with Ubuntu: see the [README](../OUNCE2NX.md#windows-wsl2).
 
 ### How do I report a problem?
 
