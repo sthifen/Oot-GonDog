@@ -1,3 +1,5 @@
+> **Oot GonDog:** trabajo conjunto de sthifen y gonplop en Zelda OoT. Empieza por [gondog/LEEME.md](gondog/LEEME.md).
+
 # Ounce2NX
 
 Ounce2NX runs Switch 2 games natively on a Switch 1, from your own game

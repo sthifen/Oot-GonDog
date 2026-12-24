@@ -1,0 +1,64 @@
+diff --git a/src/runtime/nvn_dk.c b/src/runtime/nvn_dk.c
+index 5ec067f..75b1281 100644
+--- a/src/runtime/nvn_dk.c
++++ b/src/runtime/nvn_dk.c
+@@ -27649,7 +27649,7 @@ static void shot_record(NvnQueueHost *q, const NvnWinHost *w, const NvnTexHost *
+ #define MOS_W (MOS_TW * MOS_COLS)
+ #define MOS_H (MOS_TH * MOS_ROWS)
+ #define MOS_PITCH (MOS_W * 4u)
+-#define MOS_MAX 6u
++#define MOS_MAX 9u
+ #define MOS_GAP 300u
+ static struct {
+     DkMemBlock mem;
+@@ -27814,6 +27814,32 @@ static void mos_done(O2nDiagFile *d, bool ok)
+    mosaic. */
+ static void mos_pre(uint64_t n)
+ {
++    /* Test build: from 1400 presents into play, nine rounds of 100: at 60 a
++       setting changes (none, conditions left out, depth lequal, in turns),
++       at 80 a mosaic, at 99 the setting goes back. */
++    if (g_pass_first && n >= g_pass_first + 1400u && n < g_pass_first + 2300u) {
++        static bool eq0;
++        const uint32_t at = (uint32_t)(n - g_pass_first - 1400u), pos = at % 100u;
++        const uint32_t mode = at / 100u % 3u;
++        if (pos == 60u) {
++            eq0 = g_depth_lequal;
++            g_render_cond = mode != 1u;
++            g_depth_lequal = mode == 2u || eq0;
++            O2N_INFO("NVN door test: present %lu round %u mode %u (%s)", (unsigned long)n,
++                     at / 100u + 1u, mode,
++                     mode == 0   ? "as always"
++                     : mode == 1 ? "everything drawn"
++                                 : "depth lequal");
++        } else if (pos == 80u && !g_mos.state && !g_mos.want && g_mos.made < MOS_MAX) {
++            g_mos.want = n;
++            O2N_INFO("NVN door test: mosaic-%u.bmp is round %u mode %u", g_mos.made + 1u,
++                     at / 100u + 1u, mode);
++        } else if (pos == 99u) {
++            g_render_cond = true;
++            g_depth_lequal = eq0;
++        }
++        return;
++    }
+     if (g_mos.state || g_mos.want || g_mos.made >= MOS_MAX ||
+         (g_mos.last && n < g_mos.last + MOS_GAP) || !g_pass_first) {
+         return;
+@@ -28194,7 +28220,7 @@ static void leaf_post(uint64_t n)
+ #define HUNT_PIX 8u
+ #define HUNT_ROWS 2048u
+ #define HUNT_GAP 10u
+-#define HUNT_HOT 4096.0f /* a finite channel this high counts as very bright */
++#define HUNT_HOT 2.0f /* a finite channel this high counts as very bright */
+ #define HUNT_END 0xFFFFu /* a row's draw: the pass's end */
+ #define HUNT_BMP_W 1280u
+ typedef struct {
+@@ -28606,7 +28632,7 @@ static void hunt_scan1(uint64_t n)
+         if (c->bad && first_bad == UINT32_MAX) {
+             first_bad = i;
+         }
+-        if (c->hot && first_hot == UINT32_MAX) {
++        if (c->hot && c->draws >= 20u) { /* test build: the last large pass */
+             first_hot = i;
+         }
+         char box[64] = "";

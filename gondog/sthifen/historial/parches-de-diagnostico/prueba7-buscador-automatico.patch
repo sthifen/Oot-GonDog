@@ -1,0 +1,32 @@
+diff --git a/src/runtime/nvn_dk.c b/src/runtime/nvn_dk.c
+index 02c5cdb..6847b47 100644
+--- a/src/runtime/nvn_dk.c
++++ b/src/runtime/nvn_dk.c
+@@ -27633,7 +27633,7 @@ static void shot_record(NvnQueueHost *q, const NvnWinHost *w, const NvnTexHost *
+ #define MOS_W (MOS_TW * MOS_COLS)
+ #define MOS_H (MOS_TH * MOS_ROWS)
+ #define MOS_PITCH (MOS_W * 4u)
+-#define MOS_MAX 6u
++#define MOS_MAX 9u
+ #define MOS_GAP 300u
+ static struct {
+     DkMemBlock mem;
+@@ -27802,7 +27802,8 @@ static void mos_pre(uint64_t n)
+         (g_mos.last && n < g_mos.last + MOS_GAP) || !g_pass_first) {
+         return;
+     }
+-    if (dd_pad_in(HidNpadButton_Right | HidNpadButton_Down) > 0) {
++    /* Test build: also by itself, every MOS_GAP presents in play. */
++    if (dd_pad_in(HidNpadButton_Right | HidNpadButton_Down) > 0 || n >= g_pass_first + 1400u) {
+         g_mos.want = n;
+         O2N_INFO("NVN mosaic: the D-pad's right and down held at present %lu: the passes of the "
+                  "next frame go to mosaic-%u.bmp",
+@@ -28178,7 +28179,7 @@ static void leaf_post(uint64_t n)
+ #define HUNT_PIX 8u
+ #define HUNT_ROWS 2048u
+ #define HUNT_GAP 10u
+-#define HUNT_HOT 4096.0f /* a finite channel this high counts as very bright */
++#define HUNT_HOT 256.0f /* a finite channel this high counts as very bright */
+ #define HUNT_END 0xFFFFu /* a row's draw: the pass's end */
+ #define HUNT_BMP_W 1280u
+ typedef struct {

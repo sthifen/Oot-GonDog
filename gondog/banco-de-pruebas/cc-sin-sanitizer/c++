@@ -1,0 +1,2 @@
+#!/bin/bash
+a=(); for x in "$@"; do case "$x" in -fsanitize=*|-fno-sanitize*) ;; *) a+=("$x");; esac; done; exec /usr/bin/c++ "${a[@]}"

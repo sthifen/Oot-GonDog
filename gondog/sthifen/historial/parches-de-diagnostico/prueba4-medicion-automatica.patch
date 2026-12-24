@@ -1,0 +1,15 @@
+diff --git a/src/runtime/nvn_dk.c b/src/runtime/nvn_dk.c
+index abd161c..128d19e 100644
+--- a/src/runtime/nvn_dk.c
++++ b/src/runtime/nvn_dk.c
+@@ -19890,7 +19890,9 @@ static void ptw_pre(uint64_t n)
+         (g_ptw_last && n < g_ptw_last + PTW_GAP)) {
+         return;
+     }
+-    if (dd_pad_in(HidNpadButton_Left | HidNpadButton_Down) > 0) {
++    /* Test build: also by itself, some way into play. */
++    if (dd_pad_in(HidNpadButton_Left | HidNpadButton_Down) > 0 ||
++        (g_qt_on && n >= g_pass_first + 1200u && (!g_ptw_last || n >= g_ptw_last + 500u))) {
+         g_ptw_want = n;
+         g_ptw_last = n;
+         g_ptw_made++;
