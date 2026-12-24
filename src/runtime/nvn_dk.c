@@ -6169,6 +6169,7 @@ static NvnRange *range_make(uint32_t slot, uint64_t off, uint64_t size, bool fin
     NvnRange *e = h->win[w0];
     if (e && e->lo <= off && off + size <= e->hi) {
         e->pinned |= !tex; /* a window a buffer or game address uses (win_census) */
+        e->dying = false;  /* queued to go (win_reap): fine_reap passes it over */
         return e;
     }
     for (e = h->ranges; e; e = e->next) {
@@ -7128,9 +7129,9 @@ static uint32_t g_fine_ticket;
 static bool g_fine_sweep;
 
 /* Range e of pool slot, without textures now: queued to go if it may. */
-static void fine_queue(uint32_t slot, NvnRange *e)
+static void block_queue(uint32_t slot, NvnRange *e)
 {
-    if (e->texrefs || e->pinned || e->dying || !e->fine || e->stuck) {
+    if (e->texrefs || e->pinned || e->dying || e->share || e->stuck) {
         return;
     }
     const O2nFineItem it = {e, slot, g_range_gen[slot - 1], g_bk_presents, ++g_fine_ticket};
@@ -7141,6 +7142,14 @@ static void fine_queue(uint32_t slot, NvnRange *e)
     }
     e->ticket = it.ticket;
     e->dying = true;
+}
+
+/* A texture's own block; a window block waits for win_reap. */
+static void fine_queue(uint32_t slot, NvnRange *e)
+{
+    if (e->fine) {
+        block_queue(slot, e);
+    }
 }
 
 /* The left-out levels of live textures whose image is in a window block
@@ -7165,6 +7174,7 @@ static void fine_unref(NvnTexHost *t)
     if (e->texrefs) {
         e->texrefs--;
     }
+    e->idle_at = g_bk_presents;
     fine_queue(t->pool, e);
 }
 
@@ -7195,6 +7205,39 @@ static void fine_uncache_gap(void *ctx, uint64_t lo, uint64_t hi)
     if (b > a) {
         svcSetMemoryAttribute((void *)(uintptr_t)a, b - a, MemAttr_IsUncached, 0);
     }
+}
+
+/* Window blocks that went (win_reap). */
+static uint64_t g_win_gone, g_win_gone_bytes;
+static uint64_t g_pack_pend_hits; /* o2n_nvn_pack_held said yes (supervisor) */
+
+/* Window block e, out of pool h's list already, leaves the window index:
+   its places go to the largest block left over them, as range_make fills
+   them, or to none. Service thread. */
+static void win_unindex(uint32_t slot, NvnPoolHost *h, const NvnRange *e)
+{
+    const uint64_t w1 = (e->hi - 1) >> NVN_RANGE_SHIFT;
+    for (uint64_t w = e->lo >> NVN_RANGE_SHIFT; h->win && w <= w1 && w < h->nwin; w++) {
+        if (h->win[w] != e) {
+            continue;
+        }
+        const uint64_t a = w << NVN_RANGE_SHIFT, b = a + (1ull << NVN_RANGE_SHIFT);
+        const uint64_t end = b < h->size ? b : h->size;
+        NvnRange *best = NULL;
+        for (NvnRange *o = h->ranges; o; o = o->next) {
+            if (!o->fine && o->lo < end && o->hi > a &&
+                (!best || o->hi - o->lo > best->hi - best->lo)) {
+                best = o;
+            }
+        }
+        __atomic_store_n(&h->win[w], best, __ATOMIC_RELEASE);
+        if (!best) {
+            h->win_bytes -= end - a;
+        }
+    }
+    h->nranges--;
+    h->range_bytes -= e->hi - e->lo;
+    o2n_nvn_gmem_changed(slot);
 }
 
 /* Range e of pool slot goes: out of the list, its GPU span, its own image
@@ -7239,6 +7282,9 @@ static bool fine_free(uint32_t slot, NvnPoolHost *h, NvnRange *e)
     if (e->next) {
         e->next->prev = e->prev;
     }
+    if (!e->fine) {
+        win_unindex(slot, h, e);
+    }
     o2n_nvn_gpu_span_remove(slot, e->gpu, size);
     o2n_nvn_ximg_destroy(e->ximg);
     /* Last before the destroy: the wrap then does not note it again. */
@@ -7252,8 +7298,13 @@ static bool fine_free(uint32_t slot, NvnPoolHost *h, NvnRange *e)
         g_fine_uc++;
     }
     g_nvn.pool_bytes -= size;
-    g_fine_gone++;
-    g_fine_gone_bytes += size;
+    if (e->fine) {
+        g_fine_gone++;
+        g_fine_gone_bytes += size;
+    } else {
+        g_win_gone++;
+        g_win_gone_bytes += size;
+    }
     free(e);
     return true;
 }
@@ -7263,6 +7314,10 @@ static void fine_reap(void)
 {
     const uint32_t age = o2n_nv_room_low() ? FINE_AGE_SHORT : FINE_AGE;
     O2nFineItem it;
+    if (__atomic_load_n(&g_bt.state, __ATOMIC_ACQUIRE) != BT_IDLE) {
+        return; /* the block thread's block is in no list yet: fine_free could
+                   not tell the memory it maps (as cut_pending_tick) */
+    }
     while (o2n_fineq_pop_aged(&g_fine_q, g_bk_presents, age, &it)) {
         if (!it.slot || it.slot > NVN_MAX_POOLS || g_range_gen[it.slot - 1] != it.gen) {
             continue; /* its pool went, with the block */
@@ -7412,6 +7467,78 @@ static void win_census_tick(void)
     if (g_bk_presents - last >= WIN_CENSUS_PRESENTS) {
         last = g_bk_presents;
         win_census(g_bk_presents);
+    }
+}
+
+/* --- window blocks no live texture uses go (memory_pack_pools) ---------------
+ *
+ * The kernel lets nobody unmap memory a device maps, so what win_census
+ * counts as idle stayed in memory until its pool went: 86 MiB in 46 blocks
+ * in Hyrule Castle, with 0 to 39 MiB free and packed chunks coming back from
+ * the card in every frame (logs76). With little free, the window blocks
+ * whose last texture went WIN_IDLE presents ago are queued like a texture's
+ * own block (block_queue) and go FINE_AGE presents later, a few at a time:
+ * each is two GPU mappings undone, and a texture put there later has the
+ * block made again. Their memory is NOT given back, the game may have loaded
+ * the next texture's data in it: packing takes it as any cold chunk
+ * (o2n_nvn_pool_spans_pack). Never one a buffer or game address was given in
+ * (pinned), and none of a pool whose made-up address the game has
+ * (gpu_pool_parts): it works out addresses in it that the runtime never
+ * sees, and prueba71, which let 90 MiB of such windows go, stopped with a GPU
+ * page fault (logs77). Under WIN_REAP_SHORT free, as while a new area loads
+ * over the last one's textures, they go sooner and more at once.
+ * Service thread. */
+#define WIN_REAP_PRESENTS 30u
+#define WIN_REAP_MAX 8u
+#define WIN_IDLE 120u
+#define WIN_REAP_BELOW (320ull << 20)
+#define WIN_REAP_SHORT (128ull << 20)
+#define WIN_REAP_SHORT_PRESENTS 4u
+#define WIN_REAP_SHORT_MAX 16u
+#define WIN_SHORT_IDLE 12u
+static bool g_pack_pools;
+
+bool o2n_nvn_pack_pools(void)
+{
+    return g_pack_pools;
+}
+
+void o2n_nvn_pack_pools_on(bool on)
+{
+    g_pack_pools = on;
+}
+
+static void win_reap(void)
+{
+    static uint32_t last;
+    if (!g_pack_pools || g_bk_presents - last < WIN_REAP_SHORT_PRESENTS) {
+        return;
+    }
+    u64 used = 0, total = 0;
+    svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    const bool brief = total < used + WIN_REAP_SHORT;
+    if (total >= used + WIN_REAP_BELOW || (!brief && g_bk_presents - last < WIN_REAP_PRESENTS)) {
+        return;
+    }
+    last = g_bk_presents;
+    const uint32_t max = brief ? WIN_REAP_SHORT_MAX : WIN_REAP_MAX;
+    const uint32_t idle = brief ? WIN_SHORT_IDLE : WIN_IDLE;
+    const O2nCommit *c = &g_o2n_commit;
+    uint32_t n = 0;
+    for (uint32_t s = 1, top = nvn_pools_top(); s <= top && n < max; s++) {
+        NvnPoolHost *h = &g_nvn.pools[s - 1];
+        if (!h->used || !h->cpu || !h->ranges || h->mb || h->gpu == NVN_SHADER_POOL_GPU(s) ||
+            !o2n_commit_inside(c, (uint64_t)(uintptr_t)h->cpu)) {
+            continue;
+        }
+        for (NvnRange *e = h->ranges; e && n < max; e = e->next) {
+            if (!e->fine && !e->share && !e->texrefs && !e->pinned && !e->dying && !e->stuck &&
+                g_bk_presents - e->idle_at >= idle) {
+                block_queue(s, e);
+                n += e->dying;
+            }
+        }
     }
 }
 
@@ -8403,6 +8530,12 @@ static void nv_mem_log(void)
                  (unsigned long)(g_fine_gone_bytes >> 20), g_fine_uc, g_fine_gaps, g_fine_back,
                  g_fine_q.n, g_fine_pinned_n, g_fine_stuck, g_fine_qfull, g_fine_low,
                  g_tex_win_blocks);
+    }
+    if (g_pack_pools) {
+        O2N_INFO("memory: memory_pack_pools: %lu window blocks without a live texture gone so far "
+                 "(%lu MiB, theirs to pack); %lu chunks not packed, a GPU block being made there",
+                 (unsigned long)g_win_gone, (unsigned long)(g_win_gone_bytes >> 20),
+                 (unsigned long)__atomic_load_n(&g_pack_pend_hits, __ATOMIC_RELAXED));
     }
     if (g_map_quick) {
         O2N_INFO("memory: GPU driver memory %s; %lu GPU memory blocks made; %u small GPU maps "
@@ -33257,6 +33390,7 @@ static void present_reached(uint32_t q, bool qok)
     frame_fence(q, qok);
     bk_tick();
     fine_reap();
+    win_reap();
     win_census_tick();
     copy_check_present();
 }
@@ -40823,22 +40957,6 @@ static uint32_t service_call(NvnCall *c)
 #define ZERO_SAMPLE_STRIDE 61 /* chunks; not a power of two, so not always a window's first */
 #define ZERO_SAMPLE_PAGE 0x1000u
 
-void o2n_nvn_pool_spans_pack(void (*fn)(void *ctx, uint64_t addr, uint64_t size), void *ctx)
-{
-    for (uint32_t s = 1, ptop = nvn_pools_top(); s <= ptop; s++) {
-        const NvnPoolHost *h = &g_nvn.pools[s - 1];
-        if (!h->used || !h->cpu || !h->size) {
-            continue;
-        }
-        if ((h->flags & NVN_POOL_SHADER_CODE) && !h->mb &&
-            !__atomic_load_n(&h->ranges, __ATOMIC_ACQUIRE)) {
-            continue;
-        }
-        fn(ctx, (uint64_t)(uintptr_t)h->cpu, h->size);
-    }
-    share_spans(fn, ctx);
-}
-
 void o2n_nvn_pool_spans(void (*fn)(void *ctx, uint64_t addr, uint64_t size), void *ctx)
 {
     for (uint32_t s = 1, ptop = nvn_pools_top(); s <= ptop; s++) {
@@ -40955,6 +41073,61 @@ static bool gpu_span_fwd(void *ctx, uint64_t addr, uint64_t size)
 {
     const GpuSpanFwd *f = ctx;
     f->fn(f->ctx, addr, size);
+    return false;
+}
+
+/* memory_pack_pools: a pool of lazy memory the GPU sees only through its
+   window blocks: packing leaves out those windows alone. A texture's own
+   block is in no window; the kernel marks its memory as a device's, and
+   packing takes plain memory only (pack.c plain_chunk). */
+static bool pack_parts(const NvnPoolHost *h)
+{
+    return g_pack_pools && !gpu_pool_whole(h) &&
+           o2n_commit_inside(&g_o2n_commit, (uint64_t)(uintptr_t)h->cpu);
+}
+
+void o2n_nvn_pool_spans_pack(void (*fn)(void *ctx, uint64_t addr, uint64_t size), void *ctx)
+{
+    for (uint32_t s = 1, ptop = nvn_pools_top(); s <= ptop; s++) {
+        const NvnPoolHost *h = &g_nvn.pools[s - 1];
+        if (!h->used || !h->cpu || !h->size) {
+            continue;
+        }
+        if ((h->flags & NVN_POOL_SHADER_CODE) && !h->mb &&
+            !__atomic_load_n(&h->ranges, __ATOMIC_ACQUIRE)) {
+            continue;
+        }
+        if (pack_parts(h)) {
+            GpuSpanFwd f = {fn, ctx};
+            (void)gpu_pool_parts(h, 0, UINT64_MAX, gpu_span_fwd, &f);
+            continue;
+        }
+        fn(ctx, (uint64_t)(uintptr_t)h->cpu, h->size);
+    }
+    share_spans(fn, ctx);
+    if (g_pack_pools) {
+        o2n_nvn_kept_spans(fn, ctx);
+    }
+}
+
+bool o2n_nvn_pack_held(uint64_t addr, uint64_t size)
+{
+    if (!g_pack_pools) {
+        return false;
+    }
+    /* One look, no wait for a writer half way: the game is paused, and the
+       writer may be a thread this one keeps from running. Then: held. */
+    for (uint32_t k = 0; k < GPU_PENDS; k++) {
+        const uint32_t seq = __atomic_load_n(&g_gpu_pend_seq[k], __ATOMIC_SEQ_CST);
+        const uint64_t lo = __atomic_load_n(&g_gpu_pend_lo[k], __ATOMIC_RELAXED);
+        const uint64_t hi = __atomic_load_n(&g_gpu_pend_hi[k], __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if ((seq & 1u) || __atomic_load_n(&g_gpu_pend_seq[k], __ATOMIC_RELAXED) != seq ||
+            (addr < hi && lo < addr + size)) {
+            __atomic_add_fetch(&g_pack_pend_hits, 1, __ATOMIC_RELAXED);
+            return true;
+        }
+    }
     return false;
 }
 

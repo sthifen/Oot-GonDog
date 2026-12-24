@@ -1298,6 +1298,12 @@ typedef struct {
        invalid line sets log_bad_line; the boot refuses. */
     uint32_t log_write_ms, log_sync_ms, log_bad_line;
     uint32_t memory_pack_burst;
+    /* memory_pack_pools = on|off (off): packing also takes the memory of an NVN
+       pool over lazy memory that no GPU block maps (without it, no pool memory
+       at all), and while less than 320 MiB is free the 2 MiB window blocks no
+       live texture uses go, so that their memory can be packed (nvn_dk.c
+       win_reap). An invalid line sets memory_warp_bad_line. */
+    bool memory_pack_pools;
     uint32_t memory_oom_wait_s;
     uint32_t memory_warp_bad_line;
     /* memory_game_budget_mib = <MiB>, 0 or 512..16384 (0, EVT173): the free

@@ -2342,6 +2342,13 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             } else if (!gi->memory_warp_bad_line) {
                 gi->memory_warp_bad_line = lineno;
             }
+        } else if (strcmp(key, "memory_pack_pools") == 0) {
+            int on = lookup(val, k_onoff, 2);
+            if (on >= 0) {
+                gi->memory_pack_pools = on == 1;
+            } else if (!gi->memory_warp_bad_line) {
+                gi->memory_warp_bad_line = lineno;
+            }
         } else if (strcmp(key, "memory_oom_wait") == 0) {
             if (parse_u64(val, &u) && u <= 120) {
                 gi->memory_oom_wait_s = (uint32_t)u;

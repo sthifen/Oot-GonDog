@@ -924,7 +924,11 @@ bool o2n_pack_commit(uint64_t chunk, uint64_t hash)
     } else {
         bit_clr(c->bitmap, w.idx);
     }
-    if (o2n_commit_svc_unmap(chunk, CHUNK)) {
+    /* memory_pack_pools: a GPU block being made here names its range before it
+       reads the chunks' marks (gpu_commit): either it is seen here, or it
+       finds the chunk packed and brings it back. */
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if ((!w.own && o2n_nvn_pack_held(chunk, CHUNK)) || o2n_commit_svc_unmap(chunk, CHUNK)) {
         if (w.own) {
             gb_mark(w.idx, false);
         } else {
@@ -1630,6 +1634,15 @@ static uint32_t restore_chunk(uint64_t chunk, bool fault, bool quiet, bool entry
         whole = unpack(s, blob(s->ref), dst);
     }
     kept_put(dst, kept);
+    if (!w.own && o2n_nvn_pack_pools()) {
+        /* The chunk may be a pool's whose data the game flushed for the GPU
+           before it was packed: a GPU block made over it reads memory, not the
+           CPU's cache. */
+        for (uint64_t a = (uint64_t)(uintptr_t)dst, e = a + CHUNK; a < e; a += 64) {
+            __asm__ volatile("dc cvac, %0" : : "r"(a) : "memory");
+        }
+        __asm__ volatile("dsb sy" : : : "memory");
+    }
     if (alias) {
         svcUnmapMemory((void *)(uintptr_t)g_tmp, (void *)(uintptr_t)chunk, CHUNK);
     }

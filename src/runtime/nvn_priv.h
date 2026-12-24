@@ -460,6 +460,7 @@ typedef struct NvnRange {
        stuck: it could not go (nvn_dk.c fine_free) and stays with its pool. */
     uint32_t texrefs, ticket;
     bool pinned, dying, stuck;
+    uint32_t idle_at; /* the present a window block's last texture went at (nvn_dk.c win_reap) */
     /* A window block's (not fine): texrefs counts the live textures whose
        image is in it too, and pinned is set once a buffer or game address
        was given in it; only the memory census reads them (nvn_dk.c

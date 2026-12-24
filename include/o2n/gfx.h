@@ -227,6 +227,14 @@ void o2n_nvn_pool_spans(void (*fn)(void *ctx, uint64_t addr, uint64_t size), voi
    is left out (the GPU never reads it; the CPU reads it to key a shader,
    which brings packed chunks back). */
 void o2n_nvn_pool_spans_pack(void (*fn)(void *ctx, uint64_t addr, uint64_t size), void *ctx);
+/* memory_pack_pools (o2n/config.h). Boot, before the game. With it, a pool of
+   lazy memory the GPU sees through 2 MiB window blocks is left out of packing
+   only in those windows, and window blocks without a live texture go while
+   little memory is free. o2n_nvn_pack_held: whether a GPU block is being made
+   over the range; asked after the chunk was marked packed and a fence. */
+void o2n_nvn_pack_pools_on(bool on);
+bool o2n_nvn_pack_pools(void);
+bool o2n_nvn_pack_held(uint64_t addr, uint64_t size);
 /* For RAM compression (o2n/zram.h), with o2n_nvn_gpu_pools_on: fn(ctx,
    addr, size) for the CPU memory of NVN pools the GPU may read: the 2 MiB
    windows of a pool that have a GPU memory block, every pool whose memory
