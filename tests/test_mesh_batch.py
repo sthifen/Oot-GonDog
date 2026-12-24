@@ -202,6 +202,23 @@ class MeshBatch(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stdout[-4000:]+result.stderr[-4000:])
                 self.assertIn('mesh batch passed',result.stdout)
 
+    def test_a_draw_past_its_learnt_room_stays_inside_it(self):
+        """The GPU clamps an indirect draw's count with the room it has, not with its largest count:
+        past it, the draw took indices no workgroup wrote (the page faults of prueba71 and 72)."""
+        tight=swap(source(),'uint32_t n = cap / MR_PART > 16u ? cap / MR_PART : 16u;','uint32_t n = 1u;')
+        old=swap(tight,'                const uint32_t room = n;\n                DkCmdBuf pc','                const uint32_t room = cap;\n                DkCmdBuf pc')
+        direct=swap(tight,'gate_ind ? 0u : n, gpu_n ? 0u : n};','ts ? n : gate_ind ? 0u : cap, gpu_n ? 0u : n};')
+        with tempfile.TemporaryDirectory() as directory:
+            binary=self.build(directory,'tight',tight,*self.SANE)
+            for seed in range(1,7):
+                result=self.run_one(binary,seed,60,'learn-room')
+                self.assertEqual(result.returncode,0,result.stdout[-4000:]+result.stderr[-4000:])
+            for name,text in (('old',old),('direct',direct)):
+                binary=self.build(directory,name,text)
+                results=[self.run_one(binary,seed,60,'learn-room') for seed in range(1,7)]
+                self.assertTrue(any(r.returncode and 'a write past its buffer' in r.stdout+r.stderr for r in results),
+                                'not seen: '+name)
+
     def test_the_model_sees_faults(self):
         text=source()
         with tempfile.TemporaryDirectory() as directory:

@@ -18153,7 +18153,7 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
         DkCmdBuf mc = mb_buf(q, MB_MESH);
         /* The parameter blocks (o2n_mesh.py; mesh_draw has the same). */
         uint32_t w[ML_AT + ML_WORDS] = {gpu_n ? 0u : r->first + done, pv,
-                                         ts ? n : gate_ind ? 0u : cap, gpu_n ? 0u : n};
+                                         gate_ind ? 0u : n, gpu_n ? 0u : n};
         w[7] = (indexed ? 1u : 0u) | (g_thin_n ? mesh_thin_of(ms) << 8 : 0u); /* gpu_mesh_thin */
         w[13] = tpw;
         w[14] = tn;
@@ -18267,7 +18267,12 @@ static uint32_t mb_draw(NvnQueueHost *q, const RecMeshDraw *r, NvnProgHost *p, N
                    if the condition holds, before the wait that ends the
                    pushes (meshfix reads it in the step after). */
                 static const uint32_t k_go = 1;
-                const uint32_t room = cap;
+                /* n, not cap: with gpu_mesh_learn_room the draw has less room
+                   than its largest count, and past it the draw took indices
+                   no workgroup wrote. The GPU then read vertices anywhere:
+                   the page faults of prueba71 and prueba72, both at foliage
+                   (d98076e4148db34f), one on loading Hyrule Field. */
+                const uint32_t room = n;
                 DkCmdBuf pc = mb_buf(q, MB_PUSH);
                 o2n_dkCmdBufSetRenderEnable(pc, rs->rc_mode, rs->rc_addr);
                 dkCmdBufPushData(pc, par + 8, &room, 4);

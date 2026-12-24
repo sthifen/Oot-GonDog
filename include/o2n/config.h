@@ -32,7 +32,7 @@
 #define O2N_PROBE_SLOTS (O2N_PROBE_MAX + 4)
 /* Option sets (game.ini "option" lines): how many, and the longest name and
    label (bytes with the terminator). */
-#define O2N_OPTION_MAX 48
+#define O2N_OPTION_MAX 64
 /* gpu_skip: the most shader keys of all its lines, option rows included. */
 #define O2N_SKIP_KEYS 128
 #define O2N_OPTION_NAME_MAX 16

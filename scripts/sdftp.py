@@ -735,7 +735,7 @@ PATCH_MAX = 512  # O2N_PATCH_MAX in include/o2n/patch.h
 # Option sets (include/o2n/config.h): option = <name> on|off <label>; a name
 # "<group>:<value>" is one choice of a group (at most one on by default).
 OPTION_RE = re.compile(r"((?=[A-Za-z0-9_:]{1,15} )[A-Za-z0-9_]+(?::[A-Za-z0-9_]+)?) (on|off) ([ -~]{1,63})")
-OPTION_MAX = 48  # O2N_OPTION_MAX
+OPTION_MAX = 64  # O2N_OPTION_MAX
 # Scene sizes (include/o2n/config.h): scene_size = a patch whose new word
 # the runtime builds from the player's render settings (value: fixed, dyn,
 # fps, floor.lo/floor.hi, live.lo/live.hi, interval, or handheld/docked
