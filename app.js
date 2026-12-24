@@ -48,8 +48,7 @@ const ways = {
   easy: () => [
     { t: 'Descarga gondog.nro', d: 'Es el único archivo que necesitas.', tray: ['gondog.nro'], out: 'Conecta la SD o la consola a la PC.' },
     { t: 'Ponlo en switch/gondog', d: 'Si la carpeta gondog no existe, créala.', fly: ['gondog.nro'], hot: ['gondog'], out: 'Debe quedar: switch/gondog/gondog.nro' },
-    { t: 'Ábrelo en la consola', d: 'En el menú homebrew, con Wi-Fi y con Zelda cerrado.', on: ['gondog.nro'], hot: ['gondog.nro'], out: 'Aparece como GonDog, con una espada y una Z.' },
-    { t: 'Elige la versión recomendada', d: 'GonDog la descarga y pone cada archivo en su sitio.', on: ['gondog.nro'], hot: ['oot-test'], out: 'No tienes que copiar nada más.' },
+    { t: 'Ve a la Switch y ábrelo', d: 'En el menú homebrew, con Wi-Fi y con Zelda cerrado.', on: ['gondog.nro'], hot: ['gondog.nro'], out: 'Listo. No hay que copiar nada más: lo demás lo hace la app.' },
   ],
   hand: () => [
     { t: 'Descarga los tres archivos', d: 'El .nsp, game.ini y settings.ini, de la misma versión.', tray: ['nsp', 'game.ini', 'settings.ini'], out: 'No mezcles archivos de versiones distintas.' },
