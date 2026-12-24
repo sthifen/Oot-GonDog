@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oot GonDog: cómo instalarlo paso a paso</title>
+<meta name="description" content="Descargas directas, dónde va cada archivo en la SD y cómo usar la app GonDog, con animaciones.">
+<meta property="og:title" content="Oot GonDog: cómo instalarlo paso a paso">
+<meta property="og:description" content="Descargas directas, dónde va cada archivo en la SD y cómo usar la app.">
+<meta property="og:image" content="https://sthifen.github.io/Oot-GonDog/img/banner.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b4a39">
+<link rel="icon" href="img/icon.jpg">
+<link rel="preload" href="img/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <nav aria-label="Secciones">
+    <a class="brand" href="#inicio"><img src="img/icon.jpg" alt="" width="36" height="36">Oot GonDog</a>
+    <div class="links"><a href="#archivos">Dónde va todo</a><a href="#app">Usar la app</a><a href="#descargas">Descargas</a><a href="#dudas">Dudas</a></div>
+  </nav>
+  <div class="hero-in" id="inicio">
+    <div>
+      <h1>Copia un archivo. GonDog hace el resto.</h1>
+      <p>Instala y actualiza Ocarina of Time de Switch 2 en tu Switch 1, desde la propia consola y sin tocar tus partidas.</p>
+      <div class="cta">
+        <a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba80/gondog.nro">Descargar GonDog</a>
+        <a class="btn ghost" href="#archivos">Ver dónde va</a>
+      </div>
+      <p class="fine">Un archivo de <span data-size="gondog.nro">9,6 MB</span>. Trae la app; el juego lo pones tú.</p>
+    </div>
+    <div class="drop" role="img" aria-label="El archivo gondog.nro entra en la carpeta switch/gondog de la tarjeta SD">
+      <div class="chip fall">gondog.nro</div>
+      <div class="sd big"><i class="pins"></i><div class="label"><span>switch</span><span class="in1">gondog</span><span class="in2 land">gondog.nro</span></div></div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="need">
+  <h2>Antes de empezar</h2>
+  <div class="need-in">
+    <ul class="checks">
+      <li>Una Switch 1 que ya abra apps homebrew.</li>
+      <li>El juego <b>ya funcionando</b>, hecho con tu propia copia y tus propios shaders.</li>
+      <li>Wi-Fi en la consola, para que GonDog descargue las versiones.</li>
+    </ul>
+    <p class="note"><b>¿El juego todavía no te abre?</b> GonDog no lo crea, solo lo actualiza. Primero hay que prepararlo en una PC con <a href="https://github.com/arthur-moebios/Ounce2NX">Ounce2NX para Zelda</a>. No damos el juego, claves ni shaders.</p>
+  </div>
+</section>
+
+<section class="files" id="archivos">
+  <h2>Dónde va cada archivo</h2>
+  <div class="tabs" role="tablist" aria-label="Forma de instalar">
+    <button role="tab" id="tab-easy" aria-controls="stage" aria-selected="true" data-way="easy">Con GonDog (fácil)</button>
+    <button role="tab" id="tab-hand" aria-controls="stage" aria-selected="false" data-way="hand" tabindex="-1">A mano</button>
+  </div>
+  <div class="split" id="stage" role="tabpanel" aria-labelledby="tab-easy">
+    <div class="steps-col">
+      <ol class="steps" id="fsteps"></ol>
+      <button class="play" id="fplay" type="button">Pausar</button>
+    </div>
+    <div class="board" id="board" aria-hidden="true">
+      <div class="tray"><b>Descargas</b><div class="tray-in" id="tray"></div></div>
+      <div class="sd"><i class="pins"></i>
+        <div class="tree">
+          <div class="row d0" data-dir="root">Tarjeta SD</div>
+          <div class="row d1 dir">switch</div>
+          <div class="row d2 dir" data-dir="gondog" data-way="easy">gondog</div>
+          <div class="row d3 slot" data-slot="gondog.nro" data-way="easy">gondog.nro</div>
+          <div class="row d2 dir">ounce2nx</div>
+          <div class="row d3 dir" data-dir="install" data-way="hand">install</div>
+          <div class="row d4 slot" data-slot="nsp" data-way="hand">oot-prueba80.nsp</div>
+          <div class="row d3 dir">games</div>
+          <div class="row d4 dir" data-dir="oot-test">oot-test</div>
+          <div class="row d5 slot" data-slot="game.ini" data-way="hand">game.ini</div>
+          <div class="row d5 slot" data-slot="settings.ini" data-way="hand">settings.ini</div>
+          <div class="row d5 own">romfs.o2n-image <small>tu juego</small></div>
+          <div class="row d5 own">shaders.pack <small>tus shaders</small></div>
+        </div>
+      </div>
+      <div class="result" id="result"></div>
+    </div>
+  </div>
+</section>
+
+<section class="app" id="app">
+  <h2>Cómo usar GonDog</h2>
+  <div class="tabs" role="tablist" aria-label="Qué quieres hacer">
+    <button role="tab" id="tab-v" aria-controls="con" aria-selected="true" data-app="v">Instalar una versión</button>
+    <button role="tab" id="tab-t" aria-controls="con" aria-selected="false" data-app="t" tabindex="-1">Comprimir texturas</button>
+    <button role="tab" id="tab-r" aria-controls="con" aria-selected="false" data-app="r" tabindex="-1">Reportar un problema</button>
+  </div>
+  <div id="con" role="tabpanel" aria-labelledby="tab-v">
+    <div class="switch">
+      <div class="joy left" aria-hidden="true"><i class="stick"></i><div class="pad"><i></i><i></i><i></i><i></i></div></div>
+      <div class="screen" id="screen"></div>
+      <div class="joy right" aria-hidden="true"><div class="pad"><i></i><i></i><i></i><i class="a" id="btna">A</i></div><i class="stick"></i></div>
+    </div>
+    <ol class="steps row-steps" id="asteps"></ol>
+    <button class="play" id="aplay" type="button">Pausar</button>
+    <p class="warn" id="awarn" hidden></p>
+  </div>
+</section>
+
+<section class="dl" id="descargas">
+  <h2>Descargas directas</h2>
+  <p>Con <b>gondog.nro</b> alcanza. Los demás son para instalar a mano la <span id="vername">Prueba 80</span>.</p>
+  <ul class="dls">
+    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba80/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
+    <li><div><b data-name="nsp">oot-prueba80.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba80/oot-prueba80.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
+    <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba80/game.ini">Descargar <small data-size="game.ini">92 KB</small></a></li>
+    <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba80/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
+  </ul>
+  <p class="fine">Si el navegador abre un .ini como texto, usa «Guardar como». Las versiones viejas están en <a href="https://github.com/sthifen/Oot-GonDog/releases">GitHub</a>.</p>
+</section>
+
+<section class="faq" id="dudas">
+  <h2>Lo que más preguntan</h2>
+  <details><summary>¿Me pasas el juego o los shaders?</summary><p>No. Cada quien usa su propia copia y genera sus shaders en su PC. Aquí solo está el port y la app.</p></details>
+  <details><summary>¿Cuánto espacio libre necesito en la SD?</summary><p>Unos 20 MB para GonDog y para comprimir. La compresión trabaja dentro de los archivos del juego, así que no hace una copia y tampoco libera espacio: lo que baja es la RAM que usa el juego.</p><p>Si quieres guardar un respaldo de <code>romfs.o2n-image</code> en la PC, ocupa unos 18,8 GB.</p></details>
+  <details><summary>¿Se borran mis partidas?</summary><p>GonDog no toca las partidas guardadas. Tampoco desinstales Zelda para actualizar: se instala encima.</p></details>
+  <details><summary>Copié gondog.nro y no aparece en el menú</summary><p>La ruta tiene que quedar exactamente <code>switch/gondog/gondog.nro</code>. Revisa que no esté dentro de otra carpeta y que el nombre no sea «gondog (1).nro».</p></details>
+  <details><summary>Dice que Zelda está abierto</summary><p>Presiona HOME, ponte sobre el juego, presiona X y ciérralo. Después abre GonDog otra vez.</p></details>
+  <details><summary>El juego abre, pero no se ve nada</summary><p>Lo más probable es que falten los shaders o que sean de otra versión. Hazlos en la PC con Ounce2NX para Zelda; el Ounce2NX normal no sabe hacer los de este juego.</p></details>
+  <details><summary>Veo colores morados</summary><p>Abre <code>game.ini</code> y cambia <code>texture_astc_min = 128</code> por <code>256</code>. No sirve si ya comprimiste las texturas.</p></details>
+  <details><summary>¿A cuántos FPS corre?</summary><p>En nuestra consola, sin overclock, de 15 a 20 en casi todo. Con overclock (CPU 1785, GPU 614 MHz), de 20 a 24. Al cargar zonas baja a entre 9 y 14.</p><p>Se midió con las texturas comprimidas y con shaders arreglados que no se incluyen, así que el tuyo puede dar menos.</p></details>
+  <details><summary>¿Puedo volver a una versión anterior?</summary><p>Sí. En <b>Versiones</b>, elige la que quieras e instálala. GonDog guarda la que tenías.</p></details>
+  <details><summary>Salió un Ounce2NX nuevo, ¿lo instalo?</summary><p>No encima de este Zelda: usa la misma carpeta y reemplaza nuestra versión. Si ya pasó, GonDog lo detecta y te ofrece volver.</p></details>
+  <p class="more">¿Tu duda no está? <a href="https://github.com/sthifen/Oot-GonDog/issues">Pregunta en GitHub</a>. Si el juego falló, entra antes a <b>Reportar</b> en GonDog.</p>
+</section>
+</main>
+
+<footer>
+  <p><a href="https://github.com/sthifen/Oot-GonDog">Oot GonDog</a> es de sthifen y gonplop, sobre <a href="https://github.com/traumzip/Ounce2NX">Ounce2NX</a> de traumzip y el port de Zelda de <a href="https://github.com/arthur-moebios/Ounce2NX">arthur-moebios</a>.</p>
+  <p>Proyecto de fans sin relación con Nintendo. No incluye juegos, claves ni shaders.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
