@@ -36,13 +36,6 @@
     "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba100.nsp"
    },
    {
-    "name": "oot-prueba90.nsp",
-    "size": 1905880,
-    "digest": "sha256:38bb31dc2358d9cba437271dd49c5845c6630d5f62efa93a8d99c8b50099dc54",
-    "updated_at": "2026-12-26T07:19:29Z",
-    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba90.nsp"
-   },
-   {
     "name": "settings.ini",
     "size": 387,
     "digest": "sha256:20893aef01fc4aa97975ef92a5893d7dad70196c881a349aee248c449d4ded4a",
