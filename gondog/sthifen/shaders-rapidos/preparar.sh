@@ -8,6 +8,15 @@ REPO="$(cd "$AQUI/../../.." && pwd)"
 BOOST_URL=https://github.com/RalphElMurr/Ounce2NX-Boost
 BOOST_COMMIT=005e4c71d48fa26041e0f9975d10f919e0163889
 
+falta=""
+for x in git meson ninja bison flex c++ python3 dotnet; do command -v "$x" >/dev/null || falta="$falta $x"; done
+python3 -c 'import mako' 2>/dev/null || falta="$falta mako(python)"
+[ -z "$falta" ] || { echo "Falta instalar:$falta" >&2; exit 1; }
+dotnet --list-sdks | grep -q '^10\.' || {
+    echo "Hace falta el SDK de .NET 10; el que se encuentra es: $(dotnet --list-sdks | cut -d' ' -f1 | tr '\n' ' ')" >&2
+    echo "Bajalo de https://dotnet.microsoft.com/download/dotnet/10.0 y ponlo primero en el PATH." >&2
+    exit 1; }
+
 bash "$REPO/scripts/build-shader-tools.sh"
 if [ ! -d "$AQUI/boost/.git" ]; then
     git init --quiet "$AQUI/boost"

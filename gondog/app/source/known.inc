@@ -2,7 +2,7 @@
     {"75319e77747106c886910e2269b03526", "prueba74", "Prueba 74", ""},
     {"3c11a0d0e846cf1f497ed0bfd69baeb6", "prueba80", "Prueba 80", ""},
     {"b7fa6d315a36e3790d04342db94b29fb", "prueba100", "Prueba 100", ""},
-    {"95935f79007ccd0c0653c07bf26791b3", "prueba90", "Prueba 90", ""},
+    {"95935f79007ccd0c0653c07bf26791b3", "prueba090", "Prueba 90", ""},
     {"6b2f3b48a6da83b1f8933e13ae1d494d", "", "Prueba 81", ""},
     // Sin publicar: solo para reconocerlas.
     {"db6d2fa343128dafffd817ec6977917c", "", "Prueba 79", ""},

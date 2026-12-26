@@ -4,7 +4,7 @@ Genera en tu PC, **desde tu propia copia del juego**, el `shaders.fix.pack` con 
 
 ## Qué necesitas
 - Linux (o WSL en Windows, sin probar) y unos 3 GB libres.
-- `git meson ninja bison flex`, un compilador de C++, Python 3 con `mako`, y el SDK de .NET 10.
+- `git meson ninja bison flex`, un compilador de C++, Python 3 con `mako`, y el SDK de [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) (con el 8 no sirve). `preparar.sh` te dice si falta algo.
 - La **extracción** de tu juego: la carpeta con `shaders.tsv` y `parts/` que se crea al hacer tu `shaders.pack`. Si ya no la tienes, mira «Extract the shaders» en `docs/usage.md`.
 
 ## Pasos

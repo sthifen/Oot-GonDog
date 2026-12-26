@@ -44,6 +44,19 @@ Medido jugando, con calidad **Rendimiento**, las texturas comprimidas y los [sha
 - Sube de una en una y mira los FPS arriba del menú. Extremo bajó a 19 FPS en una zona, con overclock.
 - **¿Se cierra o ya no abre después de subir la calidad?** Borra `menu.txt` de `switch/ounce2nx/games/oot-test/` y vuelve a Rendimiento.
 
+## Shaders rápidos: para que te vaya igual que a nosotros
+
+**Es lo que más FPS da, y no viene en la descarga:** los shaders salen de tu copia del juego, así que los generas tú. Hace falta una PC con Linux y la carpeta de extracción que quedó al hacer tu `shaders.pack`.
+
+```sh
+git clone --depth 1 https://github.com/sthifen/Oot-GonDog
+cd Oot-GonDog/gondog/sthifen/shaders-rapidos
+./preparar.sh
+python3 rapidos.py --extraccion CARPETA_DE_LA_EXTRACCION --salida nuevo
+```
+
+Tarda unos 7 minutos en un PC de 12 hilos. Copia `nuevo/shaders.fix.pack` a `switch/ounce2nx/games/oot-test/`, y **guarda antes el que tenías**. Con la misma copia del juego sale un archivo idéntico al que usamos nosotros. [Requisitos y detalles](gondog/sthifen/shaders-rapidos/LEEME.md).
+
 ## GonDog, la app
 
 Actualizar ya no es copiar archivos a mano.
@@ -64,7 +77,7 @@ Paso a paso, con animaciones: **[sthifen.github.io/Oot-GonDog](https://sthifen.g
 1. Ten el juego funcionando con [Ounce2NX para Zelda](OUNCE2NX.md) y tu propia copia.
 2. Baja `gondog.nro` de la [última versión](../../releases/latest) y ponlo en `switch/gondog/` de la SD.
 3. Ábrelo desde el menú homebrew, con Zelda cerrado, y en **Versiones** instala la recomendada.
-4. Para la velocidad de la tabla, genera los [shaders rápidos](gondog/sthifen/shaders-rapidos/LEEME.md) en una PC con Linux.
+4. **No te saltes este:** genera los [shaders rápidos](#shaders-rápidos-para-que-te-vaya-igual-que-a-nosotros) en una PC con Linux. Son lo que más FPS da.
 5. Ya dentro del juego, pulsa **+ y − a la vez** para [elegir la calidad](#calidad-gráfica-pulsa--y--a-la-vez).
 
 Antes de comprimir texturas, guarda una copia de `romfs.o2n-image`: no se puede deshacer desde la app.
