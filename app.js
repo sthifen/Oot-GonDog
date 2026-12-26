@@ -42,7 +42,7 @@ function tabs(group, pick) {
 }
 
 // ── Dónde va cada archivo ──
-let nsp = 'oot-prueba90.nsp';
+let nsp = 'oot-prueba100.nsp';
 const board = $('#board'), tray = $('#tray');
 const ways = {
   easy: () => [
@@ -122,6 +122,31 @@ function pickApp(f) {
 }
 tabs($('.app .tabs'), b => pickApp(b.dataset.app));
 pickApp('v');
+
+// ── El menú del juego: + y − a la vez ──
+const rows = ['Calidad', 'Resolución', 'Objetos', 'Árboles', 'Plantas', 'Sombra de hojas'];
+const looks = {
+  Rendimiento: ['546x307 (auto)', 'Cerca', 'Cerca', 'Pocas', 'No'],
+  Medio: ['640x360', 'Media', 'Media', 'Medias', 'No'],
+};
+function qmenu(q) {
+  $('#qmenu').hidden = !q; if (!q) return;
+  $('#qmenu').innerHTML = '<p>GRÁFICOS</p>' + [q, ...looks[q]].map((v, i) => `<div${i ? '' : ' class="sel"'}><span>${rows[i]}</span><span>${i ? v : `‹ ${v} ›`}</span></div>`).join('') + '<p class="foot">B: cerrar</p>';
+}
+const press = (...ids) => ids.forEach(i => { const e = $(i); e.classList.remove('push'); void e.offsetWidth; e.classList.add('push'); });
+let qtimer;
+player($('#qsteps'), $('#qplay'), $('#qscreen'), s => {
+  clearTimeout(qtimer);
+  $$('#qcon .push').forEach(e => e.classList.remove('push'));
+  qmenu(s.from); $('#qhint').textContent = s.hint;
+  if (s.press) press(...s.press);
+  if (s.to !== undefined) still ? qmenu(s.to) : qtimer = setTimeout(() => qmenu(s.to), 1100);
+}, 4200)([
+  { t: 'Entra a tu partida', d: 'El menú funciona dentro del juego, no en el HOME.', hint: 'Estás jugando' },
+  { t: 'Pulsa + y − a la vez', d: 'Los dos <b>juntos</b>: el − está a la izquierda y el + a la derecha.', press: ['#btnminus', '#btnplus'], to: 'Rendimiento', hint: '+ y − juntos' },
+  { t: 'Elige la calidad', d: 'Cruceta: arriba y abajo cambia de fila; <b>izquierda y derecha</b> cambia el valor. Se nota al momento.', from: 'Rendimiento', press: ['#qpad i:nth-child(4)'], to: 'Medio', hint: 'Cruceta a la derecha' },
+  { t: 'Cierra con B', d: 'O con + y − otra vez. Queda guardado para la próxima.', from: 'Medio', press: ['#btnb'], to: '', hint: 'B, y a jugar' },
+]);
 
 // ── Enlaces a lo último publicado; si GitHub no responde quedan los escritos en la página ──
 fetch('https://api.github.com/repos/sthifen/Oot-GonDog/releases?per_page=20').then(r => r.ok ? r.json() : Promise.reject()).then(rs => {

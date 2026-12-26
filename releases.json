@@ -1,9 +1,9 @@
 [
  {
   "tag_name": "prueba90",
-  "name": "Prueba 90 (instala esta)",
+  "name": "Prueba 90",
   "published_at": "2026-12-26T05:05:19Z",
-  "body": "**Instala esta. Sustituye a todas las anteriores.** Arregla el agua roja y libera más memoria.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` a la carpeta `switch/gondog/` de la SD, aunque ya tengas GonDog: esta es la 1.1.1.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. En **Versiones**, elige **Prueba 90** e instala.\n4. En **Texturas**, comprime. Si ya lo habías hecho saldrá **Actualizar** y tarda unos segundos.\n\n## Qué cambia\n- **Agua roja arreglada.** El agua ya no se pinta de rojo.\n- **Volcán:** antes se podía cerrar al llegar. Con el mismo arreglo se subió y se bajó sin cierres, en una partida.\n- **Más RAM libre.** GonDog ahora también aligera la luz precalculada de 31 zonas exteriores. En la consola de prueba esa luz pasó de unos 213 a 115 MB. Queda un poco menos fina; jugando se ve bien.\n\n## GonDog 1.1.1\n- Arreglado el **error 403** al abrir Versiones: si GitHub limita las consultas, usa una copia de la lista.\n- Si se apaga la consola mientras comprime, vuelve a abrir la app y termina lo que faltaba.\n\nEstas dos cosas, y aligerar la luz desde la app, se probaron en PC; en consola todavía no. El resultado sí es el mismo que se jugó en consola. Comprimir no se puede deshacer desde la app: guarda antes una copia de `romfs.o2n-image`.\n\n## Rendimiento\nLos FPS son parecidos a los de la 80: esta versión mejora memoria y errores, no velocidad. Lo que está dando más FPS son shaders recompilados, y esos no se pueden incluir porque salen del juego.\n\n## Instalar a mano\n1. Instala `oot-prueba90.nsp` encima del que tienes. Hazlo antes de copiar lo demás.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia y tus propios shaders. Aquí no se incluyen.\n\n`comprimir-texturas.zip` hace lo mismo que **Texturas**, pero en una PC con Linux. No hace falta si usas GonDog.\n\n## Problemas conocidos\n- Algunos pinos no se ven de cerca, y hay una silla invisible.\n- No tengas Swiscord (Discord) abierto mientras juegas: con él, la consola de prueba se colgó dos veces. No se sabe la causa.\n- Hay bajones al cargar zonas.\n- Si ves colores morados, cambia `texture_astc_min = 128` por `256` en `game.ini`. No sirve si ya comprimiste las texturas.\n\nSi algo falla, abre GonDog antes de volver a jugar y entra a **Reportar**.\n\nEl código de esta versión está en la rama `main`; empieza por `gondog/LEEME.md`.\n",
+  "body": "> ## ⚠️ Versión vieja: usa la [Prueba 100](https://github.com/sthifen/Oot-GonDog/releases/tag/prueba100)\n\nArregla el agua roja y libera más memoria.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` a la carpeta `switch/gondog/` de la SD, aunque ya tengas GonDog: esta es la 1.1.1.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. En **Versiones**, elige **Prueba 90** e instala.\n4. En **Texturas**, comprime. Si ya lo habías hecho saldrá **Actualizar** y tarda unos segundos.\n\n## Qué cambia\n- **Agua roja arreglada.** El agua ya no se pinta de rojo.\n- **Volcán:** antes se podía cerrar al llegar. Con el mismo arreglo se subió y se bajó sin cierres, en una partida.\n- **Más RAM libre.** GonDog ahora también aligera la luz precalculada de 31 zonas exteriores. En la consola de prueba esa luz pasó de unos 213 a 115 MB. Queda un poco menos fina; jugando se ve bien.\n\n## GonDog 1.1.1\n- Arreglado el **error 403** al abrir Versiones: si GitHub limita las consultas, usa una copia de la lista.\n- Si se apaga la consola mientras comprime, vuelve a abrir la app y termina lo que faltaba.\n\nEstas dos cosas, y aligerar la luz desde la app, se probaron en PC; en consola todavía no. El resultado sí es el mismo que se jugó en consola. Comprimir no se puede deshacer desde la app: guarda antes una copia de `romfs.o2n-image`.\n\n## Rendimiento\nLos FPS son parecidos a los de la 80: esta versión mejora memoria y errores, no velocidad. Lo que está dando más FPS son shaders recompilados, y esos no se pueden incluir porque salen del juego.\n\n## Instalar a mano\n1. Instala `oot-prueba90.nsp` encima del que tienes. Hazlo antes de copiar lo demás.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia y tus propios shaders. Aquí no se incluyen.\n\n`comprimir-texturas.zip` hace lo mismo que **Texturas**, pero en una PC con Linux. No hace falta si usas GonDog.\n\n## Problemas conocidos\n- Algunos pinos no se ven de cerca, y hay una silla invisible.\n- No tengas Swiscord (Discord) abierto mientras juegas: con él, la consola de prueba se colgó dos veces. No se sabe la causa.\n- Hay bajones al cargar zonas.\n- Si ves colores morados, cambia `texture_astc_min = 128` por `256` en `game.ini`. No sirve si ya comprimiste las texturas.\n\nSi algo falla, abre GonDog antes de volver a jugar y entra a **Reportar**.\n\nEl código de esta versión está en la rama `main`; empieza por `gondog/LEEME.md`.\n\n",
   "draft": false,
   "prerelease": false,
   "assets": [
@@ -41,6 +41,58 @@
     "digest": "sha256:20893aef01fc4aa97975ef92a5893d7dad70196c881a349aee248c449d4ded4a",
     "updated_at": "2026-12-26T05:05:10Z",
     "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba90/settings.ini"
+   }
+  ]
+ },
+ {
+  "tag_name": "prueba100",
+  "name": "Prueba 100: menú + y − (instala esta)",
+  "published_at": "2026-12-26T07:19:30Z",
+  "body": "**Instala esta. Sustituye a todas las anteriores.** Trae un menú de gráficos dentro del juego.\n\n![Pulsa + y − a la vez](https://raw.githubusercontent.com/sthifen/Oot-GonDog/main/docs/gondog/menu-mas-menos.png)\n\n## Menú de calidad: pulsa + y − A LA VEZ\n- **Abrir:** ya dentro de tu partida, pulsa los botones + y − juntos. El − está a la izquierda y el + a la derecha.\n- **Cambiar la calidad:** izquierda y derecha en la cruceta. Se nota al momento, sin reiniciar.\n- **Cambiar solo una cosa:** baja con la cruceta a Resolución, Objetos, Árboles, Plantas o Sombra de hojas.\n- **Cerrar:** B, o + y − juntos otra vez. Queda guardado para la próxima.\n- **Ojo:** el juego no se pausa con el menú abierto. Ábrelo en un lugar tranquilo.\n\n## Las 4 calidades\n- **Rendimiento:** la más rápida, 546×307. Empieza por esta.\n- **Medio:** 640×360, con más árboles y plantas.\n- **Calidad:** 768×432, todo se ve desde más lejos y las hojas dan sombra.\n- **Extremo:** 1024×576 y todas las plantas. Es muy pesada: bajó a 19 FPS en una zona, con overclock.\n\n## Si se cierra al subir la calidad\n- Con Zelda cerrado, borra menu.txt de switch/ounce2nx/games/oot-test/ y vuelve a Rendimiento. Tus partidas no se tocan.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` a `switch/gondog/` de la SD, o acepta la actualización si ya tienes la app.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. En **Versiones**, elige **Prueba 100** e instala.\n4. En **Texturas**, comprime si aún no lo has hecho.\n\n## Instalar a mano\n1. Instala `oot-prueba100.nsp` encima del que tienes. **Hazlo primero:** con el NSP viejo, el `game.ini` nuevo no abre.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia y tus propios shaders. Aquí no se incluyen.\n\n## Rendimiento\n- 28,8 FPS de media en nuestra consola con overclock (CPU 1785, GPU 614 MHz), en Rendimiento. Sin overclock, unos 20.\n- Eso es con los shaders rápidos. Ahora puedes generarlos en una PC con Linux desde tu propia copia: está en [gondog/sthifen/shaders-rapidos](https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos). Sin ellos puede ir bastante más lento.\n- Los cuadros generados vienen apagados: así queda más GPU para el juego.\n\n## GonDog 1.1.2\n- Reconoce la Prueba 100 aunque la instales a mano.\n\n## Problemas conocidos\n- Si un botón entra antes que el otro, puede abrirse la pausa o el mapa. Ciérralo y prueba otra vez.\n- Algunos pinos no se ven de cerca, y hay una silla invisible.\n- No tengas Swiscord (Discord) abierto mientras juegas: la consola de prueba se colgó dos veces con él. No se sabe la causa.\n- Hay bajones al cargar zonas.\n- Si ves colores morados, cambia texture_astc_min = 128 por 256 en game.ini. No sirve si ya comprimiste las texturas.\n\nSi algo falla, abre GonDog antes de volver a jugar y entra a **Reportar**.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "comprimir-texturas.zip",
+    "size": 34629,
+    "digest": "sha256:23119df50fb513453be2c0e419bd4f5ca1c205f197a52aefafc6cda92cb3c2a5",
+    "updated_at": "2026-12-26T07:19:21Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/comprimir-texturas.zip"
+   },
+   {
+    "name": "game.ini",
+    "size": 93835,
+    "digest": "sha256:72672036f01fa064dc336dbcdf2a7038b013cc8e08a26ab20321a109d56f56e7",
+    "updated_at": "2026-12-26T07:19:22Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/game.ini"
+   },
+   {
+    "name": "gondog.nro",
+    "size": 9650680,
+    "digest": "sha256:a1a3a87d473c5484d6dbb8812c83ce78d989865e5e64b2f9f4835a8317b3916d",
+    "updated_at": "2026-12-26T07:19:29Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro"
+   },
+   {
+    "name": "oot-prueba100.nsp",
+    "size": 1914584,
+    "digest": "sha256:f740b48956da798cef68f2d8ab332e345050f76236d3113678a025f904f60262",
+    "updated_at": "2026-12-26T07:19:28Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba100.nsp"
+   },
+   {
+    "name": "oot-prueba90.nsp",
+    "size": 1905880,
+    "digest": "sha256:38bb31dc2358d9cba437271dd49c5845c6630d5f62efa93a8d99c8b50099dc54",
+    "updated_at": "2026-12-26T07:19:29Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba90.nsp"
+   },
+   {
+    "name": "settings.ini",
+    "size": 387,
+    "digest": "sha256:20893aef01fc4aa97975ef92a5893d7dad70196c881a349aee248c449d4ded4a",
+    "updated_at": "2026-12-26T07:19:23Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/settings.ini"
    }
   ]
  },

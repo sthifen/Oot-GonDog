@@ -13,20 +13,20 @@
 <meta name="theme-color" content="#0b4a39">
 <link rel="icon" href="img/icon.jpg">
 <link rel="preload" href="img/rubik.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?3">
 </head>
 <body>
 <header class="hero">
   <nav aria-label="Secciones">
     <a class="brand" href="#inicio"><img src="img/icon.jpg" alt="" width="36" height="36">Oot GonDog</a>
-    <div class="links"><a href="#archivos">Dónde va todo</a><a href="#app">Usar la app</a><a href="#descargas">Descargas</a><a href="#dudas">Dudas</a></div>
+    <div class="links"><a href="#archivos">Dónde va todo</a><a href="#app">Usar la app</a><a href="#calidad">Calidad: + y −</a><a href="#descargas">Descargas</a><a href="#dudas">Dudas</a></div>
   </nav>
   <div class="hero-in" id="inicio">
     <div>
       <h1>Copia un archivo. GonDog hace el resto.</h1>
       <p>Instala y actualiza Ocarina of Time de Switch 2 en tu Switch 1, desde la propia consola y sin tocar tus partidas.</p>
       <div class="cta">
-        <a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba90/gondog.nro">Descargar GonDog</a>
+        <a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro">Descargar GonDog</a>
         <a class="btn ghost" href="#archivos">Ver dónde va</a>
       </div>
       <p class="fine">Un archivo de <span data-size="gondog.nro">9,6 MB</span>. Trae la app; el juego lo pones tú.</p>
@@ -72,7 +72,7 @@
           <div class="row d3 slot" data-slot="gondog.nro" data-way="easy">gondog.nro</div>
           <div class="row d2 dir">ounce2nx</div>
           <div class="row d3 dir" data-dir="install" data-way="hand">install</div>
-          <div class="row d4 slot" data-slot="nsp" data-way="hand">oot-prueba90.nsp</div>
+          <div class="row d4 slot" data-slot="nsp" data-way="hand">oot-prueba100.nsp</div>
           <div class="row d3 dir">games</div>
           <div class="row d4 dir" data-dir="oot-test">oot-test</div>
           <div class="row d5 slot" data-slot="game.ini" data-way="hand">game.ini</div>
@@ -105,14 +105,46 @@
   </div>
 </section>
 
+<section class="quality" id="calidad">
+  <h2>Dentro del juego: <span class="key">+</span> y <span class="key">−</span> a la vez</h2>
+  <p class="lead">Pulsa los dos botones <b>juntos</b> y se abre el menú de gráficos. Ahí cambias la calidad sin salir del juego ni reiniciar. Está desde la Prueba 100.</p>
+  <div id="qcon">
+    <div class="switch">
+      <div class="joy left" aria-hidden="true"><i class="pm" id="btnminus">−</i><i class="stick"></i><div class="pad" id="qpad"><i></i><i></i><i></i><i></i></div></div>
+      <div class="screen" id="qscreen">
+        <div class="view game" role="img" aria-label="Dibujo del menú de gráficos: calidad, resolución, objetos, árboles, plantas y sombra de hojas">
+          <p class="qhint" id="qhint"></p>
+          <div class="qmenu" id="qmenu"></div>
+        </div>
+      </div>
+      <div class="joy right" aria-hidden="true"><i class="pm" id="btnplus">+</i><div class="pad"><i></i><i></i><i class="b" id="btnb">B</i><i></i></div><i class="stick"></i></div>
+    </div>
+    <ol class="steps row-steps" id="qsteps"></ol>
+    <button class="play" id="qplay" type="button">Pausar</button>
+  </div>
+  <p class="warn"><b>El juego sigue corriendo con el menú abierto.</b> Link no se mueve, pero los enemigos sí: ábrelo en un lugar tranquilo.</p>
+  <h3>¿Cuál elijo?</h3>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Calidad</th><th scope="col">Resolución</th><th scope="col">Objetos y árboles</th><th scope="col">Plantas</th><th scope="col">Sombra de hojas</th></tr></thead>
+    <tbody>
+      <tr class="pick"><th scope="row">Rendimiento <small>empieza aquí</small></th><td>546×307</td><td>Cerca</td><td>Pocas</td><td>No</td></tr>
+      <tr><th scope="row">Medio</th><td>640×360</td><td>Media</td><td>Medias</td><td>No</td></tr>
+      <tr><th scope="row">Calidad</th><td>768×432</td><td>Lejos</td><td>Muchas</td><td>Sí</td></tr>
+      <tr><th scope="row">Extremo <small>el más pesado</small></th><td>1024×576</td><td>Máxima</td><td>Todas</td><td>Sí</td></tr>
+    </tbody>
+  </table></div>
+  <p>Sube de una en una y mira los FPS arriba del menú. En nuestra consola, con overclock, Extremo bajó a 19 FPS en una zona.</p>
+  <p>También puedes cambiar una sola fila, por ejemplo más plantas con la resolución baja. Entonces la calidad dice <b>Personal</b>.</p>
+</section>
+
 <section class="dl" id="descargas">
   <h2>Descargas directas</h2>
-  <p>Con <b>gondog.nro</b> alcanza. Los demás son para instalar a mano la <span id="vername">Prueba 90</span>.</p>
+  <p>Con <b>gondog.nro</b> alcanza. Los demás son para instalar a mano la <span id="vername">Prueba 100</span>.</p>
   <ul class="dls">
-    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba90/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
-    <li><div><b data-name="nsp">oot-prueba90.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba90/oot-prueba90.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
-    <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba90/game.ini">Descargar <small data-size="game.ini">92 KB</small></a></li>
-    <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba90/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
+    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
+    <li><div><b data-name="nsp">oot-prueba100.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba100.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
+    <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/game.ini">Descargar <small data-size="game.ini">92 KB</small></a></li>
+    <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
   </ul>
   <p class="fine">Si el navegador abre un .ini como texto, usa «Guardar como». Las versiones viejas están en <a href="https://github.com/sthifen/Oot-GonDog/releases">GitHub</a>.</p>
 </section>
@@ -126,7 +158,10 @@
   <details><summary>Dice que Zelda está abierto</summary><p>Presiona HOME, ponte sobre el juego, presiona X y ciérralo. Después abre GonDog otra vez.</p></details>
   <details><summary>El juego abre, pero no se ve nada</summary><p>Lo más probable es que falten los shaders o que sean de otra versión. Hazlos en la PC con Ounce2NX para Zelda; el Ounce2NX normal no sabe hacer los de este juego.</p></details>
   <details><summary>Veo colores morados</summary><p>Abre <code>game.ini</code> y cambia <code>texture_astc_min = 128</code> por <code>256</code>. No sirve si ya comprimiste las texturas.</p></details>
-  <details><summary>¿A cuántos FPS corre?</summary><p>En nuestra consola, sin overclock, de 15 a 20 en casi todo. Con overclock (CPU 1785, GPU 614 MHz), de 20 a 24. Al cargar zonas baja a entre 9 y 14.</p><p>Se midió con las texturas comprimidas y con shaders arreglados que no se incluyen, así que el tuyo puede dar menos.</p></details>
+  <details><summary>¿A cuántos FPS corre?</summary><p>En nuestra consola, con overclock (CPU 1785, GPU 614 MHz), calidad Rendimiento y los <a href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">shaders rápidos</a>: 28,8 de media en una partida de unos 33 000 cuadros. Sin overclock, unos 20.</p><p>Se midió con las texturas comprimidas. Sin los shaders rápidos el tuyo puede dar bastante menos. Al cargar zonas baja.</p></details>
+  <details><summary>Pulso + y − y no sale el menú</summary><p>Tienen que ir los dos <b>al mismo tiempo</b>, ya dentro de la partida. Si no sale, revisa en GonDog que tengas la <b>Prueba 100</b> o una más nueva: las anteriores no traen menú.</p><p>Si se abre también la pausa o el mapa, un botón entró antes que el otro. Ciérrala y prueba otra vez.</p></details>
+  <details><summary>Puse una calidad alta y ahora se cierra o no abre</summary><p>Con Zelda cerrado, borra <code>menu.txt</code> de <code>switch/ounce2nx/games/oot-test/</code>. Vuelve a Rendimiento y no toca tus partidas.</p></details>
+  <details><summary>¿Cómo consigo los shaders rápidos?</summary><p>Los generas tú en una PC con Linux, con tu propia copia: es un programa del repositorio y aquí tardó 7 minutos y medio. <a href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">Pasos y requisitos</a>.</p></details>
   <details><summary>¿Puedo volver a una versión anterior?</summary><p>Sí. En <b>Versiones</b>, elige la que quieras e instálala. GonDog guarda la que tenías.</p></details>
   <details><summary>Salió un Ounce2NX nuevo, ¿lo instalo?</summary><p>No encima de este Zelda: usa la misma carpeta y reemplaza nuestra versión. Si ya pasó, GonDog lo detecta y te ofrece volver.</p></details>
   <p class="more">¿Tu duda no está? <a href="https://github.com/sthifen/Oot-GonDog/issues">Pregunta en GitHub</a>. Si el juego falló, entra antes a <b>Reportar</b> en GonDog.</p>
@@ -137,6 +172,6 @@
   <p><a href="https://github.com/sthifen/Oot-GonDog">Oot GonDog</a> es de sthifen y gonplop, sobre <a href="https://github.com/traumzip/Ounce2NX">Ounce2NX</a> de traumzip y el port de Zelda de <a href="https://github.com/arthur-moebios/Ounce2NX">arthur-moebios</a>.</p>
   <p>Proyecto de fans sin relación con Nintendo. No incluye juegos, claves ni shaders.</p>
 </footer>
-<script src="app.js?2"></script>
+<script src="app.js?3"></script>
 </body>
 </html>
