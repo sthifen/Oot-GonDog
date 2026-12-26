@@ -42,7 +42,7 @@ function tabs(group, pick) {
 }
 
 // ── Dónde va cada archivo ──
-let nsp = 'oot-prueba80.nsp';
+let nsp = 'oot-prueba90.nsp';
 const board = $('#board'), tray = $('#tray');
 const ways = {
   easy: () => [
