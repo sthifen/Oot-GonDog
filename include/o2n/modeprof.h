@@ -53,3 +53,16 @@ void o2n_modeprof_charger_tick(void);
 /* The graphics service thread, at each present: switches the profile when
    the console's real mode or its charger changed (two words; no IPC). */
 void o2n_modeprof_poll(void);
+
+/* --- the in-game menu (o2n/livemenu.h) --- */
+#include "o2n/livemenu.h"
+/* Boot, before o2n_modeprof_boot: the menu's saved choices over cfg. */
+void o2n_menu_boot(const O2nGameInfo *gi, O2nConfig *cfg, const char *game);
+/* Boot, once the cave's data page is mapped, and before the game runs. */
+void o2n_menu_boot_words(const O2nGameInfo *gi, const O2nConfig *cfg, volatile uint32_t *page);
+/* The graphics service thread, at each present: the buttons held (0: none).
+   True: the menu is open and to be drawn; *redraw when its text changed. */
+bool o2n_menu_present(uint64_t buttons, uint64_t now_ms, bool *redraw);
+uint32_t o2n_menu_lines(uint32_t fps10, char out[O2N_MENU_LINES][O2N_MENU_COLS + 1], uint32_t *sel);
+/* The supervisor: writes the choices once after the menu closed. */
+void o2n_menu_save_tick(void);

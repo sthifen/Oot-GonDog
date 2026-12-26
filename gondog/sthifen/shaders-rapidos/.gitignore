@@ -1,0 +1,4 @@
+boost/
+__pycache__/
+trabajo/
+*.pack

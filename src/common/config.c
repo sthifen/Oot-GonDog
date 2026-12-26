@@ -416,6 +416,61 @@ static bool parse_option_prefix(const O2nGameInfo *gi, const char **v, uint8_t *
     return true;
 }
 
+/* "live = @<option> 0x<offset> 0x<value>" after the key (o2n/livemenu.h). */
+static bool parse_live(O2nGameInfo *gi, const char *v)
+{
+    uint8_t opt = 0;
+    char *end;
+    if (gi->live_n >= O2N_LIVE_MAX || !parse_option_prefix(gi, &v, &opt) || !opt) {
+        return false;
+    }
+    unsigned long off = strtoul(v, &end, 16);
+    if (end == v || (*end != ' ' && *end != '\t') || off < 0x804u || off > 0xffcu || (off & 3u)) {
+        return false;
+    }
+    v = end;
+    unsigned long value = strtoul(v, &end, 16);
+    if (end == v || *end || value > 0xfffffffful) {
+        return false;
+    }
+    gi->live[gi->live_n++] = (O2nLive){opt, (uint16_t)off, (uint32_t)value};
+    return true;
+}
+
+/* "quality = <name> <option> ..." after the key: a choice of each row. */
+static bool parse_quality(O2nGameInfo *gi, const char *v)
+{
+    size_t n = word_len(v);
+    if (gi->quality_n >= O2N_QUALITY_MAX || !n || n >= sizeof(gi->quality[0].name)) {
+        return false;
+    }
+    O2nQuality *q = &gi->quality[gi->quality_n];
+    memset(q, 0, sizeof(*q));
+    memcpy(q->name, v, n);
+    for (v += n; *v;) {
+        while (*v == ' ' || *v == '\t') {
+            v++;
+        }
+        n = word_len(v);
+        if (!n) {
+            break;
+        }
+        uint32_t k = 0;
+        while (k < gi->option_count &&
+               (strlen(gi->option[k].name) != n || strncmp(gi->option[k].name, v, n))) {
+            k++;
+        }
+        if (k == gi->option_count || q->n >= O2N_MENU_ROWS ||
+            !o2n_option_group_len(gi->option[k].name)) {
+            return false;
+        }
+        q->opt[q->n++] = (uint8_t)k;
+        v += n;
+    }
+    gi->quality_n += q->n != 0;
+    return q->n != 0;
+}
+
 /* "shader_swap = [@<option>] <key> <key> [note]" after the key: true when
    it parses, with the option (index + 1, 0 without one) declared above. */
 static bool parse_shader_swap(const O2nGameInfo *gi, const char *v, O2nShaderSwap *sw)
@@ -2577,6 +2632,14 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             }
             if (!ok && !gi->skip_bad_line) {
                 gi->skip_bad_line = lineno;
+            }
+        } else if (strcmp(key, "live") == 0) {
+            if (!parse_live(gi, val) && !gi->menu_bad_line) {
+                gi->menu_bad_line = lineno;
+            }
+        } else if (strcmp(key, "quality") == 0) {
+            if (!parse_quality(gi, val) && !gi->menu_bad_line) {
+                gi->menu_bad_line = lineno;
             }
         } else if (strcmp(key, "gpu_mesh_thin") == 0) {
             /* <n> <key> ...: n from 2 to 255, then one key at least. */

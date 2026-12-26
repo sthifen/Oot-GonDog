@@ -1,20 +1,22 @@
 # Oot GonDog: Zelda OoT (Switch 2) en Switch 1
 
-Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 25/12/2026, **prueba90**.
+Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 26/12/2026, **prueba100**.
 
-> **Usa la 90.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
+> **Usa la 100.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
 
 | Carpeta | Qué tiene |
 |---|---|
-| la raíz del repo | Todo el código, con lo de la prueba90 |
+| la raíz del repo | Todo el código, con lo de la prueba100 |
 | `gondog/app` | **GonDog**, la app de Switch que instala las versiones y comprime las texturas (GPL-3.0; el resto del repo es MIT) |
 | `gondog/banco-de-pruebas` | Pruebas en PC, revisor de `game.ini` y lectores de logs |
+| `gondog/sthifen/shaders-rapidos` | Programa de PC que genera, desde tu copia, los mismos shaders con los que se prueba |
+| `gondog/sthifen/prueba100` | `game.ini` y `settings.ini` de la 100 |
 | `gondog/sthifen/prueba90` | `game.ini` y `settings.ini` de la 90 |
 | `gondog/sthifen/prueba80` | `game.ini`, `settings.ini` y `one-probe-80.txt` (mallas con una sola sonda de luz) |
 | `gondog/sthifen/comprimir-texturas` | Recorta las texturas de tu copia a lo que se dibuja: lo que más RAM libera |
 | `gondog/sthifen/prueba74` | `settings.ini` y tres `game.ini`: normal, `-fps` (mitad de pasto) y `-paredes` (para saber por qué faltan paredes) |
 | `gondog/sthifen/prueba72` | Los ajustes de la 72, como referencia |
-| Releases | NSP y ajustes de la 90. Los registros de consola no están aquí: pídelos a sthifen |
+| Releases | NSP y ajustes de la 100. Los registros de consola no están aquí: pídelos a sthifen |
 | `gondog/sthifen/historial` | `HISTORIA.md` (qué se probó, qué sirvió y qué no), ajustes de cada prueba, capturas y parches de diagnóstico |
 | `gondog/gonplop` | Revisión de los parches de gonplop; su zip está pendiente |
 
@@ -30,7 +32,7 @@ No hay archivos del juego, claves ni paquetes de shaders (`.pack`): cada quien g
 ```
 cd gondog/banco-de-pruebas
 ./probar.sh ../..                                  # pruebas del repo
-./validar.sh ../.. ../sthifen/prueba90/game.ini    # debe acabar en "bad 0"
+./validar.sh ../.. ../sthifen/prueba100/game.ini    # debe acabar en "bad 0"
 python3 comparar-ini.py uno.ini otro.ini
 python3 analizar-logs/jugando.py <logs>/logs77-prueba71/last.log   # FPS y GPU solo jugando
 python3 analizar-logs/tramos.py  <logs>/logs77-prueba71/last.log   # por tramo: FPS, GPU, tarjeta SD, memoria, relojes
@@ -50,6 +52,16 @@ python3 -I scripts/pack-game.py pack games/oot-test     # el NSP; pide tus clave
 El NSP y los `.ini` van juntos: el cierre se arregla en el NSP, no en el `game.ini`. Para usar un `game-….ini`, renómbralo a `game.ini`.
 Después de jugar, copia `switch/ounce2nx/games/oot-test/logs/last.log` antes de volver a abrir el juego.
 
+## Qué trae la 100
+- **Menú dentro del juego: + y − a la vez.** Cuatro calidades y cinco filas (resolución, objetos, árboles, plantas y sombra de hojas) que cambian en vivo. Se guarda en `menu.txt`, junto a `game.ini`; si se borra, vuelve a Rendimiento.
+  - Código: `include/o2n/livemenu.h`, `src/common/livemenu.c` (lógica, con `tests/test_livemenu.py`), `src/runtime/modeprof.c` (aplicar y guardar), `menu_record` en `nvn_dk.c` (dibujo) y `games/oot-test/asm/98-live-menu.s` (lo que lee el juego).
+  - En `game.ini`: `live = @opción 0xLUGAR 0xVALOR` pone un valor en la página de datos y `quality = Nombre opción…` arma una calidad.
+  - Sustituye a las opciones `detail`, `foliage`, `trees`, `farhide`, `grass`, `ftrees` y `lshadow`.
+  - `O2N_CODE_BRANCH_MAX` sube de 256 a 384: con el tope viejo este `game.ini` no arranca, así que **el NSP va primero**.
+- **`frame_generation = off`:** deja unos 3,5 ms de GPU por cuadro para el juego.
+- **Shaders rápidos:** `gondog/sthifen/shaders-rapidos`.
+- Medido con overclock (1785/614) y calidad Rendimiento: 28,8 FPS de media en 32 822 cuadros, GPU 29,7 ms (prueba99, los mismos recortes sin menú). En Extremo, 19 FPS en una zona. Medio y Calidad no se midieron por separado.
+
 ## Qué trae la 90
 - **Agua roja.** `gpu_barrier_l2 = on` y `gpu_l2_wait = lists`: la GPU lee lo que otro trabajo acaba de escribir. No los apagues por FPS. El modo nuevo `gpu_barrier_l2 = writes` (limpiar solo tras escrituras) devuelve el agua roja y no dio ganancia medible: no lo uses.
 - **Luz de exteriores.** `comprimir-texturas` y GonDog cambian en `Bake/Probe/Scene/*/meta.bkprmb` el nivel más fino de 0 a 1 en 31 zonas. Fondo de sondas: 213 a 115 MiB. RAM libre mínima en juego: 53 a 135 MiB (una partida cada una).
@@ -60,7 +72,7 @@ Después de jugar, copia `switch/ounce2nx/games/oot-test/logs/last.log` antes de
 ## Qué trajo la 80
 - **Texturas.** Con `texture_size = 128` el juego cargaba niveles de hasta 1024 que nunca se dibujan. `comprimir-texturas` los quita del romfs: 18 045 texturas, de 2231 a 213 MiB. El pool 129 pasó de unos 690 a 384 MiB (en partidas distintas).
 - **Luz de modelos.** Los sombreadores de vértices de `Model.Product` leían 8 sondas de luz por vértice; con una sola (`o2n_vsprobe.py`, `one_probe largest`) son 628 más y 52 mallas (`o2n_meshbuild.py --one-probe=one-probe-80.txt`). En el coliseo, dos de ellos costaban unos 20 ms por cuadro. El paquete no se publica: cada quien lo genera.
-- **`farhide`.** Hasta la 79 solo quitaba la sombra de los modelos lejanos; ahora los pequeños no se dibujan (`asm/88-hide-far-models.s`).
+- **`farhide`.** Hasta la 79 solo quitaba la sombra de los modelos lejanos; ahora los pequeños no se dibujan (hoy en `asm/98-live-menu.s`).
 - **Árboles lejanos fuera:** `gpu_skip = 73dc0b90c4082e43 25c4a740753e7d7a`.
 - **`texture_astc_min`** (nueva, 128 o 256): con 128 un jugador vio bordes morados.
 - **`gpu_trails = mesh`** marca ahora cada trabajo de las colas de cómputo sin esperar, para saber cuál cuelga la cola 2.

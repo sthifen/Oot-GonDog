@@ -1619,6 +1619,7 @@ static void supervise(Handle game_thread)
         SUP_STEP("diagnostic file", o2n_diagfile_tick());
         /* The charger, for the mode profiles (a psm call once a second). */
         SUP_STEP("charger", o2n_modeprof_charger_tick());
+        SUP_STEP("menu choices", o2n_menu_save_tick());
         g_o2n_step = "status";
         if (armTicksToNs(armGetSystemTick() - last) >= STATUS_EVERY_NS) {
             last = armGetSystemTick();
@@ -1916,7 +1917,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
        switch (o2n_modeprof_init copies both). */
     static O2nConfig mode_cfg;
     __asm__ volatile("" : : "r"(g_cheat_room)); /* kept by the linker */
-    const O2nConfig *base_cfg = cfg;
+    /* The in-game menu's choices go over the file's. */
+    static O2nConfig menu_cfg;
+    menu_cfg = *cfg;
+    o2n_menu_boot(gi, &menu_cfg, game);
+    const O2nConfig *base_cfg = &menu_cfg;
     uint32_t boot_mode = o2n_modeprof_boot(base_cfg, &mode_cfg);
     cfg = &mode_cfg;
     if (!envIsNso()) {
@@ -2461,6 +2466,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     if (gi->kick_split_bad_line) {
         FAIL("%s line %u: gpu_kick_split must be on or off", O2N_GAME_INFO_NAME,
              gi->kick_split_bad_line);
+    }
+    if (gi->menu_bad_line) {
+        FAIL("%s line %u: live is @<option> 0x<offset 804 to ffc> 0x<value>, quality is <name> and "
+             "up to %u options of groups declared above it",
+             O2N_GAME_INFO_NAME, gi->menu_bad_line, O2N_MENU_ROWS);
     }
     if (gi->skip_bad_line) {
         FAIL("%s line %u: gpu_skip takes [@<option>] then 16-digit shader keys (64 in all; the "
@@ -3094,6 +3104,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         }
         extern volatile uint32_t *g_o2n_cave_data;
         g_o2n_cave_data = (volatile uint32_t *)(uintptr_t)data;
+        o2n_menu_boot_words(gi, cfg, g_o2n_cave_data);
     }
 
     virtmemLock();

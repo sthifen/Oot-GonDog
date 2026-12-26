@@ -242,3 +242,117 @@ void o2n_modeprof_poll(void)
              o2n_mode_name(mode), real == 1 ? "docked" : "handheld", charger_text(charger), chain,
              live.items ? live.t : "nothing changes", later[0] ? later : "nothing");
 }
+
+/* --- the in-game menu (o2n/livemenu.h) ------------------------------------- */
+
+static O2nMenu g_menu;
+static volatile uint32_t *g_menu_page;
+static char g_menu_path[O2N_PATH_MAX];
+/* The file's text, from the service thread to the supervisor: it is the
+   supervisor's while g_menu_save is set. */
+static char g_menu_text[(O2N_OPTION_NAME_MAX + 1) * O2N_MENU_ROWS + 1];
+static bool g_menu_save, g_menu_unsaved;
+
+void o2n_menu_boot(const O2nGameInfo *gi, O2nConfig *cfg, const char *game)
+{
+    if (!gi->quality_n) {
+        return;
+    }
+    snprintf(g_menu_path, sizeof(g_menu_path), "%s/games/%s/menu.txt", O2N_SD_ROOT, game);
+    FILE *f = fopen(g_menu_path, "r");
+    if (!f) {
+        return;
+    }
+    char t[sizeof(g_menu_text)];
+    size_t n = fread(t, 1, sizeof(t) - 1, f);
+    fclose(f);
+    t[n] = 0;
+    o2n_menu_load_text(gi, cfg, t);
+}
+
+static bool menu_hides(const O2nGameInfo *gi)
+{
+    for (uint32_t i = 0; i < gi->live_n; i++) {
+        if (gi->live[i].off == O2N_LIVE_HIDE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void o2n_menu_boot_words(const O2nGameInfo *gi, const O2nConfig *cfg, volatile uint32_t *page)
+{
+    g_menu_page = page;
+    o2n_menu_words(gi, cfg, page);
+    if (gi->quality_n) {
+        const int q = o2n_menu_quality(gi, cfg);
+        O2N_INFO("menu: plus and minus together open it; quality %s, %u live word(s)",
+                 q < 0 ? "mixed" : gi->quality[q].name, gi->live_n);
+    }
+}
+
+static void menu_apply(void)
+{
+    const O2nGameInfo *gi = g_mp.gi;
+    uint64_t keys[O2N_SKIP_KEYS];
+    O2nConfig *all[] = {&g_mp.base, &g_mp.boot};
+    char t[sizeof(g_menu_text)];
+    o2n_menu_save_text(gi, &g_mp.cur, t, sizeof(t));
+    for (uint32_t i = 0; i < 2; i++) {
+        o2n_menu_load_text(gi, all[i], t);
+    }
+    const uint32_t n = o2n_mode_skip_keys(gi, &g_mp.cur, keys, NULL);
+    o2n_nvn_set_skip(keys, n);
+    o2n_menu_words(gi, &g_mp.cur, g_menu_page);
+    if (menu_hides(gi)) {
+        o2n_nvn_set_hide_pieces(g_menu_page[O2N_LIVE_HIDE / 4u]);
+    }
+    for (char *c = t; *c; c++) {
+        *c = *c == '\n' ? ' ' : *c;
+    }
+    const int q = o2n_menu_quality(gi, &g_mp.cur);
+    O2N_INFO("menu: quality %s: %s(%u shader(s) left out)", q < 0 ? "mixed" : gi->quality[q].name,
+             t, n);
+    g_menu_unsaved = true;
+}
+
+bool o2n_menu_present(uint64_t buttons, uint64_t now_ms, bool *redraw)
+{
+    *redraw = false;
+    if (!g_mp.gi || !g_mp.gi->quality_n || !g_menu_page) {
+        return false;
+    }
+    const int did = o2n_menu_step(&g_menu, g_mp.gi, &g_mp.cur, buttons, now_ms);
+    if (did == O2N_MENU_CHANGED) {
+        menu_apply();
+    }
+    __atomic_store_n(&g_menu_page[O2N_LIVE_OPEN / 4u], g_menu.open || g_menu.closing ? 1u : 0u,
+                     __ATOMIC_RELEASE);
+    if (g_menu_unsaved && !g_menu.open && !__atomic_load_n(&g_menu_save, __ATOMIC_ACQUIRE)) {
+        o2n_menu_save_text(g_mp.gi, &g_mp.cur, g_menu_text, sizeof(g_menu_text));
+        g_menu_unsaved = false;
+        __atomic_store_n(&g_menu_save, true, __ATOMIC_RELEASE);
+    }
+    *redraw = did != O2N_MENU_NOTHING;
+    return g_menu.open;
+}
+
+uint32_t o2n_menu_lines(uint32_t fps10, char out[O2N_MENU_LINES][O2N_MENU_COLS + 1], uint32_t *sel)
+{
+    return o2n_menu_text(&g_menu, g_mp.gi, &g_mp.cur, fps10, out, sel);
+}
+
+void o2n_menu_save_tick(void)
+{
+    if (!__atomic_load_n(&g_menu_save, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    FILE *f = fopen(g_menu_path, "w");
+    if (!f || fputs(g_menu_text, f) < 0) {
+        O2N_ERR("menu: %s was not written; the choices last until the game closes", g_menu_path);
+    }
+    if (f) {
+        fclose(f);
+    }
+    __atomic_store_n(&g_menu_save, false, __ATOMIC_RELEASE);
+}

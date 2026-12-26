@@ -20473,7 +20473,7 @@ static bool prog_has(const NvnReplayState *rs, uint64_t k)
    memory, or no lifo has a newest entry that stayed the same while it was
    read (its sampling number read before and after; libnx HidSharedMemory
    layout). */
-static int dd_pad_in(uint64_t both)
+static int dd_pad_read(uint64_t both, uint64_t *all)
 {
     uint64_t a = __atomic_load_n(&g_o2n_hid_shmem, __ATOMIC_ACQUIRE);
     if (!a) {
@@ -20508,12 +20508,20 @@ static int dd_pad_in(uint64_t both)
             if (got < 0) {
                 got = 0;
             }
-            if ((attr & HidNpadAttribute_IsConnected) && (buttons & both) == both) {
+            if (all && (attr & HidNpadAttribute_IsConnected)) {
+                *all |= buttons;
+            }
+            if (!all && (attr & HidNpadAttribute_IsConnected) && (buttons & both) == both) {
                 return 1;
             }
         }
     }
     return got;
+}
+
+static int dd_pad_in(uint64_t both)
+{
+    return dd_pad_read(both, NULL);
 }
 
 /* Trigger 4: both sticks pressed in. */
@@ -33053,8 +33061,114 @@ static void bisect_record(NvnQueueHost *q, const DkImageView *screen, const NvnW
     GUARD_END(&g);
 }
 
+/* The in-game menu (o2n/livemenu.h): a panel in the middle of the picture,
+   drawn like the strip into one of two buffers, only while it is open. */
+#define MENU_PAD 16u
+#define MENU_LINE_H 24u
+#define MENU_W (O2N_MENU_COLS * O2N_GLYPH_W + 2u * MENU_PAD)
+#define MENU_H (O2N_MENU_LINES * MENU_LINE_H + 2u * MENU_PAD)
+#define MENU_SLOT ((MENU_W * MENU_H * 4u + 0xfffu) & ~0xfffu)
+_Static_assert(MENU_W <= SC_WIDTH && MENU_H <= SC_HEIGHT, "menu size");
+
+static struct {
+    DkMemBlock mem;
+    DkFence fence[2];
+    bool fenced[2], drawn, failed, stale;
+    uint32_t cur;
+    uint64_t last_draw;
+} g_menu_px;
+
+static void menu_render(uint32_t *px)
+{
+    char t[O2N_MENU_LINES][O2N_MENU_COLS + 1];
+    uint32_t sel = 0;
+    const uint32_t n = o2n_menu_lines(g_ovl.fps10, t, &sel);
+    const uint32_t bg = OVL_RGB(0x12161C), on = OVL_RGB(0x2F6FDE);
+    o2n_fill_rect(px, MENU_W, MENU_W, MENU_H, 0, 0, MENU_W, MENU_H, bg);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t y = MENU_PAD + i * MENU_LINE_H, b = i == sel ? on : bg;
+        const uint32_t fg = i == sel || !i ? OVL_RGB(0xFFFFFF)
+                            : i + 1u == n  ? OVL_RGB(0x7C8796)
+                                           : OVL_RGB(0xC9D1DC);
+        if (i == sel) {
+            o2n_fill_rect(px, MENU_W, MENU_W, MENU_H, MENU_PAD / 2u, y, MENU_W - MENU_PAD,
+                          MENU_LINE_H, on);
+        }
+        o2n_draw_text(px, MENU_W, MENU_W, MENU_H, MENU_PAD, y + (MENU_LINE_H - O2N_GLYPH_H) / 2u,
+                      t[i], &g_ovl.font, fg, b);
+    }
+}
+
+static void menu_refresh(bool redraw, uint64_t now)
+{
+    g_menu_px.stale |= redraw || !g_menu_px.drawn ||
+                       armTicksToNs(now - g_menu_px.last_draw) >= 500000000ull;
+    if (g_menu_px.stale) {
+        const uint32_t t = g_menu_px.cur ^ 1u;
+        if (!g_menu_px.fenced[t] || dkFenceWait(&g_menu_px.fence[t], 0) == DkResult_Success) {
+            menu_render((uint32_t *)((uint8_t *)dkMemBlockGetCpuAddr(g_menu_px.mem) +
+                                     (size_t)t * MENU_SLOT));
+            dkMemBlockFlushCpuCache(g_menu_px.mem, t * MENU_SLOT, MENU_SLOT);
+            g_menu_px.cur = t;
+            g_menu_px.drawn = true;
+            g_menu_px.stale = false;
+            g_menu_px.last_draw = now;
+        }
+    }
+}
+
+static void menu_record(NvnQueueHost *q, const DkImageView *screen, const NvnWinHost *w)
+{
+    uint64_t held = 0;
+    bool redraw = false;
+    dd_pad_read(0, &held);
+    const uint64_t now = armGetSystemTick();
+    if (!o2n_menu_present(held, armTicksToNs(now) / 1000000u, &redraw)) {
+        g_menu_px.drawn = false;
+        return;
+    }
+    if (g_menu_px.failed || w->width < MENU_W || w->height < MENU_H || !ovl_font()) {
+        return;
+    }
+    if (!g_menu_px.mem) {
+        DkMemBlockMaker mm;
+        dkMemBlockMakerDefaults(&mm, g_nvn.dev, 2 * MENU_SLOT);
+        mm.flags = DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached;
+        g_menu_px.mem = memblock_create(&mm);
+        if (!g_menu_px.mem) {
+            g_menu_px.failed = true;
+            O2N_ERR("NVN: menu: no memory block for the panel; it works unseen");
+            return;
+        }
+    }
+    ovl_rates(now, w->presents);
+    menu_refresh(redraw, now);
+    if (!g_menu_px.drawn) {
+        return;
+    }
+    NvnGuard g;
+    if (GUARD_TRY(&g)) {
+        guard_log("the menu's panel");
+        O2N_ERR("NVN: menu: the panel is off after that error");
+        g_menu_px.failed = true;
+        return;
+    }
+    dkCmdBufBarrier(q->cb, DkBarrier_Full, 0);
+    DkCopyBuf src = {dkMemBlockGetGpuAddr(g_menu_px.mem) + (DkGpuAddr)g_menu_px.cur * MENU_SLOT, 0,
+                     0};
+    DkImageRect r = {(w->width - MENU_W) / 2u, (w->height - MENU_H) / 2u, 0, MENU_W, MENU_H, 1};
+    dkCmdBufCopyBufferToImage(q->cb, &src, screen, &r, 0);
+    dkCmdBufSignalFence(q->cb, &g_menu_px.fence[g_menu_px.cur], false);
+    g_menu_px.fenced[g_menu_px.cur] = true;
+    GUARD_END(&g);
+}
+
 static void ovl_fini(void)
 {
+    if (g_menu_px.mem) {
+        dkMemBlockDestroy(g_menu_px.mem);
+    }
+    memset(&g_menu_px, 0, sizeof(g_menu_px));
     if (g_ovl.mem) {
         dkMemBlockDestroy(g_ovl.mem);
     }
@@ -33215,6 +33329,9 @@ static void present_frame(NvnQueueHost *q, NvnWinHost *w, uint32_t idx, uint64_t
     }
     ovl_record(q, &dv, w, stall_ms);
     bisect_record(q, &dv, w);
+    if (!stall_ms && !g_fg_show) {
+        menu_record(q, &dv, w);
+    }
     if (!stall_ms && !g_fg_show) {
         bw_present(q, &dv, w->width, w->height, t, w->presents + 1);
         probe_read();

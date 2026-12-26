@@ -8,7 +8,7 @@
 
 <p align="center"><b><a href="https://sthifen.github.io/Oot-GonDog/">Tutorial con animaciones y descargas</a></b></p>
 
-<p align="center"><b><a href="../../releases/latest">Descargar</a> · <a href="#instalar">Instalar</a> · <a href="#las-técnicas">Las técnicas</a> · <a href="gondog/LEEME.md">Para desarrollar</a></b></p>
+<p align="center"><b><a href="../../releases/latest">Descargar</a> · <a href="#instalar">Instalar</a> · <a href="#calidad-gráfica-pulsa--y--a-la-vez">Calidad: + y −</a> · <a href="#las-técnicas">Las técnicas</a> · <a href="gondog/LEEME.md">Para desarrollar</a></b></p>
 
 Un juego hecho para una consola con unas 4 veces más gráficos y el triple de RAM, corriendo **de forma nativa** en una Switch 1. Sin streaming: el código del juego corre en tu consola. Lo hacemos sthifen y gonplop sobre [Ounce2NX](OUNCE2NX.md).
 
@@ -17,13 +17,32 @@ Un juego hecho para una consola con unas 4 veces más gráficos y el triple de R
 
 ## Cómo va
 
-| Prueba 80, en portátil | FPS |
+| En nuestra consola | FPS de media |
 |---|---|
-| Sin overclock | **15 a 20** en casi todo |
-| Con overclock (CPU 1785, GPU 614 MHz) | **20 a 24** en casi todo |
-| Al cargar zonas | 9 a 14 |
+| Con overclock (CPU 1785, GPU 614 MHz) | **28,8** |
+| Sin overclock | unos **20** |
 
-La versión actual es la **90**: arregla el agua roja y libera más RAM, con FPS parecidos. La tabla se midió en una Switch 1, en una partida, con las texturas recortadas y shaders arreglados que no se incluyen. El tuyo puede dar menos.
+Medido jugando, con calidad **Rendimiento**, las texturas comprimidas y los [shaders rápidos](gondog/sthifen/shaders-rapidos/LEEME.md) que generas tú. Sin ellos puede ir bastante más lento, y al cargar zonas siempre baja. La versión actual es la **100**.
+
+## Calidad gráfica: pulsa + y − a la vez
+
+<p align="center"><img src="docs/gondog/menu-mas-menos.png" width="760" alt="Dibujo de una Switch con los botones − y + marcados y el menú de gráficos abierto"></p>
+
+1. **Entra a tu partida.** El menú solo existe dentro del juego.
+2. **Pulsa + y − al mismo tiempo.** El − está a la izquierda y el + a la derecha.
+3. **Cambia la calidad con izquierda y derecha** de la cruceta. Se nota al momento, sin reiniciar. Con arriba y abajo vas a las otras filas.
+4. **Cierra con B**, o con + y − otra vez. Queda guardado.
+
+| Calidad | Resolución | Objetos y árboles | Plantas | Sombra de hojas |
+|---|---|---|---|---|
+| **Rendimiento** (empieza aquí) | 546×307 | Cerca | Pocas | No |
+| **Medio** | 640×360 | Media | Medias | No |
+| **Calidad** | 768×432 | Lejos | Muchas | Sí |
+| **Extremo** (el más pesado) | 1024×576 | Máxima | Todas | Sí |
+
+- **El juego no se pausa** con el menú abierto. Link se queda quieto, pero los enemigos no.
+- Sube de una en una y mira los FPS arriba del menú. Extremo bajó a 19 FPS en una zona, con overclock.
+- **¿Se cierra o ya no abre después de subir la calidad?** Borra `menu.txt` de `switch/ounce2nx/games/oot-test/` y vuelve a Rendimiento.
 
 ## GonDog, la app
 
@@ -45,6 +64,8 @@ Paso a paso, con animaciones: **[sthifen.github.io/Oot-GonDog](https://sthifen.g
 1. Ten el juego funcionando con [Ounce2NX para Zelda](OUNCE2NX.md) y tu propia copia.
 2. Baja `gondog.nro` de la [última versión](../../releases/latest) y ponlo en `switch/gondog/` de la SD.
 3. Ábrelo desde el menú homebrew, con Zelda cerrado, y en **Versiones** instala la recomendada.
+4. Para la velocidad de la tabla, genera los [shaders rápidos](gondog/sthifen/shaders-rapidos/LEEME.md) en una PC con Linux.
+5. Ya dentro del juego, pulsa **+ y − a la vez** para [elegir la calidad](#calidad-gráfica-pulsa--y--a-la-vez).
 
 Antes de comprimir texturas, guarda una copia de `romfs.o2n-image`: no se puede deshacer desde la app.
 
@@ -62,9 +83,10 @@ Antes de comprimir texturas, guarda una copia de `romfs.o2n-image`: no se puede 
 | 🏔️ | **Lejos y pequeño, fuera** | Los objetos lejanos que casi no se ven no se dibujan | Sin medir por separado | sthifen |
 | 🌿 | **Plantas quietas** | Pasto y hojas sin viento, y menos cuanto más lejos | Pasto 6,3 → 3,9 ms; hojas 3,45 → 2,46 ms | sthifen |
 | 📦 | **RAM comprimida** | Guarda comprimida la memoria que no se usa | Unos 890 MiB empaquetados, a cerca del 40 % de su tamaño, en una partida | Ounce2NX, arthur-moebios, WhiteCoreWebUI |
-| 🎞️ | **Cuadros generados** | Crea una imagen intermedia entre dos reales | Su costo bajó de 8,6 a 4,4 ms | sthifen |
+| 🎞️ | **Cuadros generados** | Crea una imagen intermedia entre dos reales | Su costo bajó de 8,6 a 4,4 ms. Apagado desde la 100: sin él queda más GPU para el juego | sthifen |
 | ⏱️ | **Velocidad real** | El juego avanza según el tiempo que pasó, hasta 30 FPS | Emulado en PC: con 37 ms por cuadro da 27 FPS a velocidad normal | sthifen |
 | 🔁 | **Menos órdenes repetidas** | No vuelve a enviar a la GPU lo que ya tiene puesto | 4000 → 1700 llamadas por cuadro | Ounce2NX |
+| 🎚️ | **Menú + y −** | Cambia resolución, distancia y plantas con el juego abierto | 4 calidades; Rendimiento es la de la tabla de arriba | sthifen |
 | 🧺 | **Mallas en lotes** | Agrupa mallas pequeñas en un solo envío | Sin medir por separado | WhiteCoreWebUI, sthifen |
 
 Las medidas salen de pruebas distintas, así que no se suman. Lo que se probó, lo que sirvió y lo que no está en la [historia completa](gondog/sthifen/historial/HISTORIA.md).

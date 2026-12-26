@@ -734,7 +734,7 @@ PATCH_RE = re.compile(r"[A-Za-z0-9]{1,15}\+0x([0-9a-fA-F]{1,8}) 0x[0-9a-fA-F]{1,
 PATCH_MAX = 512  # O2N_PATCH_MAX in include/o2n/patch.h
 # Option sets (include/o2n/config.h): option = <name> on|off <label>; a name
 # "<group>:<value>" is one choice of a group (at most one on by default).
-OPTION_RE = re.compile(r"((?=[A-Za-z0-9_:]{1,15} )[A-Za-z0-9_]+(?::[A-Za-z0-9_]+)?) (on|off) ([ -~]{1,63})")
+OPTION_RE = re.compile(r"((?=[A-Za-z0-9_:]{1,15} )[A-Za-z0-9_]+(?::[A-Za-z0-9_]+)?) (on|off) ([^\x00-\x1f\x7f]{1,63})")
 OPTION_MAX = 64  # O2N_OPTION_MAX
 # Scene sizes (include/o2n/config.h): scene_size = a patch whose new word
 # the runtime builds from the player's render settings (value: fixed, dyn,
@@ -1294,6 +1294,36 @@ def read_skip(path, opts=()):
     return keys, by_opt
 
 
+def read_menu(path, opts=()):
+    """The in-game menu's lines (include/o2n/livemenu.h): 'live = @<option>
+    0x<offset> 0x<value>' and 'quality = <name> <option> ...', as they are; an
+    option must be declared above. 48 and 6 at most (O2N_LIVE_MAX,
+    O2N_QUALITY_MAX)."""
+    names = [o.split()[0] for o in opts]
+    out = []
+    for key, most in (("live", 48), ("quality", 6)):
+        lines = read_key_lines(path, key)
+        if len(lines) > most:
+            die("%s has %d %s lines (%d at most)" % (path, len(lines), key, most))
+        for at, v in lines:
+            w = v.split()
+            if key == "live":
+                ok = len(w) == 3 and w[0][:1] == "@" and \
+                    all(re.fullmatch(r"0x[0-9a-fA-F]{1,8}", x) for x in w[1:]) and \
+                    0x804 <= int(w[1], 16) <= 0xffc and int(w[1], 16) % 4 == 0
+                used = [w[0][1:]] if ok else []
+            else:
+                ok = 2 <= len(w) <= 9 and len(w[0].encode()) <= 15
+                used = w[1:]
+            if not ok or any(u not in names for u in used):
+                die("%s: %s" % (at, "live must be '@<option> 0x<offset 804 to ffc> 0x<value>'"
+                                if key == "live" else
+                                "quality must be '<name> <option> ...' (8 options at most)") +
+                    ", with options declared above")
+            out.append("%s = %s\n" % (key, " ".join(w)))
+    return "".join(out)
+
+
 def read_mesh_thin(path):
     """The profile's 'gpu_mesh_thin = <n> <key> ...' lines (docs/profile.md) as [(n, [keys])]."""
     out, total = [], 0
@@ -1508,7 +1538,7 @@ PROBE_MAX = 8  # O2N_PROBE_MAX
 
 CODE_RE = re.compile(r"cave\+0x([0-9a-fA-F]{1,8})((?: (?:0x[0-9a-fA-F]{1,8}|bl?:[A-Za-z0-9]{1,15}"
                      r"\+0x[0-9a-fA-F]{1,8})){1,16})")
-CODE_BRANCH_MAX = 256  # O2N_CODE_BRANCH_MAX
+CODE_BRANCH_MAX = 384  # O2N_CODE_BRANCH_MAX
 
 
 def read_code(path):
@@ -1723,10 +1753,10 @@ def read_patches(path):
         if k == "option":
             v = " ".join(v.split())
             m = OPTION_RE.fullmatch(v)
-            if not m:
+            if not m or len(m.group(3).encode()) > 63:
                 die("%s: option must be '<name> on|off <label>' (name: letters, "
                     "digits, '_', one ':' between a group and a value, at most 15; label at "
-                    "most 63 characters)" % at)
+                    "most 63 bytes)" % at)
             if m.group(1) in [o.split()[0] for o in opts]:
                 die("%s: option %s is declared twice" % (at, m.group(1)))
             grp = m.group(1).partition(":")[0] if ":" in m.group(1) else None
@@ -2643,6 +2673,7 @@ def ini_text(profile, exefs=None):
             info += "gpu_bisect_ms = %d\n" % bms
         print("game.ini: gpu_bisect with %d shader(s)%s" %
               (len(bkeys), ", %d ms a phase" % bms if bms else ""))
+    info += read_menu(profile, options)
     skeys, sopt = read_skip(profile, options)
     if skeys:
         info += "# A diagnostic: shaders whose work is left out (docs/profile.md).\n"

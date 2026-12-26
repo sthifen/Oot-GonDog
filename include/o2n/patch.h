@@ -100,7 +100,7 @@ uint32_t o2n_patch_cave_bytes(const O2nPatch *patches, uint32_t count);
    the frozen-view mode of the D-pad (0 off, 1 capture the main view, 2 frozen). */
 #define O2N_CAVE_DATA_BYTES 0x1000u
 #define O2N_CAVE_DATA_MAGIC 0x0da7a000u
-#define O2N_CODE_BRANCH_MAX 256 /* 92-offcam-edges alone has 230 */
+#define O2N_CODE_BRANCH_MAX 384 /* 92-offcam-edges alone has 230, 98-live-menu 41 */
 
 typedef struct {
     uint32_t word[O2N_CODE_WORDS];

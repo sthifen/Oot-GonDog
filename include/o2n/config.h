@@ -35,6 +35,10 @@
 #define O2N_OPTION_MAX 64
 /* gpu_skip: the most shader keys of all its lines, option rows included. */
 #define O2N_SKIP_KEYS 128
+/* The in-game menu (o2n/livemenu.h). */
+#define O2N_LIVE_MAX 48
+#define O2N_QUALITY_MAX 6
+#define O2N_MENU_ROWS 8
 #define O2N_OPTION_NAME_MAX 16
 #define O2N_OPTION_LABEL_MAX 64
 #define O2N_OPTION_NOTE_MAX 96
@@ -542,6 +546,19 @@ typedef struct {
     uint64_t key;
     uint8_t option; /* index into option + 1; 0: always */
 } O2nShaderDepthOff;
+
+/* live = @<option> 0x<offset> 0x<value> and quality = <name> <option> ...
+   (o2n/livemenu.h). */
+typedef struct {
+    uint8_t opt; /* index + 1 */
+    uint16_t off;
+    uint32_t value;
+} O2nLive;
+typedef struct {
+    char name[16];
+    uint8_t opt[O2N_MENU_ROWS];
+    uint32_t n;
+} O2nQuality;
 
 typedef struct {
     uint64_t title_id; /* the installed title that boots this folder */
@@ -1405,6 +1422,11 @@ typedef struct {
     uint8_t skip_opt[O2N_SKIP_KEYS];
     uint32_t skip_n;
     uint32_t skip_bad_line;
+    O2nLive live[O2N_LIVE_MAX];
+    uint32_t live_n;
+    O2nQuality quality[O2N_QUALITY_MAX];
+    uint32_t quality_n;
+    uint32_t menu_bad_line; /* a bad live or quality line; the boot refuses */
     /* gpu_mesh_thin = <n> <key> ... (lines add up, at most 64 keys; n from 2
        to 255): the listed mesh shaders draw one of every n of their mesh
        workgroups (o2n/gfx.h o2n_nvn_set_mesh_thin). A bad line sets
