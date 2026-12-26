@@ -150,7 +150,7 @@ player($('#qsteps'), $('#qplay'), $('#qscreen'), s => {
 
 // ── Enlaces a lo último publicado; si GitHub no responde quedan los escritos en la página ──
 fetch('https://api.github.com/repos/sthifen/Oot-GonDog/releases?per_page=20').then(r => r.ok ? r.json() : Promise.reject()).then(rs => {
-  rs = rs.filter(r => !r.draft && !r.prerelease);
+  rs = rs.filter(r => !r.draft && !r.prerelease).sort((a, b) => b.published_at.localeCompare(a.published_at));
   const has = (r, n) => r.assets.find(a => n === 'nsp' ? a.name.endsWith('.nsp') : a.name === n);
   const old = r => /versi[oó]n vieja|no la uses/i.test(r.body || '');
   const port = rs.find(r => !old(r) && has(r, 'nsp') && has(r, 'game.ini') && has(r, 'settings.ini')), app = rs.find(r => has(r, 'gondog.nro'));
