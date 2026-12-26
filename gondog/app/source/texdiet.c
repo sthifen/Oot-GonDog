@@ -840,3 +840,220 @@ out:
     free(packed);
     return rc;
 }
+
+/* --- baked light probes ------------------------------------------------- */
+
+int32_t o2n_diet_probe_table(uint8_t *m, size_t len)
+{
+    if (len < 128 || len > (1u << 20) || rd32(m) != 2 || rd32(m + 44) != 32) {
+        return -1;
+    }
+    const uint64_t x = rd32(m + 32), y = rd32(m + 36), z = rd32(m + 40);
+    if (!x || !y || !z || x > 4096 || y > 4096 || z > 4096 || x * y * z * 16 + 128 != len) {
+        return -1;
+    }
+    /* A block: its finest level (0 to 2, 3 to 5: none of its own), then zeros. */
+    for (size_t i = 128; i < len; i += 16) {
+        if (rd32(m + i) > 5 || rd32(m + i + 4) || rd32(m + i + 8) || rd32(m + i + 12)) {
+            return -1;
+        }
+    }
+    int32_t n = 0;
+    for (size_t i = 128; i < len; i += 16) {
+        if (!rd32(m + i)) {
+            wr32(m + i, 1);
+            n++;
+        }
+    }
+    if (n) {
+        wr32(m + 64, 8); /* the most probes of the finest level: the least there is */
+    }
+    return n;
+}
+
+static bool probe_zone(const char *path)
+{
+    static const char *const zones[] = {
+        "HyruleField", "GerudoFortress", "GerudoValley", "DeathMountainTrail", "HountedWasteland",
+        "DesertColossus", "ZoraRiver", "ZoraFountain", "SacredForestMeadow", "KokiriForest",
+        "LostWood", "Graveyard", "KakarikoVillage", "HyruleCastle", "DeathMountainCrater",
+        "Market"};
+    static const char root[] = "Bake/Probe/Scene/";
+    if (strncmp(path, root, sizeof(root) - 1)) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(zones) / sizeof(zones[0]); i++) {
+        if (!strncmp(path + sizeof(root) - 1, zones[i], strlen(zones[i]))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The zstd dictionary id out of the unpacked Pack/ZsDic.pack (SARC). */
+static const uint8_t *sarc_dict(const uint8_t *b, size_t n, uint32_t id, size_t *len)
+{
+    if (n < 0x20 || memcmp(b, "SARC", 4) || memcmp(b + 0x14, "SFAT", 4)) {
+        return NULL;
+    }
+    const uint64_t data = rd32(b + 0xC);
+    const uint32_t count = rd16(b + 0x1A);
+    if (data > n || 0x20 + 16ull * count > n) {
+        return NULL;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        const uint64_t s = data + rd32(b + 0x28 + 16 * i), e = data + rd32(b + 0x2C + 16 * i);
+        if (s < e && e <= n && ZSTD_getDictID_fromDict(b + s, e - s) == id) {
+            *len = e - s;
+            return b + s;
+        }
+    }
+    return NULL;
+}
+
+/* How long the file of sz bytes at off (in the data) may grow: files start at
+   multiples of 16, the bytes up to the next one are nobody's. sz when they are not. */
+static uint32_t slot_room(const Run *r, uint64_t off, uint32_t sz)
+{
+    const uint64_t end = off + ((sz + 15ull) & ~15ull);
+    if ((off & 15) || end > r->io->size - r->data) {
+        return sz;
+    }
+    for (uint64_t e = 0; e + 0x20 <= r->ft_n;) {
+        const uint64_t at = rd64(r->ft + e + 8), n = rd64(r->ft + e + 0x10);
+        if (n && at >= off + sz && at < end) {
+            return sz;
+        }
+        e += 0x20 + ((rd32(r->ft + e + 0x1C) + 3ull) & ~3ull);
+    }
+    return (uint32_t)(end - off);
+}
+
+int o2n_diet_lights(const O2nDietIo *io, const char *dir, uint32_t *changed, uint32_t *left,
+                    char *err, size_t errsz)
+{
+    Run r = {.io = io, .dir = dir, .err = err, .errsz = errsz};
+    uint8_t h[0x50], *dz = NULL, *dics = NULL;
+    size_t dn = 0;
+    ZSTD_CCtx *cc = NULL;
+    ZSTD_DCtx *dc = NULL;
+    int rc = O2N_DIET_ERROR;
+    *changed = *left = 0;
+    if (io->size < sizeof(h) || io->read(io->ctx, 0, h, sizeof(h)) || rd64(h) != 0x50) {
+        return fail(&r, "the game's data is not a RomFS image");
+    }
+    char list[512];
+    path_of(list, sizeof(list), dir, LIST_NAME);
+    FILE *lf = fopen(list, "rb");
+    const bool had_list = lf != NULL; /* textures left half way: theirs */
+    if (lf) {
+        fclose(lf);
+    }
+    r.ft_at = rd64(h + 0x38);
+    r.ft_n = rd64(h + 0x40);
+    r.dt_n = rd64(h + 0x20);
+    r.data = rd64(h + 0x48);
+    r.dt = load_at(io, rd64(h + 0x18), r.dt_n);
+    r.ft = r.ft_n >= 0x20 ? load_at(io, r.ft_at, r.ft_n) : NULL;
+    r.rec = malloc(BATCH_FILES * sizeof(Rec));
+    r.blob = malloc(BATCH_BYTES);
+    cc = ZSTD_createCCtx();
+    dc = ZSTD_createDCtx();
+    if (!r.dt || !r.ft || !r.rec || !r.blob || !cc || !dc) {
+        fail(&r, "not enough memory, or the game's data cannot be read");
+        goto out;
+    }
+    if (jrn_replay(&r)) {
+        goto out;
+    }
+    /* Twice over the files: the dictionaries, then the tables. */
+    for (int pass = 0; pass < 2; pass++) {
+        for (uint64_t e = 0; e + 0x20 <= r.ft_n;) {
+            const uint32_t len = rd32(r.ft + e + 0x1C);
+            const uint64_t off = rd64(r.ft + e + 8), sz = rd64(r.ft + e + 0x10);
+            const uint8_t *s = r.ft + e + 0x20;
+            if (len > r.ft_n - e - 0x20) {
+                fail(&r, "the game's file table is damaged");
+                goto out;
+            }
+            const File f = {(uint32_t)e, (uint32_t)sz, r.data + off};
+            char path[1024];
+            const bool named = pass ? ends(s, len, "meta.bkprmb.zs") : ends(s, len, "ZsDic.pack.zs");
+            e += 0x20 + ((len + 3ull) & ~3ull);
+            if (!named || sz < 16 || sz > (16u << 20) || r.data > io->size ||
+                off > io->size - r.data || sz > io->size - r.data - off ||
+                !file_path(&r, f.fe, path, sizeof(path))) {
+                continue;
+            }
+            if (!pass) {
+                if (dics || strcmp(path, "Pack/ZsDic.pack.zs") || !(dz = load_at(io, f.off, sz))) {
+                    continue;
+                }
+                const unsigned long long pn = ZSTD_getFrameContentSize(dz, sz);
+                if (pn && pn <= (32u << 20) && (dics = malloc(pn))) {
+                    dn = ZSTD_decompressDCtx(dc, dics, pn, dz, sz) == pn ? pn : 0;
+                }
+                continue;
+            }
+            if (!probe_zone(path)) {
+                continue;
+            }
+            uint8_t *z = load_at(io, f.off, sz), *m = NULL, *back = NULL, *out = NULL;
+            const unsigned long long pn = z ? ZSTD_getFrameContentSize(z, sz) : 0;
+            const uint32_t id = z ? ZSTD_getDictID_fromFrame(z, sz) : 0;
+            size_t kn = 0, zn = 0;
+            const uint8_t *dic = id && dics ? sarc_dict(dics, dn, id, &kn) : NULL;
+            bool add = pn >= 128 && pn <= (1u << 20) && (!id || dic) && (m = malloc(pn)) &&
+                       (back = malloc(pn)) && (out = malloc(ZSTD_compressBound(pn))) &&
+                       ZSTD_decompress_usingDict(dc, m, pn, z, sz, dic, kn) == pn &&
+                       o2n_diet_probe_table(m, pn) > 0;
+            /* The level that packs it smallest: these are files of 60 to 220
+               bytes, and one byte more than before is one too many. First as
+               small as it was, then into the padding behind it. */
+            static const int levels[] = {19, 15, 11, 10, 8, 7, 6, 3};
+            const uint32_t nl = sizeof(levels) / sizeof(levels[0]);
+            const uint32_t room = add ? slot_room(&r, off, (uint32_t)sz) : 0;
+            bool fits = false;
+            for (uint32_t l = 0; add && !fits && l < 2 * nl; l++) {
+                const uint32_t most = l < nl ? (uint32_t)sz : room;
+                ZSTD_CCtx_reset(cc, ZSTD_reset_session_and_parameters);
+                ZSTD_CCtx_setParameter(cc, ZSTD_c_compressionLevel, levels[l % nl]);
+                ZSTD_CCtx_setParameter(cc, ZSTD_c_contentSizeFlag, 1);
+                ZSTD_CCtx_setParameter(cc, ZSTD_c_checksumFlag, 0);
+                ZSTD_CCtx_setParameter(cc, ZSTD_c_dictIDFlag, 1);
+                if (dic && ZSTD_isError(ZSTD_CCtx_loadDictionary(cc, dic, kn))) {
+                    break;
+                }
+                zn = ZSTD_compress2(cc, out, ZSTD_compressBound(pn), m, pn);
+                fits = !ZSTD_isError(zn) && zn <= most && ZSTD_getDictID_fromFrame(out, zn) == id &&
+                       ZSTD_decompress_usingDict(dc, back, pn, out, zn, dic, kn) == pn &&
+                       !memcmp(back, m, pn);
+            }
+            *left += add && !fits;
+            add = fits;
+            const int bad = add ? batch_add(&r, &f, 0, 0, out, (uint32_t)zn) : 0;
+            *changed += add && !bad;
+            free(z);
+            free(m);
+            free(back);
+            free(out);
+            if (bad) {
+                goto out;
+            }
+        }
+    }
+    rc = batch_commit(&r) ? O2N_DIET_ERROR : O2N_DIET_DONE;
+    if (rc == O2N_DIET_DONE && !had_list) {
+        remove(list); /* the journal's, empty: no texture went into it */
+    }
+out:
+    ZSTD_freeCCtx(cc);
+    ZSTD_freeDCtx(dc);
+    free(r.ft);
+    free(r.dt);
+    free(r.rec);
+    free(r.blob);
+    free(dz);
+    free(dics);
+    return rc;
+}

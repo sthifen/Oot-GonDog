@@ -11144,9 +11144,20 @@ static uint64_t fp_stage_key(const NvnQueueHost *q, uint32_t st);
    if none is open, and notes the key in it. */
 static void rcw_compute(uint32_t qi);
 
+static uint32_t g_barrier_l2_mode; /* o2n_nvn_set_barrier_l2 */
+
+/* gpu_barrier_l2 = writes: a shader wrote memory, which any queue may read. */
+static void l2_wrote(void)
+{
+    for (uint32_t i = 0; i < NVN_MAX_QUEUES; i++) {
+        g_nvn.queues[i].l2_new = true;
+    }
+}
+
 static void compute_open(NvnQueueHost *q, uint64_t key)
 {
     rcw_compute((uint32_t)(q - g_nvn.queues));
+    l2_wrote();
     if (!q->cs_open) {
         q->cs_open = true;
         q->cs_bits = 0;
@@ -16742,10 +16753,19 @@ static uint32_t g_rcw_store_logged;
 static void rcw_after_draw(NvnQueueHost *q)
 {
     const bool batch = mb_open_on(q);
+    const NvnReplayState *rs = &q->rs;
+    if (g_barrier_l2_mode == O2N_BARRIER_L2_WRITES) {
+        for (uint32_t st = 0; st < DkStage_MaxGraphics; st++) {
+            const NvnShader *s = stage_shader(rs, st);
+            if (s && s->stores) {
+                l2_wrote();
+                break;
+            }
+        }
+    }
     if (g_rcw_mode != O2N_COND_WAIT_STORES && !batch) {
         return;
     }
-    const NvnReplayState *rs = &q->rs;
     for (uint32_t st = 0; st < DkStage_MaxGraphics; st++) {
         const NvnShader *s = stage_shader(rs, st);
         if (!s || !s->stores) {
@@ -19212,8 +19232,8 @@ static void mesh_draw(NvnQueueHost *q, const RecMeshDraw *r)
 
 /* gpu_barrier_l2 (o2n/config.h): the mode, and whether game barriers flush
    the L2 cache now (alternate switches it in fp_window_log). */
-static uint32_t g_barrier_l2_mode;
 static bool g_barrier_l2;
+static bool g_barrier_l2_did; /* the last game barrier flushed it */
 
 void o2n_nvn_set_barrier_l2(uint32_t mode)
 {
@@ -19244,7 +19264,9 @@ static void barrier(NvnQueueHost *q, uint32_t bits)
             q->cs_bits |= bits;
         }
     }
-    uint32_t l2 = g_barrier_l2 ? DkInvalidateFlags_L2Cache : 0;
+    uint32_t l2 = g_barrier_l2 && (g_barrier_l2_mode != O2N_BARRIER_L2_WRITES || q->l2_new)
+                      ? DkInvalidateFlags_L2Cache
+                      : 0;
     DkBarrier b = DkBarrier_None;
     if (bits & NVN_BARRIER_ORDER_INDIRECT_DATA) {
         b = DkBarrier_Full;
@@ -19267,6 +19289,12 @@ static void barrier(NvnQueueHost *q, uint32_t bits)
     }
     if (bits & NVN_BARRIER_INVALIDATE_ZCULL) {
         inv |= DkInvalidateFlags_Zcull;
+    }
+    g_barrier_l2_did = (inv & DkInvalidateFlags_L2Cache) != 0;
+    /* A barrier that orders nothing leaves the flag: a write may still run
+       behind it. With gpu_l2_wait the flush waits by itself. */
+    if (g_barrier_l2_did && ((g_l2_wait & 1) || b == DkBarrier_Full || b == DkBarrier_Primitives)) {
+        q->l2_new = false;
     }
     if ((g_l2_wait & 1) && (inv & DkInvalidateFlags_L2Cache)) {
         /* gpu_l2_wait: the game's barrier, then SetReference and the flush. */
@@ -34530,8 +34558,7 @@ static void fp_count(const NvnQueueHost *q, bool barrier, uint32_t bits)
     if (bits & NVN_BARRIER_INVALIDATE_L2_CACHE) {
         g_fp.w.l2++;
         g_fp.w.l2_asked++;
-    } else if (g_barrier_l2 &&
-               (bits & (NVN_BARRIER_INVALIDATE_TEXTURE | NVN_BARRIER_INVALIDATE_SHADER))) {
+    } else if (g_barrier_l2_did) {
         g_fp.w.l2++;
     }
 }
@@ -35328,6 +35355,7 @@ static void fp_pass_log(uint64_t n)
              (unsigned long)g_fp.w.l2_frames, (unsigned long)n,
              g_barrier_l2_mode == O2N_BARRIER_L2_OFF         ? "off"
              : g_barrier_l2_mode == O2N_BARRIER_L2_ALTERNATE ? "alternate"
+             : g_barrier_l2_mode == O2N_BARRIER_L2_WRITES    ? "writes"
                                                              : "on");
     O2N_INFO("frame pacing: barriers added where the game drew and then bound other render "
              "targets with none between %lu.%lu a frame; on in %lu of these %lu frames "

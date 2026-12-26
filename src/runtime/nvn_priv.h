@@ -1111,6 +1111,7 @@ typedef struct {
     /* A diagnostic (nvn_dk.c compute_order): compute work was sent on this queue
        since its last barrier that waits for it, and the bits of the game
        barriers since that work. Service thread. */
+    bool l2_new; /* gpu_barrier_l2 = writes: shader writes since its last L2 flush */
     bool cs_open;
     uint32_t cs_bits;
     uint64_t cs_keys[8]; /* the open stretch's distinct compute shaders (the first 8) */

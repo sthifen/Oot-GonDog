@@ -1,7 +1,9 @@
 COMPRIMIR TEXTURAS (opcional, pero es lo que más RAM libera)
 
 Quita de TUS archivos del juego la parte de las texturas que la Switch 1 nunca dibuja.
-Se ve igual. No trae datos del juego: trabaja con tu propia copia.
+También quita el nivel más fino de la luz precalculada de los exteriores (31 zonas).
+Las texturas se ven igual; esa luz queda un poco menos fina. Para no tocarla: --sin-luz
+No trae datos del juego: trabaja con tu propia copia.
 
 Necesitas: Linux, Python 3, numpy y unos 12 GB libres (más tu copia de las partes).
 

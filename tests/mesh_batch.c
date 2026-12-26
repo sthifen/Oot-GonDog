@@ -1395,6 +1395,11 @@ static const O2nNvnFormat *o2n_nvn_format(uint32_t f)
 O2nGfxRuntime g_o2n_gfx;
 static uint32_t g_prog_gen; /* the model's programs are loaded once, before the first draw */
 static uint32_t g_l2_wait;
+/* gpu_barrier_l2 = writes: off here. */
+static uint32_t g_barrier_l2_mode;
+static void l2_wrote(void)
+{
+}
 static uint32_t g_serialize;
 static bool g_serialize_sent;
 static uint64_t g_handoff_ticks, g_handoff_n;

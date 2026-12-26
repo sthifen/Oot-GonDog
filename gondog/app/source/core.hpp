@@ -11,6 +11,8 @@ namespace core {
 using Bytes = std::vector<uint8_t>;
 constexpr uint64_t kTitleId = 0x01003b3f305ea000ULL;
 constexpr const char* kReleases = "https://api.github.com/repos/sthifen/Oot-GonDog/releases?per_page=30";
+// Copia de la lista en nuestra página: GitHub solo deja 60 consultas por hora por IP (da 403) y hay redes que comparten IP.
+constexpr const char* kReleasesCopy = "https://sthifen.github.io/Oot-GonDog/releases.json";
 constexpr const char* kPeople = "https://api.github.com/repos/sthifen/Oot-GonDog/contributors?per_page=50";
 constexpr const char* kRepo = "https://github.com/sthifen/Oot-GonDog";
 constexpr const char* kData = "sdmc:/switch/gondog";
@@ -102,13 +104,14 @@ void end_work();
 // Compresión de texturas (o2n/texdiet.h) sobre la imagen del juego en la SD.
 namespace diet {
 // Sube este número cuando cambie lo que hace la compresión: quien ya comprimió verá «Actualizar».
-constexpr int kRecipe = 1;
+// 1 texturas; 2 además la luz precalculada de los exteriores.
+constexpr int kRecipe = 2;
 bool found(); // ya venían recortadas de otra herramienta: se reconoció por las texturas mismas
 enum State { Unknown, NoImage, NotNeeded, Ready, Halfway, Done, Outdated };
 State check(const std::string& game_folder);
 struct Result {
     int rc = -1; // 0 lista, 1 en pausa, -1 error
-    uint32_t cut = 0;
+    uint32_t cut = 0, lights = 0, lights_left = 0;
     uint64_t before = 0, after = 0;
     std::string err;
 };

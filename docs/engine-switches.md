@@ -57,7 +57,7 @@ these waits costs time.
 | `gpu_compute_wait` | `off`, `on`, `alternate`, `draws` | A draw, dispatch, event signal or fence waits for the compute work before it when no barrier of the game's did. `draws` leaves dispatches out: `on` took Zelda's frames from about 50 to 110 ms (EVT135). |
 | `gpu_cond_wait` | `off`, `on`, `needed`, `stores` | The first draw or clear under a condition of the game's (conditional rendering) waits for the work before it, so the counters it compares have landed. `needed`: only when they may have been written since the last full wait. `stores`: also after draws whose shaders store to memory. |
 | `gpu_copy_sync` | `off`, `on` | Each run of copies on the copy engine is fenced against the 3D engine. Without it, a copy can land late, under a draw that reads it (EVT141). |
-| `gpu_barrier_l2` | `off`, `on`, `alternate` | Whether a game barrier that invalidates texture or shader caches also flushes the GPU's L2 cache. |
+| `gpu_barrier_l2` | `off`, `on`, `alternate`, `writes` | Whether a game barrier that invalidates texture or shader caches also flushes the GPU's L2 cache. `writes`: only where a compute shader, or a draw whose shaders store to memory, ran since the queue's last flush. |
 | `gpu_async_submit` | `on`, `off` | Whether the game's submits return once queued, or wait until the graphics thread has run them. |
 | `caller_priority` | `current`, `own` | The priority a game thread gets back after it waited for the graphics thread, during which it runs a step higher. `current`: the one it ran at when the wait began. If that was another thread's (a lock both use), it stays for good, and low workers climb to the frame threads' priority. `own`: the one the game gave it (EVT168). |
 
@@ -107,7 +107,7 @@ The first two need a pack built by `tools/shaders/o2n_meshbuild.py`.
 | `texture_astc_min` | `256` or `128` | The side `texture_size` does not cut an ASTC texture below. 128 saves memory, but one player saw magenta edges on floors and trims with it. |
 | `gpu_early_make_ms` | `0`, to 100 | The most time a frame's queued GPU work is held up by textures and pool ranges the game makes meanwhile. Each takes a GPU block, 2 to 5 ms of driver calls, so a place that loads could stop a frame for 100 ms. Past the limit they wait for the queued work to end, 25 ms at most. 0: no limit. |
 | `gpu_dispatch_every` | `<n> <key> ...` | The compute shaders named run in one frame of n (2 to 60), all or none; the first key starts the round. Up to 8 lines of 8 keys. For effects made anew every frame where an older picture would do. An odd n is safer, as maps may take turns. |
-| `gpu_dispatch_hold` | `<n> <key> ...` | A round of compute that adds to lists runs in one frame of n (2 to 60), and the small buffer updates that set its counters back are left out with it, so the last lists stay. For Zelda's plants. Up to 16 keys over lines of the same n. Every round runs until the log shows its counters are known. |
+| `gpu_dispatch_hold` | `<n> <key> ...` | A round of compute that adds to lists runs in one frame of n (2 to 60), and the small buffer updates that set its counters back are left out with it, so the last lists stay. For Zelda's plants. Up to 192 keys over lines of the same n. Every round runs until the log shows its counters are known. |
 | `gpu_log_textures` | `<key> ...` | Now and then, the textures the draws of up to 8 vertex shaders read, the levels left out of each, and the first rows of their uniform buffers go to the log. |
 
 ## What the game is told

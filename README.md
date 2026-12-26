@@ -23,7 +23,7 @@ Un juego hecho para una consola con unas 4 veces más gráficos y el triple de R
 | Con overclock (CPU 1785, GPU 614 MHz) | **20 a 24** en casi todo |
 | Al cargar zonas | 9 a 14 |
 
-Medido en una Switch 1, en una partida, con las texturas recortadas y shaders arreglados que no se incluyen. El tuyo puede dar menos.
+La versión actual es la **90**: arregla el agua roja y libera más RAM, con FPS parecidos. La tabla se midió en una Switch 1, en una partida, con las texturas recortadas y shaders arreglados que no se incluyen. El tuyo puede dar menos.
 
 ## GonDog, la app
 
@@ -34,7 +34,7 @@ Actualizar ya no es copiar archivos a mano.
 | <img src="docs/gondog/app-versiones.png" alt="Pantalla de versiones de GonDog"> | <img src="docs/gondog/app-reportar.png" alt="Pantalla para reportar un problema"> |
 
 - **Versiones:** instala la que quieras, con respaldo de la anterior.
-- **Texturas:** las recorta en la propia consola y reconoce si ya lo hiciste.
+- **Texturas:** las recorta en la propia consola, aligera la luz de los exteriores y reconoce si ya lo hiciste.
 - **Reportar:** junta los registros y los bajas al celular con un QR.
 - **Avisos:** te dice cuando sale algo nuevo, también de la app.
 

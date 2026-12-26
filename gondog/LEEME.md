@@ -1,19 +1,20 @@
 # Oot GonDog: Zelda OoT (Switch 2) en Switch 1
 
-Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 23/12/2026, **prueba80**.
+Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 25/12/2026, **prueba90**.
 
-> **Usa la 80.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
+> **Usa la 90.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
 
 | Carpeta | Qué tiene |
 |---|---|
-| la raíz del repo | Todo el código, con lo de la prueba80 |
+| la raíz del repo | Todo el código, con lo de la prueba90 |
 | `gondog/app` | **GonDog**, la app de Switch que instala las versiones y comprime las texturas (GPL-3.0; el resto del repo es MIT) |
 | `gondog/banco-de-pruebas` | Pruebas en PC, revisor de `game.ini` y lectores de logs |
+| `gondog/sthifen/prueba90` | `game.ini` y `settings.ini` de la 90 |
 | `gondog/sthifen/prueba80` | `game.ini`, `settings.ini` y `one-probe-80.txt` (mallas con una sola sonda de luz) |
 | `gondog/sthifen/comprimir-texturas` | Recorta las texturas de tu copia a lo que se dibuja: lo que más RAM libera |
 | `gondog/sthifen/prueba74` | `settings.ini` y tres `game.ini`: normal, `-fps` (mitad de pasto) y `-paredes` (para saber por qué faltan paredes) |
 | `gondog/sthifen/prueba72` | Los ajustes de la 72, como referencia |
-| Releases | NSP y ajustes de la 80. Los registros de consola no están aquí: pídelos a sthifen |
+| Releases | NSP y ajustes de la 90. Los registros de consola no están aquí: pídelos a sthifen |
 | `gondog/sthifen/historial` | `HISTORIA.md` (qué se probó, qué sirvió y qué no), ajustes de cada prueba, capturas y parches de diagnóstico |
 | `gondog/gonplop` | Revisión de los parches de gonplop; su zip está pendiente |
 
@@ -29,7 +30,7 @@ No hay archivos del juego, claves ni paquetes de shaders (`.pack`): cada quien g
 ```
 cd gondog/banco-de-pruebas
 ./probar.sh ../..                                  # pruebas del repo
-./validar.sh ../.. ../sthifen/prueba80/game.ini    # debe acabar en "bad 0"
+./validar.sh ../.. ../sthifen/prueba90/game.ini    # debe acabar en "bad 0"
 python3 comparar-ini.py uno.ini otro.ini
 python3 analizar-logs/jugando.py <logs>/logs77-prueba71/last.log   # FPS y GPU solo jugando
 python3 analizar-logs/tramos.py  <logs>/logs77-prueba71/last.log   # por tramo: FPS, GPU, tarjeta SD, memoria, relojes
@@ -49,7 +50,14 @@ python3 -I scripts/pack-game.py pack games/oot-test     # el NSP; pide tus clave
 El NSP y los `.ini` van juntos: el cierre se arregla en el NSP, no en el `game.ini`. Para usar un `game-….ini`, renómbralo a `game.ini`.
 Después de jugar, copia `switch/ounce2nx/games/oot-test/logs/last.log` antes de volver a abrir el juego.
 
-## Qué trae la 80
+## Qué trae la 90
+- **Agua roja.** `gpu_barrier_l2 = on` y `gpu_l2_wait = lists`: la GPU lee lo que otro trabajo acaba de escribir. No los apagues por FPS. El modo nuevo `gpu_barrier_l2 = writes` (limpiar solo tras escrituras) devuelve el agua roja y no dio ganancia medible: no lo uses.
+- **Luz de exteriores.** `comprimir-texturas` y GonDog cambian en `Bake/Probe/Scene/*/meta.bkprmb` el nivel más fino de 0 a 1 en 31 zonas. Fondo de sondas: 213 a 115 MiB. RAM libre mínima en juego: 53 a 135 MiB (una partida cada una).
+- **`gpu_dispatch_hold`** acepta ahora 192 sombreadores. Con el follaje no se activó ninguna vez, así que va apagado.
+- FPS: sin cambio claro frente a la 80 (17,8 contra 17,4 en movimiento, sin overclock).
+- Shaders propios: recompilarlos con las opciones `--fast --flat-raw` de `o2n_shbuild.py` ayudó a la GPU en la consola de prueba. Cada quien los hace con su copia.
+
+## Qué trajo la 80
 - **Texturas.** Con `texture_size = 128` el juego cargaba niveles de hasta 1024 que nunca se dibujan. `comprimir-texturas` los quita del romfs: 18 045 texturas, de 2231 a 213 MiB. El pool 129 pasó de unos 690 a 384 MiB (en partidas distintas).
 - **Luz de modelos.** Los sombreadores de vértices de `Model.Product` leían 8 sondas de luz por vértice; con una sola (`o2n_vsprobe.py`, `one_probe largest`) son 628 más y 52 mallas (`o2n_meshbuild.py --one-probe=one-probe-80.txt`). En el coliseo, dos de ellos costaban unos 20 ms por cuadro. El paquete no se publica: cada quien lo genera.
 - **`farhide`.** Hasta la 79 solo quitaba la sombra de los modelos lejanos; ahora los pequeños no se dibujan (`asm/88-hide-far-models.s`).

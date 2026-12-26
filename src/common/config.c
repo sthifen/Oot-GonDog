@@ -1860,8 +1860,8 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
                 gi->nvn_discard_bad_line = lineno;
             }
         } else if (strcmp(key, "gpu_barrier_l2") == 0) {
-            static const char *const k_l2[] = {"off", "on", "alternate"};
-            int i2 = lookup(val, k_l2, 3);
+            static const char *const k_l2[] = {"off", "on", "alternate", "writes"};
+            int i2 = lookup(val, k_l2, 4);
             if (i2 >= 0) {
                 gi->barrier_l2 = (uint32_t)i2;
             } else if (!gi->barrier_l2_bad_line) {

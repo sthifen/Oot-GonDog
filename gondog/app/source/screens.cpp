@@ -204,6 +204,16 @@ struct Home : Screen {
                 core::trace("preguntar a GitHub");
                 HttpResult r = http_get(url, &cancel, 30);
                 core::trace(r.ok ? "GitHub respondio" : ("GitHub fallo: " + r.error).c_str());
+                if (!r.ok && r.status >= 400 && !cancel) {
+                    const char* copy = core::kReleasesCopy;
+#ifndef __SWITCH__
+                    if (const char* e = getenv("GONDOG_COPY")) copy = e;
+#endif
+                    HttpResult c = http_get(copy, &cancel, 30);
+                    core::trace(c.ok ? "la copia respondio" : ("la copia fallo: " + c.error).c_str());
+                    if (c.ok) r = std::move(c);
+                    else if (r.status == 403 || r.status == 429) r.error = "GitHub limitó las consultas de tu red. Prueba en una hora o con otra red.";
+                }
                 app::set_cancelable(false);
                 if (!r.ok) m->net_err = r.error;
                 else core::parse_releases(r.body, m->rel, m->net_err);
@@ -283,7 +293,7 @@ struct Home : Screen {
                     if (*err == "Cancelado.") app::toast(*err);
                     else app::dialog("No se pudo", *err);
                 } else if (g.diet == diet::Ready || g.diet == diet::Outdated) {
-                    app::dialog(msg, "Falta comprimir las texturas: el juego usa menos memoria y se ve igual.", {"Ahora no", "Ver"},
+                    app::dialog(msg, "Falta comprimir las texturas: el juego usa menos memoria y se ve casi igual.", {"Ahora no", "Ver"},
                                 [this](int b) { if (b == 1) { sec = Textures; in_content = true; } });
                 } else app::toast(msg);
             });
@@ -560,7 +570,7 @@ struct Home : Screen {
             app::dialog("No se pudo comprimir",
                         (g.diet == diet::Halfway ? "No abras el juego todavía: vuelve aquí para terminar. " : "") + r.err);
         else if (r.rc == 1) app::dialog("En pausa", "Puedes jugar. La próxima vez sigue donde quedó.");
-        else if (!r.cut) app::toast("Las texturas ya estaban comprimidas");
+        else if (!r.cut) app::toast(r.lights ? "Luz de " + std::to_string(r.lights) + " zonas aligerada" : std::string("Ya estaba todo comprimido"));
         else app::toast("De " + std::to_string(r.before >> 20) + " a " + std::to_string(r.after >> 20) + " MB");
     }
 
@@ -679,7 +689,7 @@ struct Home : Screen {
         }
         rd::text(a, x, y, 30, g.diet == diet::Done ? T.accent : T.text, rd::Left, w, true);
         rd::text(b, x, y + 48, 19, T.sub, rd::Left, w);
-        const char* pts[] = {"El juego usa menos memoria.", "Se ve igual.", "Las mejoras llegan con la app: cuando haya una, aquí saldrá «Actualizar»."};
+        const char* pts[] = {"El juego usa menos memoria.", "Las texturas se ven igual. La luz de los exteriores es un poco menos fina.", "Las mejoras llegan con la app: cuando haya una, aquí saldrá «Actualizar»."};
         for (int i = 0; i < 3; i++) {
             ui::icon(UG_CHECK, x + 12, y + 130 + i * 44, 24, T.accent);
             rd::text(pts[i], x + 40, y + 116 + i * 44, 20, T.text, rd::Left, w - 40);

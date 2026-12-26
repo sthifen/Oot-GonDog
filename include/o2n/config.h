@@ -476,7 +476,12 @@ typedef struct {
     uint16_t w, h;
 } O2nSize;
 
-enum { O2N_BARRIER_L2_OFF = 0, O2N_BARRIER_L2_ON = 1, O2N_BARRIER_L2_ALTERNATE = 2 };
+enum {
+    O2N_BARRIER_L2_OFF = 0,
+    O2N_BARRIER_L2_ON = 1,
+    O2N_BARRIER_L2_ALTERNATE = 2,
+    O2N_BARRIER_L2_WRITES = 3
+};
 enum { O2N_BIND_CACHE_OFF = 0, O2N_BIND_CACHE_ON = 1, O2N_BIND_CACHE_ALTERNATE = 2 };
 enum { O2N_GS_FOLD_OFF = 0, O2N_GS_FOLD_ON = 1, O2N_GS_FOLD_ALTERNATE = 2 };
 enum { O2N_LOCK_SPIN_OFF = 0, O2N_LOCK_SPIN_ON = 1, O2N_LOCK_SPIN_ALTERNATE = 2 };
@@ -727,14 +732,17 @@ typedef struct {
        nvn_discard_bad_line; the boot refuses. */
     uint32_t nvn_discard_pool;
     uint32_t nvn_discard_bad_line;
-    /* gpu_barrier_l2 = off | on | alternate: whether a game barrier that
+    /* gpu_barrier_l2 = off | on | alternate | writes: whether a game barrier that
        invalidates texture or shader caches also flushes and invalidates the
        GPU's L2 cache (O2N_BARRIER_L2_*). off, the default, is what the
        Switch 1 driver does: only barriers that ask for it (bit 0x100) flush
        the L2. deko3d also does it after every queue flush, and the runtime
        flushes after every submit. alternate switches with every frame
-       pacing summary (600 frames), to compare the two. An invalid line sets
-       barrier_l2_bad_line; the boot refuses. */
+       pacing summary (600 frames), to compare the two. writes flushes only
+       where a compute shader (on any queue) or a draw whose shaders store
+       to memory ran since the queue's last flush: the other flushes have
+       nothing new to show. An invalid line sets barrier_l2_bad_line; the
+       boot refuses. */
     uint32_t barrier_l2;
     uint32_t barrier_l2_bad_line;
     /* gpu_bind_cache = off | on | alternate: whether a draw sends only the

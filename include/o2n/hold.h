@@ -30,7 +30,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define O2N_HOLD_KEYS 16u
+#define O2N_HOLD_KEYS 192u
 #define O2N_HOLD_BUFS 160u
 #define O2N_HOLD_SMALL 64u
 #define O2N_HOLD_PROVE 4u

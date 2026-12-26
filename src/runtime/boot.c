@@ -3869,8 +3869,12 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("%s: game barriers that invalidate texture or shader caches also flush the "
                  "GPU's L2 cache%s (gpu_barrier_l2 %s)",
                  O2N_GAME_INFO_NAME,
-                 gi->barrier_l2 == O2N_BARRIER_L2_ON ? "" : ", in turns (alternate)",
-                 gi->barrier_l2 == O2N_BARRIER_L2_ON ? "on" : "alternate");
+                 gi->barrier_l2 == O2N_BARRIER_L2_ON       ? ""
+                 : gi->barrier_l2 == O2N_BARRIER_L2_WRITES ? ", after shader writes only"
+                                                          : ", in turns (alternate)",
+                 gi->barrier_l2 == O2N_BARRIER_L2_ON       ? "on"
+                 : gi->barrier_l2 == O2N_BARRIER_L2_WRITES ? "writes"
+                                                          : "alternate");
     }
     if (gi->nvn_discard_pool) {
         O2N_INFO("%s: NVN pool %u discards textures that are not render targets (a diagnostic: "

@@ -50,6 +50,19 @@ bool o2n_diet_pending(const char *dir);
 int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietProgress progress,
                  void *pctx, O2nDietStats *st, char *err, size_t errsz);
 
+/* The baked light probes outdoors without their finest level (32^3 cells a
+   block, most of the memory they take): the tables Bake/Probe/Scene/<zone>/
+   meta.bkprmb.zs then name the next level, as the game's own do where there is
+   no finer one. A few hundred bytes in place, through the same journal; run it
+   after o2n_diet_run is done. Again on a changed image it finds nothing. *changed:
+   the tables written; *left: those that found no room and stay as they were. */
+int o2n_diet_lights(const O2nDietIo *io, const char *dir, uint32_t *changed, uint32_t *left,
+                    char *err, size_t errsz);
+
+/* One unpacked table, in place: the blocks changed, or -1 when it is not as
+   expected (m is then unchanged). */
+int32_t o2n_diet_probe_table(uint8_t *m, size_t len);
+
 /* One unpacked BNTX, in place: its new length, 0 when nothing goes, or -1
    when it is not as expected (d is then unchanged). */
 int64_t o2n_diet_bntx(uint8_t *d, size_t len, uint32_t size);

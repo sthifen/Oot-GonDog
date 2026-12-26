@@ -25,7 +25,7 @@ int main(int c, char** v) {
         std::atomic<uint64_t> d{0}, t{0}; std::string g = core::status().folder;
         printf("  estado %d\n", diet::check(g));
         auto r = diet::run(g, d, t, no); ok = r.rc == 0; err = r.err;
-        printf("  rc %d cut %u %lu -> %lu MiB; estado %d\n", r.rc, r.cut, r.before >> 20, r.after >> 20, diet::check(g));
+        printf("  rc %d cut %u luces %u (sin sitio %u) %lu -> %lu MiB; estado %d\n", r.rc, r.cut, r.lights, r.lights_left, r.before >> 20, r.after >> 20, diet::check(g));
     }
     auto s = core::status();
     printf("%s %s | %s [%s] edited=%d pending=%s\n", ok ? "OK" : "FALLO", err.c_str(), s.label.c_str(), s.tag.c_str(), s.edited, s.pending.c_str());
