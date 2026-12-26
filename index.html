@@ -19,7 +19,7 @@
 <header class="hero">
   <nav aria-label="Secciones">
     <a class="brand" href="#inicio"><img src="img/icon.jpg" alt="" width="36" height="36">Oot GonDog</a>
-    <div class="links"><a href="#archivos">Dónde va todo</a><a href="#app">Usar la app</a><a href="#calidad">Calidad: + y −</a><a href="#descargas">Descargas</a><a href="#dudas">Dudas</a></div>
+    <div class="links"><a href="#archivos">Dónde va todo</a><a href="#app">Usar la app</a><a href="#calidad">Calidad: + y −</a><a href="#shaders">Shaders</a><a href="#descargas">Descargas</a><a href="#dudas">Dudas</a></div>
   </nav>
   <div class="hero-in" id="inicio">
     <div>
@@ -137,9 +137,20 @@
   <p>También puedes cambiar una sola fila, por ejemplo más plantas con la resolución baja. Entonces la calidad dice <b>Personal</b>.</p>
 </section>
 
+<section class="need" id="shaders">
+  <h2>Shaders rápidos: para que te vaya igual</h2>
+  <div class="need-in">
+    <div>
+      <p><b>Es lo que más FPS da, y no viene en las descargas.</b> Los shaders salen de tu copia del juego, así que los generas tú en una PC con Linux. Tarda unos 7 minutos en un PC de 12 hilos.</p>
+      <a class="btn green" href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">Ver el programa y los pasos</a>
+    </div>
+    <p class="note">Al terminar, copia <code>shaders.fix.pack</code> a <code>switch/ounce2nx/games/oot-test/</code> y guarda antes el que tenías. Con la misma copia del juego sale un archivo idéntico al que usamos nosotros. No lo compartas: es contenido de tu juego.</p>
+  </div>
+</section>
+
 <section class="dl" id="descargas">
   <h2>Descargas directas</h2>
-  <p>Con <b>gondog.nro</b> alcanza. Los demás son para instalar a mano la <span id="vername">Prueba 100</span>.</p>
+  <p>Con <b>gondog.nro</b> instalas todo menos los <a href="#shaders">shaders rápidos</a>. Los demás son para instalar a mano la <span id="vername">Prueba 100</span>.</p>
   <ul class="dls">
     <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
     <li><div><b data-name="nsp">oot-prueba100.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba100.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
