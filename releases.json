@@ -1,9 +1,75 @@
 [
  {
+  "tag_name": "prueba130",
+  "name": "Prueba 130 (menú pergamino y modo dock, instala esta)",
+  "published_at": "2026-12-28T03:49:26Z",
+  "body": "**Instala esta. Sustituye a todas las anteriores.** Menú nuevo con forma de mapa, modo dock y un arreglo para el bajón de la Caverna de los Dodongos.\n\n## Qué hay de nuevo\n- **Menú nuevo:** un pergamino con las opciones en dos secciones, Imagen y Paisaje. Se abre igual: + y − a la vez.\n- **Modo dock:** guarda aparte lo que elijas para el dock y para la mano, y cambia sola al conectarla. La primera vez, ponla en el dock, abre el menú y elige la calidad nueva **Dock**.\n- **Pausa y pantalla de Equipo más nítidas** con las resoluciones «Rápida».\n- **Opciones nuevas:** Nitidez, Fluidez, Plantas lejanas y más resoluciones.\n- **Caverna de los Dodongos:** bajaba a 6 FPS; ahora 28 a 30 en nuestra consola. Este arreglo va en los shaders: lee lo de abajo.\n\n## OJO: sube los relojes sola\n- Mientras juegas pone la CPU a 1785 MHz, y la GPU a 614 en la mano o 921 en el dock. Gasta más batería y calienta más.\n- Para quitarlo, borra las líneas cpu_mhz, gpu_mhz y gpu_mhz_docked de game.ini.\n\n## MUY IMPORTANTE: los shaders rápidos, ahora con un comando\n- Son lo que más FPS da, y no se descargan: salen de tu propia copia del juego.\n- Ahora sirve **Windows o Linux** y solo hace falta Python. Baja hacer_shaders.py de aquí abajo, mete la tarjeta de la Switch en la PC y escribe: python hacer_shaders.py\n- Si ya los hiciste para la 100, hazlos otra vez: el arreglo de los Dodongos va ahí.\n- Pasos y problemas: [gondog/sthifen/shaders-rapidos](https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos)\n\n## Rendimiento en nuestra consola\n- En la mano, Rendimiento: 27 a 28 FPS. En el dock, calidad Dock: 27 a 30 en zonas normales. En el dock, Extremo: 16 a 19.\n- Lo medimos con shaders de prueba más nuevos que los que hace el comando: a ti puede irte algo más lento. La 130 con los shaders públicos todavía no la hemos jugado.\n- «Plantas lejanas» no hace nada todavía con los shaders públicos.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` a `switch/gondog/` de la SD, o acepta la actualización si ya tienes la app.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. En **Versiones**, elige **Prueba 130** e instala.\n4. En **Texturas**, comprime si aún no lo has hecho.\n\n## Instalar a mano\n1. Instala `oot-prueba130.nsp` encima del que tienes. **Hazlo primero:** con el NSP viejo, el `game.ini` nuevo no abre.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia y tus propios shaders. Aquí no se incluyen.\n\n## Problemas conocidos\n- En la llanura puede verse una grieta negra entre dos trozos de suelo.\n- Extremo es muy pesada. Si se cierra al subir la calidad, borra menu.txt y menu-dock.txt de switch/ounce2nx/games/oot-test/ con Zelda cerrado.\n- Hay bajones al cargar zonas.\n- No tengas Swiscord (Discord) abierto mientras juegas: la consola de prueba se colgó dos veces con él. No se sabe la causa.\n\nSi algo va mal con la 130, vuelve a la 100 desde **Versiones**. Y si falla algo, abre GonDog antes de volver a jugar y entra a **Reportar**.\n",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+   {
+    "name": "comprimir-texturas.zip",
+    "size": 34629,
+    "digest": "sha256:23119df50fb513453be2c0e419bd4f5ca1c205f197a52aefafc6cda92cb3c2a5",
+    "updated_at": "2026-12-28T03:48:54Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/comprimir-texturas.zip"
+   },
+   {
+    "name": "game.ini",
+    "size": 99167,
+    "digest": "sha256:f993c42bd984ced2f4a1e018aa57d48cd8e4167b79118e2634a8f3b81d1b1560",
+    "updated_at": "2026-12-28T03:48:55Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/game.ini"
+   },
+   {
+    "name": "gondog.nro",
+    "size": 9650680,
+    "digest": "sha256:f30c98657fcaf50a642c64f1f59143a3685bb7d2851f0a33f500ec3cd40bc320",
+    "updated_at": "2026-12-28T03:49:16Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro"
+   },
+   {
+    "name": "hacer_shaders.py",
+    "size": 11738,
+    "digest": "sha256:ab6d6a0d8835f6d098f6412f46eacd8ae8f8539fdd71a3bc85dafd4b58f4bafc",
+    "updated_at": "2026-12-28T03:48:54Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/hacer_shaders.py"
+   },
+   {
+    "name": "herramientas-shaders-linux.zip",
+    "size": 42206632,
+    "digest": "sha256:c17860568066772772d6dc4bc5c1da3c6b510c90c804aa80753c18d793609f4b",
+    "updated_at": "2026-12-28T03:49:08Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/herramientas-shaders-linux.zip"
+   },
+   {
+    "name": "herramientas-shaders-windows.zip",
+    "size": 41579425,
+    "digest": "sha256:5dd7e509a520a9e5b4f1d2fa6966c2d607cff8c426314412ffa50c6277b81a83",
+    "updated_at": "2026-12-28T03:49:10Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/herramientas-shaders-windows.zip"
+   },
+   {
+    "name": "oot-prueba130.nsp",
+    "size": 2432728,
+    "digest": "sha256:ce01571bff1e820299c72702492ba048b24343809a43f65b2b22fcebdd2c6d67",
+    "updated_at": "2026-12-28T03:49:03Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/oot-prueba130.nsp"
+   },
+   {
+    "name": "settings.ini",
+    "size": 387,
+    "digest": "sha256:20893aef01fc4aa97975ef92a5893d7dad70196c881a349aee248c449d4ded4a",
+    "updated_at": "2026-12-28T03:48:56Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/settings.ini"
+   }
+  ]
+ },
+ {
   "tag_name": "prueba100",
-  "name": "Prueba 100 (menú + y −, instala esta)",
+  "name": "Prueba 100 (menú + y −)",
   "published_at": "2026-12-26T07:19:30Z",
-  "body": "**Instala esta. Sustituye a todas las anteriores.** Trae un menú de gráficos dentro del juego.\n\n> ![Pulsa + y − a la vez](https://raw.githubusercontent.com/sthifen/Oot-GonDog/main/docs/gondog/menu-mas-menos.png)\n\n## Menú de calidad: pulsa + y − A LA VEZ\n- **Abrir:** ya dentro de tu partida, pulsa los botones + y − juntos. El − está a la izquierda y el + a la derecha.\n- **Cambiar la calidad:** izquierda y derecha en la cruceta. Se nota al momento, sin reiniciar.\n- **Cambiar solo una cosa:** baja con la cruceta a Resolución, Objetos, Árboles, Plantas o Sombra de hojas.\n- **Cerrar:** B, o + y − juntos otra vez. Queda guardado para la próxima.\n- **Ojo:** el juego no se pausa con el menú abierto. Ábrelo en un lugar tranquilo.\n\n## Las 4 calidades\n- **Rendimiento:** la más rápida, 546×307. Empieza por esta.\n- **Medio:** 640×360, con más árboles y plantas.\n- **Calidad:** 768×432, todo se ve desde más lejos y las hojas dan sombra.\n- **Extremo:** 1024×576 y todas las plantas. Es muy pesada: bajó a 19 FPS en una zona, con overclock.\n\n## Si se cierra al subir la calidad\n- Con Zelda cerrado, borra menu.txt de switch/ounce2nx/games/oot-test/ y vuelve a Rendimiento. Tus partidas no se tocan.\n\n## MUY IMPORTANTE: los shaders rápidos\n- Son lo que más FPS da. Sin ellos no te va a ir como a nosotros.\n- No se descargan: salen de tu propia copia del juego, así que los generas tú en una PC con Linux. Tarda unos 7 minutos en un PC de 12 hilos.\n- El programa y los pasos están aquí: [gondog/sthifen/shaders-rapidos](https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos)\n- Probado bajándolo de GitHub: el archivo que sale es idéntico al que usamos en la consola.\n- Copia el shaders.fix.pack que salga a switch/ounce2nx/games/oot-test/, y guarda antes el que tenías.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` a `switch/gondog/` de la SD, o acepta la actualización si ya tienes la app.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. En **Versiones**, elige **Prueba 100** e instala.\n4. En **Texturas**, comprime si aún no lo has hecho.\n\n## Instalar a mano\n1. Instala `oot-prueba100.nsp` encima del que tienes. **Hazlo primero:** con el NSP viejo, el `game.ini` nuevo no abre.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia y tus propios shaders. Aquí no se incluyen.\n\n## Rendimiento\n- 28,8 FPS de media en nuestra consola con overclock (CPU 1785, GPU 614 MHz), en Rendimiento. Sin overclock, unos 20.\n- Eso es con los shaders rápidos de arriba y las texturas comprimidas.\n- Los cuadros generados vienen apagados: así queda más GPU para el juego.\n\n## GonDog 1.1.2\n- Reconoce la Prueba 100 aunque la instales a mano.\n\n## Problemas conocidos\n- Si un botón entra antes que el otro, puede abrirse la pausa o el mapa. Ciérralo y prueba otra vez.\n- Algunos pinos no se ven de cerca, y hay una silla invisible.\n- No tengas Swiscord (Discord) abierto mientras juegas: la consola de prueba se colgó dos veces con él. No se sabe la causa.\n- Hay bajones al cargar zonas.\n- Si ves colores morados, cambia texture_astc_min = 128 por 256 en game.ini. No sirve si ya comprimiste las texturas.\n\nSi algo falla, abre GonDog antes de volver a jugar y entra a **Reportar**.\n",
+  "body": "**Versión vieja: instala la 130.** Esta queda por si quieres volver. Trae un menú de gráficos dentro del juego.\n\n> ![Pulsa + y − a la vez](https://raw.githubusercontent.com/sthifen/Oot-GonDog/main/docs/gondog/menu-mas-menos.png)\n\n## Menú de calidad: pulsa + y − A LA VEZ\n- **Abrir:** ya dentro de tu partida, pulsa los botones + y − juntos. El − está a la izquierda y el + a la derecha.\n- **Cambiar la calidad:** izquierda y derecha en la cruceta. Se nota al momento, sin reiniciar.\n- **Cambiar solo una cosa:** baja con la cruceta a Resolución, Objetos, Árboles, Plantas o Sombra de hojas.\n- **Cerrar:** B, o + y − juntos otra vez. Queda guardado para la próxima.\n- **Ojo:** el juego no se pausa con el menú abierto. Ábrelo en un lugar tranquilo.\n\n## Las 4 calidades\n- **Rendimiento:** la más rápida, 546×307. Empieza por esta.\n- **Medio:** 640×360, con más árboles y plantas.\n- **Calidad:** 768×432, todo se ve desde más lejos y las hojas dan sombra.\n- **Extremo:** 1024×576 y todas las plantas. Es muy pesada: bajó a 19 FPS en una zona, con overclock.\n\n## Si se cierra al subir la calidad\n- Con Zelda cerrado, borra menu.txt de switch/ounce2nx/games/oot-test/ y vuelve a Rendimiento. Tus partidas no se tocan.\n\n## MUY IMPORTANTE: los shaders rápidos\n- Son lo que más FPS da. Sin ellos no te va a ir como a nosotros.\n- No se descargan: salen de tu propia copia del juego, así que los generas tú en una PC con Linux. Tarda unos 7 minutos en un PC de 12 hilos.\n- El programa y los pasos están aquí: [gondog/sthifen/shaders-rapidos](https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos)\n- Probado bajándolo de GitHub: el archivo que sale es idéntico al que usamos en la consola.\n- Copia el shaders.fix.pack que salga a switch/ounce2nx/games/oot-test/, y guarda antes el que tenías.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` de la última versión a `switch/gondog/` de la SD, o acepta la actualización si ya tienes la app.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. En **Versiones**, elige **Prueba 100** e instala.\n4. En **Texturas**, comprime si aún no lo has hecho.\n\n## Instalar a mano\n1. Instala `oot-prueba100.nsp` encima del que tienes. **Hazlo primero:** con el NSP viejo, el `game.ini` nuevo no abre.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia y tus propios shaders. Aquí no se incluyen.\n\n## Rendimiento\n- 28,8 FPS de media en nuestra consola con overclock (CPU 1785, GPU 614 MHz), en Rendimiento. Sin overclock, unos 20.\n- Eso es con los shaders rápidos de arriba y las texturas comprimidas.\n- Los cuadros generados vienen apagados: así queda más GPU para el juego.\n\n## GonDog 1.1.2\n- Reconoce la Prueba 100 aunque la instales a mano.\n\n## Problemas conocidos\n- Si un botón entra antes que el otro, puede abrirse la pausa o el mapa. Ciérralo y prueba otra vez.\n- Algunos pinos no se ven de cerca, y hay una silla invisible.\n- No tengas Swiscord (Discord) abierto mientras juegas: la consola de prueba se colgó dos veces con él. No se sabe la causa.\n- Hay bajones al cargar zonas.\n- Si ves colores morados, cambia texture_astc_min = 128 por 256 en game.ini. No sirve si ya comprimiste las texturas.\n\nSi algo falla, abre GonDog antes de volver a jugar y entra a **Reportar**.\n\n",
   "draft": false,
   "prerelease": false,
   "assets": [
@@ -22,11 +88,11 @@
     "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/game.ini"
    },
    {
-    "name": "gondog.nro",
+    "name": "gondog-1.1.2.nro",
     "size": 9650680,
     "digest": "sha256:a1a3a87d473c5484d6dbb8812c83ce78d989865e5e64b2f9f4835a8317b3916d",
-    "updated_at": "2026-12-26T07:19:29Z",
-    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro"
+    "updated_at": "2026-12-28T03:49:27Z",
+    "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog-1.1.2.nro"
    },
    {
     "name": "oot-prueba100.nsp",

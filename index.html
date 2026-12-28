@@ -26,7 +26,7 @@
       <h1>Copia un archivo. GonDog hace el resto.</h1>
       <p>Instala y actualiza Ocarina of Time de Switch 2 en tu Switch 1, desde la propia consola y sin tocar tus partidas.</p>
       <div class="cta">
-        <a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro">Descargar GonDog</a>
+        <a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro">Descargar GonDog</a>
         <a class="btn ghost" href="#archivos">Ver dónde va</a>
       </div>
       <p class="fine">Un archivo de <span data-size="gondog.nro">9,6 MB</span>. Trae la app; el juego lo pones tú.</p>
@@ -72,7 +72,7 @@
           <div class="row d3 slot" data-slot="gondog.nro" data-way="easy">gondog.nro</div>
           <div class="row d2 dir">ounce2nx</div>
           <div class="row d3 dir" data-dir="install" data-way="hand">install</div>
-          <div class="row d4 slot" data-slot="nsp" data-way="hand">oot-prueba100.nsp</div>
+          <div class="row d4 slot" data-slot="nsp" data-way="hand">oot-prueba130.nsp</div>
           <div class="row d3 dir">games</div>
           <div class="row d4 dir" data-dir="oot-test">oot-test</div>
           <div class="row d5 slot" data-slot="game.ini" data-way="hand">game.ini</div>
@@ -127,35 +127,39 @@
   <div class="scroll"><table>
     <thead><tr><th scope="col">Calidad</th><th scope="col">Resolución</th><th scope="col">Objetos y árboles</th><th scope="col">Plantas</th><th scope="col">Sombra de hojas</th></tr></thead>
     <tbody>
-      <tr class="pick"><th scope="row">Rendimiento <small>empieza aquí</small></th><td>546×307</td><td>Cerca</td><td>Pocas</td><td>No</td></tr>
+      <tr class="pick"><th scope="row">Rendimiento <small>empieza aquí</small></th><td>546×307 o más</td><td>Cerca</td><td>Pocas</td><td>No</td></tr>
       <tr><th scope="row">Medio</th><td>640×360</td><td>Media</td><td>Medias</td><td>No</td></tr>
-      <tr><th scope="row">Calidad</th><td>768×432</td><td>Lejos</td><td>Muchas</td><td>Sí</td></tr>
+      <tr><th scope="row">Calidad</th><td>Automática</td><td>Lejos</td><td>Muchas</td><td>Sí</td></tr>
+      <tr><th scope="row">Dock <small>para la tele</small></th><td>640×360 o más</td><td>Media</td><td>Medias</td><td>No</td></tr>
       <tr><th scope="row">Extremo <small>el más pesado</small></th><td>1024×576</td><td>Máxima</td><td>Todas</td><td>Sí</td></tr>
     </tbody>
   </table></div>
-  <p>Sube de una en una y mira los FPS arriba del menú. En nuestra consola, con overclock, Extremo bajó a 19 FPS en una zona.</p>
+  <p>Sube de una en una y mira los FPS arriba del menú. En nuestra consola, Extremo dio 16 a 19 FPS en el dock.</p>
+  <p><b>El dock y la mano guardan cada uno su calidad</b> (desde la Prueba 130). La primera vez, ponla en el dock, abre el menú y elige <b>Dock</b>. El menú de ahora tiene forma de pergamino y más opciones que el del dibujo.</p>
   <p>También puedes cambiar una sola fila, por ejemplo más plantas con la resolución baja. Entonces la calidad dice <b>Personal</b>.</p>
 </section>
 
 <section class="need" id="shaders">
-  <h2>Shaders rápidos: para que te vaya igual</h2>
+  <h2>Shaders rápidos: un comando</h2>
   <div class="need-in">
     <div>
-      <p><b>Es lo que más FPS da, y no viene en las descargas.</b> Los shaders salen de tu copia del juego, así que los generas tú en una PC con Linux. Tarda unos 7 minutos en un PC de 12 hilos.</p>
-      <a class="btn green" href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">Ver el programa y los pasos</a>
+      <p><b>Es lo que más FPS da, y no viene en las descargas.</b> Los shaders salen de tu copia del juego, así que los haces tú en una PC con Windows o Linux. Solo hace falta <a href="https://www.python.org/downloads/">Python 3.10 o más nuevo</a>.</p>
+      <p>1. Baja <b>hacer_shaders.py</b>. 2. Apaga la Switch y mete su tarjeta en la PC. 3. Abre una terminal en esa carpeta y escribe <code>python hacer_shaders.py</code></p>
+      <a class="btn green" href="https://github.com/sthifen/Oot-GonDog/releases/latest/download/hacer_shaders.py">Descargar hacer_shaders.py</a>
+      <a class="btn line" href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">Pasos y problemas</a>
     </div>
-    <p class="note">Al terminar, copia <code>shaders.fix.pack</code> a <code>switch/ounce2nx/games/oot-test/</code> y guarda antes el que tenías. Con la misma copia del juego sale un archivo idéntico al que usamos nosotros. No lo compartas: es contenido de tu juego.</p>
+    <p class="note">Tarda de 10 a 15 minutos en un PC de 12 hilos. Al final pregunta si los copia a la tarjeta y guarda los que tenías. <b>Si los hiciste para la 100, hazlos otra vez:</b> el arreglo de la Caverna de los Dodongos va ahí. No los compartas: son contenido de tu juego.</p>
   </div>
 </section>
 
 <section class="dl" id="descargas">
   <h2>Descargas directas</h2>
-  <p>Con <b>gondog.nro</b> instalas todo menos los <a href="#shaders">shaders rápidos</a>. Los demás son para instalar a mano la <span id="vername">Prueba 100</span>.</p>
+  <p>Con <b>gondog.nro</b> instalas todo menos los <a href="#shaders">shaders rápidos</a>. Los demás son para instalar a mano la <span id="vername">Prueba 130</span>.</p>
   <ul class="dls">
-    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
-    <li><div><b data-name="nsp">oot-prueba100.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/oot-prueba100.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
-    <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/game.ini">Descargar <small data-size="game.ini">92 KB</small></a></li>
-    <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba100/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
+    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
+    <li><div><b data-name="nsp">oot-prueba130.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/oot-prueba130.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
+    <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/game.ini">Descargar <small data-size="game.ini">96 KB</small></a></li>
+    <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
   </ul>
   <p class="fine">Si el navegador abre un .ini como texto, usa «Guardar como». Las versiones viejas están en <a href="https://github.com/sthifen/Oot-GonDog/releases">GitHub</a>.</p>
 </section>
@@ -169,10 +173,11 @@
   <details><summary>Dice que Zelda está abierto</summary><p>Presiona HOME, ponte sobre el juego, presiona X y ciérralo. Después abre GonDog otra vez.</p></details>
   <details><summary>El juego abre, pero no se ve nada</summary><p>Lo más probable es que falten los shaders o que sean de otra versión. Hazlos en la PC con Ounce2NX para Zelda; el Ounce2NX normal no sabe hacer los de este juego.</p></details>
   <details><summary>Veo colores morados</summary><p>Abre <code>game.ini</code> y cambia <code>texture_astc_min = 128</code> por <code>256</code>. No sirve si ya comprimiste las texturas.</p></details>
-  <details><summary>¿A cuántos FPS corre?</summary><p>En nuestra consola, con overclock (CPU 1785, GPU 614 MHz), calidad Rendimiento y los <a href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">shaders rápidos</a>: 28,8 de media en una partida de unos 33 000 cuadros. Sin overclock, unos 20.</p><p>Se midió con las texturas comprimidas. Sin los shaders rápidos el tuyo puede dar bastante menos. Al cargar zonas baja.</p></details>
+  <details><summary>¿A cuántos FPS corre?</summary><p>En nuestra consola: 27 a 28 en la mano con Rendimiento, y 27 a 30 en el dock con la calidad Dock, en zonas normales. Extremo en el dock, 16 a 19.</p><p>Se midió con las texturas comprimidas y con shaders de prueba más nuevos que los públicos, así que a ti puede irte algo más lento. Sin los shaders rápidos el tuyo puede dar bastante menos. Al cargar zonas baja.</p></details>
   <details><summary>Pulso + y − y no sale el menú</summary><p>Tienen que ir los dos <b>al mismo tiempo</b>, ya dentro de la partida. Si no sale, revisa en GonDog que tengas la <b>Prueba 100</b> o una más nueva: las anteriores no traen menú.</p><p>Si se abre también la pausa o el mapa, un botón entró antes que el otro. Ciérrala y prueba otra vez.</p></details>
-  <details><summary>Puse una calidad alta y ahora se cierra o no abre</summary><p>Con Zelda cerrado, borra <code>menu.txt</code> de <code>switch/ounce2nx/games/oot-test/</code>. Vuelve a Rendimiento y no toca tus partidas.</p></details>
-  <details><summary>¿Cómo consigo los shaders rápidos?</summary><p>Los generas tú en una PC con Linux, con tu propia copia: es un programa del repositorio y aquí tardó 7 minutos y medio. <a href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">Pasos y requisitos</a>.</p></details>
+  <details><summary>Puse una calidad alta y ahora se cierra o no abre</summary><p>Con Zelda cerrado, borra <code>menu.txt</code> y <code>menu-dock.txt</code> de <code>switch/ounce2nx/games/oot-test/</code>. Vuelve a Rendimiento y no toca tus partidas.</p></details>
+  <details><summary>¿Cómo consigo los shaders rápidos?</summary><p>Con un comando de Python en una PC con Windows o Linux, y la tarjeta de tu Switch puesta: <a href="#shaders">aquí están los pasos</a>.</p></details>
+  <details><summary>¿Hace overclock sola?</summary><p>Sí, desde la Prueba 130 y solo mientras juegas: CPU a 1785 MHz, y GPU a 614 en la mano o 921 en el dock. Gasta más batería y calienta más. Para quitarlo, borra las líneas <code>cpu_mhz</code>, <code>gpu_mhz</code> y <code>gpu_mhz_docked</code> de <code>game.ini</code>.</p></details>
   <details><summary>¿Puedo volver a una versión anterior?</summary><p>Sí. En <b>Versiones</b>, elige la que quieras e instálala. GonDog guarda la que tenías.</p></details>
   <details><summary>Salió un Ounce2NX nuevo, ¿lo instalo?</summary><p>No encima de este Zelda: usa la misma carpeta y reemplaza nuestra versión. Si ya pasó, GonDog lo detecta y te ofrece volver.</p></details>
   <p class="more">¿Tu duda no está? <a href="https://github.com/sthifen/Oot-GonDog/issues">Pregunta en GitHub</a>. Si el juego falló, entra antes a <b>Reportar</b> en GonDog.</p>
