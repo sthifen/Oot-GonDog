@@ -7,19 +7,19 @@
 <meta name="description" content="Descargas directas, dónde va cada archivo en la SD y cómo usar la app GonDog, con animaciones.">
 <meta property="og:title" content="Oot GonDog: cómo instalarlo paso a paso">
 <meta property="og:description" content="Descargas directas, dónde va cada archivo en la SD y cómo usar la app.">
-<meta property="og:image" content="https://sthifen.github.io/Oot-GonDog/img/banner.png">
+<meta property="og:image" content="https://sthifen.github.io/Oot-GonDog/img/banner.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0b4a39">
+<meta name="theme-color" content="#2c1d11">
 <link rel="icon" href="img/icon.jpg">
-<link rel="preload" href="img/rubik.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?3">
+<link rel="preload" href="img/Almendra-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?5">
 </head>
 <body>
 <header class="hero">
-  <nav aria-label="Secciones">
-    <a class="brand" href="#inicio"><img src="img/icon.jpg" alt="" width="36" height="36">Oot GonDog</a>
-    <div class="links"><a href="#archivos">Dónde va todo</a><a href="#app">Usar la app</a><a href="#calidad">Calidad: + y −</a><a href="#shaders">Shaders</a><a href="#descargas">Descargas</a><a href="#dudas">Dudas</a></div>
+  <nav class="top" aria-label="Sitio">
+    <a class="brand" href="#inicio"><img src="img/icon.jpg" alt="" width="40" height="40">Oot GonDog</a>
+    <a href="https://github.com/sthifen/Oot-GonDog">Ver en GitHub</a>
   </nav>
   <div class="hero-in" id="inicio">
     <div>
@@ -31,15 +31,20 @@
       </div>
       <p class="fine">Un archivo de <span data-size="gondog.nro">9,6 MB</span>. Trae la app; el juego lo pones tú.</p>
     </div>
-    <div class="drop" role="img" aria-label="El archivo gondog.nro entra en la carpeta switch/gondog de la tarjeta SD">
-      <div class="chip fall">gondog.nro</div>
-      <div class="sd big"><i class="pins"></i><div class="label"><span>switch</span><span class="in1">gondog</span><span class="in2 land">gondog.nro</span></div></div>
-    </div>
+    <nav class="sheet guide" aria-label="Secciones">
+      <h2>Guía</h2>
+      <a href="#archivos">Dónde va todo<i></i><b>App o a mano</b></a>
+      <a href="#app">Usar la app<i></i><b>Paso a paso</b></a>
+      <a href="#calidad">Calidad<i></i><b>+ y −</b></a>
+      <a href="#shaders">Shaders rápidos<i></i><b>Un comando</b></a>
+      <a href="#descargas">Descargas<i></i><b><span data-ver>Prueba 130</span></b></a>
+      <a href="#dudas">Dudas<i></i><b>Respuestas</b></a>
+    </nav>
   </div>
 </header>
 
 <main>
-<section class="need">
+<section class="sheet need">
   <h2>Antes de empezar</h2>
   <div class="need-in">
     <ul class="checks">
@@ -51,7 +56,7 @@
   </div>
 </section>
 
-<section class="files" id="archivos">
+<section class="sheet files" id="archivos">
   <h2>Dónde va cada archivo</h2>
   <div class="tabs" role="tablist" aria-label="Forma de instalar">
     <button role="tab" id="tab-easy" aria-controls="stage" aria-selected="true" data-way="easy">Con GonDog (fácil)</button>
@@ -86,7 +91,7 @@
   </div>
 </section>
 
-<section class="app" id="app">
+<section class="wood app" id="app">
   <h2>Cómo usar GonDog</h2>
   <div class="tabs" role="tablist" aria-label="Qué quieres hacer">
     <button role="tab" id="tab-v" aria-controls="con" aria-selected="true" data-app="v">Instalar una versión</button>
@@ -105,14 +110,14 @@
   </div>
 </section>
 
-<section class="quality" id="calidad">
+<section class="wood quality" id="calidad">
   <h2>Dentro del juego: <span class="key">+</span> y <span class="key">−</span> a la vez</h2>
   <p class="lead">Pulsa los dos botones <b>juntos</b> y se abre el menú de gráficos. Ahí cambias la calidad sin salir del juego ni reiniciar. Está desde la Prueba 100.</p>
   <div id="qcon">
     <div class="switch">
       <div class="joy left" aria-hidden="true"><i class="pm" id="btnminus">−</i><i class="stick"></i><div class="pad" id="qpad"><i></i><i></i><i></i><i></i></div></div>
       <div class="screen" id="qscreen">
-        <div class="view game" role="img" aria-label="Dibujo del menú de gráficos: calidad, resolución, objetos, árboles, plantas y sombra de hojas">
+        <div class="view game" role="img" aria-label="Dibujo del menú de gráficos: un pergamino con la calidad arriba y dos secciones, Imagen y Paisaje">
           <p class="qhint" id="qhint"></p>
           <div class="qmenu" id="qmenu"></div>
         </div>
@@ -123,7 +128,8 @@
     <button class="play" id="qplay" type="button">Pausar</button>
   </div>
   <p class="warn"><b>El juego sigue corriendo con el menú abierto.</b> Link no se mueve, pero los enemigos sí: ábrelo en un lugar tranquilo.</p>
-  <h3>¿Cuál elijo?</h3>
+  <div class="sheet choose">
+  <h2>¿Cuál elijo?</h2>
   <div class="scroll"><table>
     <thead><tr><th scope="col">Calidad</th><th scope="col">Resolución</th><th scope="col">Objetos y árboles</th><th scope="col">Plantas</th><th scope="col">Sombra de hojas</th></tr></thead>
     <tbody>
@@ -135,28 +141,29 @@
     </tbody>
   </table></div>
   <p>Sube de una en una y mira los FPS arriba del menú. En nuestra consola, Extremo dio 16 a 19 FPS en el dock.</p>
-  <p><b>El dock y la mano guardan cada uno su calidad</b> (desde la Prueba 130). La primera vez, ponla en el dock, abre el menú y elige <b>Dock</b>. El menú de ahora tiene forma de pergamino y más opciones que el del dibujo.</p>
+  <p><b>El dock y la mano guardan cada uno su calidad</b> (desde la Prueba 130). La primera vez, ponla en el dock, abre el menú y elige <b>Dock</b>.</p>
   <p>También puedes cambiar una sola fila, por ejemplo más plantas con la resolución baja. Entonces la calidad dice <b>Personal</b>.</p>
+  </div>
 </section>
 
-<section class="need" id="shaders">
+<section class="sheet need" id="shaders">
   <h2>Shaders rápidos: un comando</h2>
   <div class="need-in">
     <div>
       <p><b>Es lo que más FPS da, y no viene en las descargas.</b> Los shaders salen de tu copia del juego, así que los haces tú en una PC con Windows o Linux. Solo hace falta <a href="https://www.python.org/downloads/">Python 3.10 o más nuevo</a>.</p>
-      <p>1. Baja <b>hacer_shaders.py</b>. 2. Apaga la Switch y mete su tarjeta en la PC. 3. Abre una terminal en esa carpeta y escribe <code>python hacer_shaders.py</code></p>
-      <a class="btn green" href="https://github.com/sthifen/Oot-GonDog/releases/latest/download/hacer_shaders.py">Descargar hacer_shaders.py</a>
+      <ol class="todo"><li>Baja <b>hacer_shaders.py</b>.</li><li>Apaga la Switch y mete su tarjeta en la PC.</li><li>Abre una terminal en esa carpeta y escribe <code>python hacer_shaders.py</code></li></ol>
+      <a class="btn gold" href="https://github.com/sthifen/Oot-GonDog/releases/latest/download/hacer_shaders.py">Descargar hacer_shaders.py</a>
       <a class="btn line" href="https://github.com/sthifen/Oot-GonDog/tree/main/gondog/sthifen/shaders-rapidos">Pasos y problemas</a>
     </div>
     <p class="note">Tarda de 10 a 15 minutos en un PC de 12 hilos. Al final pregunta si los copia a la tarjeta y guarda los que tenías. <b>Si los hiciste para la 100, hazlos otra vez:</b> el arreglo de la Caverna de los Dodongos va ahí. No los compartas: son contenido de tu juego.</p>
   </div>
 </section>
 
-<section class="dl" id="descargas">
+<section class="sheet dl" id="descargas">
   <h2>Descargas directas</h2>
   <p>Con <b>gondog.nro</b> instalas todo menos los <a href="#shaders">shaders rápidos</a>. Los demás son para instalar a mano la <span id="vername">Prueba 130</span>.</p>
   <ul class="dls">
-    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn green" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
+    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
     <li><div><b data-name="nsp">oot-prueba130.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/oot-prueba130.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
     <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/game.ini">Descargar <small data-size="game.ini">96 KB</small></a></li>
     <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
@@ -164,7 +171,7 @@
   <p class="fine">Si el navegador abre un .ini como texto, usa «Guardar como». Las versiones viejas están en <a href="https://github.com/sthifen/Oot-GonDog/releases">GitHub</a>.</p>
 </section>
 
-<section class="faq" id="dudas">
+<section class="sheet faq" id="dudas">
   <h2>Lo que más preguntan</h2>
   <details><summary>¿Me pasas el juego o los shaders?</summary><p>No. Cada quien usa su propia copia y genera sus shaders en su PC. Aquí solo está el port y la app.</p></details>
   <details><summary>¿Cuánto espacio libre necesito en la SD?</summary><p>Unos 20 MB para GonDog y para comprimir. La compresión trabaja dentro de los archivos del juego, así que no hace una copia y tampoco libera espacio: lo que baja es la RAM que usa el juego.</p><p>Si quieres guardar un respaldo de <code>romfs.o2n-image</code> en la PC, ocupa unos 18,8 GB.</p></details>
@@ -188,6 +195,6 @@
   <p><a href="https://github.com/sthifen/Oot-GonDog">Oot GonDog</a> es de sthifen y gonplop, sobre <a href="https://github.com/traumzip/Ounce2NX">Ounce2NX</a> de traumzip y el port de Zelda de <a href="https://github.com/arthur-moebios/Ounce2NX">arthur-moebios</a>.</p>
   <p>Proyecto de fans sin relación con Nintendo. No incluye juegos, claves ni shaders.</p>
 </footer>
-<script src="app.js?4"></script>
+<script src="app.js?5"></script>
 </body>
 </html>

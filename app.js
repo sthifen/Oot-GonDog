@@ -124,14 +124,16 @@ tabs($('.app .tabs'), b => pickApp(b.dataset.app));
 pickApp('v');
 
 // ── El menú del juego: + y − a la vez ──
-const rows = ['Calidad', 'Resolución', 'Objetos', 'Árboles', 'Plantas', 'Sombra de hojas'];
+const sections = [['', ['Calidad']], ['Imagen', ['Resolución', 'Nitidez', 'Fluidez', 'Tope de Fluidez']], ['Paisaje', ['Objetos', 'Árboles', 'Plantas', 'Plantas lejanas', 'Sombra de hojas']]];
+// Cada valor lleva las flechas que tiene en el juego: < si hay uno antes, > si hay uno después.
 const looks = {
-  Rendimiento: ['546x307 (auto)', 'Cerca', 'Cerca', 'Pocas', 'No'],
-  Medio: ['640x360', 'Media', 'Media', 'Medias', 'No'],
+  Rendimiento: { Calidad: 'Rendimiento>', Resolución: '546x307 o más>', Nitidez: '<Media>', Fluidez: 'No>', 'Tope de Fluidez': '30>', Objetos: 'Cerca>', Árboles: 'Cerca>', Plantas: 'Pocas>', 'Plantas lejanas': '<Simples>', 'Sombra de hojas': 'No>' },
+  Medio: { Calidad: '<Medio>', Resolución: '<640x360>', Nitidez: '<Media>', Fluidez: 'No>', 'Tope de Fluidez': '30>', Objetos: '<Media>', Árboles: '<Media>', Plantas: '<Medias>', 'Plantas lejanas': '<Simples>', 'Sombra de hojas': 'No>' },
 };
 function qmenu(q) {
   $('#qmenu').hidden = !q; if (!q) return;
-  $('#qmenu').innerHTML = '<p>GRÁFICOS</p>' + [q, ...looks[q]].map((v, i) => `<div${i ? '' : ' class="sel"'}><span>${rows[i]}</span><span>${i ? v : `‹ ${v} ›`}</span></div>`).join('') + '<p class="foot">B: cerrar</p>';
+  const row = n => { const v = looks[q][n]; return `<div class="${n === 'Calidad' ? 'sel' : n.startsWith('Tope') ? 'off' : ''}"><span>${n}</span><i></i><u class="l${v[0] === '<' ? '' : ' no'}"></u><b>${v.replace(/[<>]/g, '')}</b><u class="${v.endsWith('>') ? '' : 'no'}"></u></div>`; };
+  $('#qmenu').innerHTML = '<header><span>Portátil</span><b>Gráficos</b><span></span></header>' + sections.map(([t, r]) => (t ? `<h4>${t}</h4>` : '') + r.map(row).join('')).join('') + '<footer><b>B</b> Cerrar y guardar</footer>';
 }
 const press = (...ids) => ids.forEach(i => { const e = $(i); e.classList.remove('push'); void e.offsetWidth; e.classList.add('push'); });
 let qtimer;
@@ -164,6 +166,6 @@ fetch('https://api.github.com/repos/sthifen/Oot-GonDog/releases?per_page=20').th
   if (!port) return;
   ['nsp', 'game.ini', 'settings.ini'].forEach(n => put(port, n));
   const name = has(port, 'nsp').name;
-  $('#vername').textContent = port.tag_name.replace(/^prueba/, 'Prueba ');
+  $$('#vername, [data-ver]').forEach(e => e.textContent = port.tag_name.replace(/^prueba/, 'Prueba '));
   if (name !== nsp) { nsp = name; $('[data-name=nsp]').textContent = slot('nsp').textContent = nsp; if (way === 'hand') pickWay('hand'); }
 }).catch(() => {});
