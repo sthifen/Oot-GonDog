@@ -96,12 +96,12 @@ const flows = {
     { t: 'Abre GonDog', d: 'Si hay algo nuevo te avisa. Elige <b>Ver</b>.', a: 1 },
     { t: 'Mira qué trae', d: 'La recomendada sale primero. Presiona A en <b>Actualizar</b> o <b>Instalar</b>.', a: 1 },
     { t: 'Confirma', d: 'Se guarda la versión que tenías y tus partidas no se tocan.', a: 1 },
-    { t: 'Lista', d: 'Ya puedes jugar, o entrar a comprimir las texturas.' } ] },
-  t: { warn: 'No se puede deshacer desde la app: guarda antes en la PC una copia de romfs.o2n-image. Desde las texturas originales, solo la hemos probado en PC.', steps: [
-    { t: 'Entra a Texturas', d: 'Si dice <b>Listas</b>, ya está hecho. Si dice <b>Sin comprimir</b>, sigue.', a: 1 },
-    { t: 'Elige Comprimir', d: 'Tarda varios minutos. Conecta el cargador.', a: 1 },
-    { t: 'Déjala trabajar', d: 'No apagues la consola. Con B se pausa y luego sigue donde quedó.' },
-    { t: 'Listas', d: 'El juego usa menos memoria y se ve igual.' } ] },
+    { t: 'Lista', d: 'Pulsa <b>Preparar</b> para agregar los adicionales y aligerar el juego.' } ] },
+  t: { warn: '¿Ya habías comprimido? Malon se agrega igual. Para las texturas y el suelo, pulsa «Agregar lo que falta» y suelta tu carpeta romfs.o2n-image original en la página que te indica la Switch.', steps: [
+    { t: 'Entra a Adicionales', d: 'Con la Prueba 130 ya instalada. Pulsa <b>Preparar</b>.', a: 1 },
+    { t: 'Confirma', d: 'Guarda antes en tu PC una copia de <b>romfs.o2n-image</b>: comprimir no se deshace desde la app.', a: 1 },
+    { t: 'Déjala trabajar', d: 'Tarda varios minutos. Conecta el cargador. Con B se pausa y luego sigue donde quedó.' },
+    { t: 'Listo', d: 'Dentro de Zelda, pulsa <b>+</b> y <b>−</b> a la vez y elígelos en Personaje.' } ] },
   r: { warn: 'Hazlo antes de volver a jugar: solo se guardan los registros de las dos últimas partidas.', steps: [
     { t: 'Di qué pasó', d: 'Entra a <b>Reportar</b> y elige lo que más se parezca.', a: 1 },
     { t: 'Di dónde', d: 'Es opcional, pero ayuda mucho.', a: 1 },

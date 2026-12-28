@@ -95,7 +95,7 @@
   <h2>Cómo usar GonDog</h2>
   <div class="tabs" role="tablist" aria-label="Qué quieres hacer">
     <button role="tab" id="tab-v" aria-controls="con" aria-selected="true" data-app="v">Instalar una versión</button>
-    <button role="tab" id="tab-t" aria-controls="con" aria-selected="false" data-app="t" tabindex="-1">Comprimir texturas</button>
+    <button role="tab" id="tab-t" aria-controls="con" aria-selected="false" data-app="t" tabindex="-1">Agregar a Malon y texturas</button>
     <button role="tab" id="tab-r" aria-controls="con" aria-selected="false" data-app="r" tabindex="-1">Reportar un problema</button>
   </div>
   <div id="con" role="tabpanel" aria-labelledby="tab-v">
@@ -163,7 +163,7 @@
   <h2>Descargas directas</h2>
   <p>Con <b>gondog.nro</b> instalas todo menos los <a href="#shaders">shaders rápidos</a>. Los demás son para instalar a mano la <span id="vername">Prueba 130</span>.</p>
   <ul class="dls">
-    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, comprimir y reportar</span></div><code>switch/gondog/</code><a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
+    <li class="main"><div><b>gondog.nro</b><span>La app para instalar, actualizar, agregar a Malon y reportar</span></div><code>switch/gondog/</code><a class="btn gold" data-file="gondog.nro" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/gondog.nro">Descargar <small data-size="gondog.nro">9,6 MB</small></a></li>
     <li><div><b data-name="nsp">oot-prueba130.nsp</b><span>La versión del port. Se instala encima de la que tienes</span></div><code>switch/ounce2nx/install/</code><a class="btn line" data-file="nsp" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/oot-prueba130.nsp">Descargar <small data-size="nsp">1,9 MB</small></a></li>
     <li><div><b>game.ini</b><span>Los arreglos y ajustes gráficos de esa versión</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="game.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/game.ini">Descargar <small data-size="game.ini">96 KB</small></a></li>
     <li><div><b>settings.ini</b><span>Las opciones recomendadas</span></div><code>switch/ounce2nx/games/oot-test/</code><a class="btn line" data-file="settings.ini" href="https://github.com/sthifen/Oot-GonDog/releases/download/prueba130/settings.ini">Descargar <small data-size="settings.ini">1 KB</small></a></li>
@@ -174,7 +174,9 @@
 <section class="sheet faq" id="dudas">
   <h2>Lo que más preguntan</h2>
   <details><summary>¿Me pasas el juego o los shaders?</summary><p>No. Cada quien usa su propia copia y genera sus shaders en su PC. Aquí solo está el port y la app.</p></details>
-  <details><summary>¿Cuánto espacio libre necesito en la SD?</summary><p>Unos 20 MB para GonDog y para comprimir. La compresión trabaja dentro de los archivos del juego, así que no hace una copia y tampoco libera espacio: lo que baja es la RAM que usa el juego.</p><p>Si quieres guardar un respaldo de <code>romfs.o2n-image</code> en la PC, ocupa unos 18,8 GB.</p></details>
+  <details><summary>¿Cuánto espacio libre necesito en la SD?</summary><p>Unos 600 MB: los adicionales (Malon, texturas y suelo) ocupan 540, y GonDog unos 20. La compresión trabaja dentro de los archivos del juego, así que no hace una copia y tampoco libera espacio: lo que baja es la RAM que usa el juego.</p><p>Si quieres guardar un respaldo de <code>romfs.o2n-image</code> en la PC, ocupa unos 18,8 GB.</p></details>
+  <details><summary>¿Cómo juego con Malon?</summary><p>En GonDog, entra a <b>Adicionales</b> y pulsa <b>Preparar</b>. Después, dentro de Zelda, pulsa + y − a la vez y elígela en <b>Personaje</b>. El cambio sale al volver a abrir el juego.</p></details>
+  <details><summary>Ya había comprimido y me faltan las texturas y el suelo</summary><p>Se borraron de la tarjeta al comprimir. En <b>Adicionales</b>, pulsa <b>Agregar lo que falta</b>: la Switch te da una dirección para abrir en tu PC, y ahí sueltas tu carpeta <code>romfs.o2n-image</code> original. Pasa por tu Wi-Fi, no por internet.</p></details>
   <details><summary>¿Se borran mis partidas?</summary><p>GonDog no toca las partidas guardadas. Tampoco desinstales Zelda para actualizar: se instala encima.</p></details>
   <details><summary>Copié gondog.nro y no aparece en el menú</summary><p>La ruta tiene que quedar exactamente <code>switch/gondog/gondog.nro</code>. Revisa que no esté dentro de otra carpeta y que el nombre no sea «gondog (1).nro».</p></details>
   <details><summary>Dice que Zelda está abierto</summary><p>Presiona HOME, ponte sobre el juego, presiona X y ciérralo. Después abre GonDog otra vez.</p></details>
