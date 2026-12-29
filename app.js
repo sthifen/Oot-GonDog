@@ -97,7 +97,7 @@ const flows = {
     { t: 'Mira qué trae', d: 'La recomendada sale primero. Presiona A en <b>Actualizar</b> o <b>Instalar</b>.', a: 1 },
     { t: 'Confirma', d: 'Se guarda la versión que tenías y tus partidas no se tocan.', a: 1 },
     { t: 'Lista', d: 'Pulsa <b>Preparar</b> para agregar los adicionales y aligerar el juego.' } ] },
-  t: { warn: '¿Ya habías comprimido? Malon se agrega igual. Para las texturas y el suelo, pulsa «Agregar lo que falta» y suelta tu carpeta romfs.o2n-image original en la página que te indica la Switch.', steps: [
+  t: { warn: '¿Ya habías comprimido? Malon se agrega igual. Para las texturas y el suelo, pulsa «Agregar lo que falta» y suelta solo los archivos 3 y 4 de tu romfs.o2n-image original en la página que te indica la Switch.', steps: [
     { t: 'Entra a Adicionales', d: 'Con la Prueba 130 ya instalada. Pulsa <b>Preparar</b>.', a: 1 },
     { t: 'Confirma', d: 'Guarda antes en tu PC una copia de <b>romfs.o2n-image</b>: comprimir no se deshace desde la app.', a: 1 },
     { t: 'Déjala trabajar', d: 'Tarda varios minutos. Conecta el cargador. Con B se pausa y luego sigue donde quedó.' },
