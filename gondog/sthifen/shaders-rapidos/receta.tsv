@@ -200,7 +200,7 @@
 045b6c1fba990ab4	ps	plano	f96	b5a6a4361c5ad24f	=
 0464c8579ec2412c	cs	plano	rapido	c5326e409f4878ed	=
 0466d606a87fe217	vs	plano	rapido	3bda177a711bd152	=
-0466fcb5066cb466	vs	vertice	normal	a924582b316a71bf	=
+0466fcb5066cb466	vs	telavertice	normal	f5d8f7ddcb9304a3	~
 046e9d519461e9d5	ps	plano	rapido	11ccca9aa34062bd	=
 04755edba751a394	cs	sonda	rapido	96e6ca366be65ae8	=
 047a01bff53859e2	ps	plano	rapido	32812b18010ed0a2	=
@@ -230,6 +230,7 @@
 04e2519234bc8ee5	ps	plano	rapido	2e8fb60b87f4f1c7	=
 04e7477414f86f60	vs	plano	rapido	47bfa7b4b170f645	=
 04e7d88fb3ce9b47	ps	plano	fo	4d08f68a0ce22f04	=
+04f1e961e7ed23e1	vs	tela	rapido	54ab8928e98adadf	~
 04f7ddcd48460211	ps	plano	fo	c6801bb49efb5f4f	=
 04fa65099b056814	ps	plano	rapido	d317805d8766c5b0	=
 04fd3a5661039af8	ps	plano	rapido	75266a2e382530d8	=
@@ -248,7 +249,7 @@
 0545fc637e72a981	cs	plano	rapido	00c0fff436ead70d	=
 05492f8223c346dd	vs	plano	rapido	406b3f57be0bfcfa	=
 0550b5fecaf38a15	ps	plano	rapido	df39d802db500978	=
-0555f720df1c0fea	vs	plano	rapido	9e0fffadef0039fc	=
+0555f720df1c0fea	vs	tela	rapido	76fd58f0097e7000	~
 0559cf15c36050d0	vs	vertice	normal	788cc0ebacd450eb	=
 055accd7be02e673	ps	plano	rapido	bf9645e112880b44	=
 05654a44a8f84e7c	ps	plano	rapido	e99e09108444d16a	=
@@ -270,7 +271,8 @@
 05ccb23c04ecebb0	ps	plano	rapido	a08fe37696e01610	=
 05d0c6a9e8200904	ps	plano	fo	9916a399d6363fdc	=
 05d6bb29c68350b3	vs	plano	rapido	4168f8bb74a270e4	=
-05e09d9d21eb9fff	vs	vertice	normal	c8bec26afd49db90	=
+05dd11bef4d73836	vs	tela	rapido	4da248611e719937	~
+05e09d9d21eb9fff	vs	telavertice	normal	25ed4940c5a0198b	~
 05e46ad4ee5a4eb8	vs	plano	o	11d8183b6fedda73	=
 05e77d75a665c7d4	vs	plano	rapido	a60971127f4458d8	=
 05f25687bc19a289	vs	vertice	normal	e91b07cb2d50e82d	=
@@ -517,7 +519,7 @@
 0baa43f3cf3b51b2	vs	plano	fo	48ec23e0ebc98e6a	=
 0baaca98c1316dd7	cs	plano	rapido	3b07abc347ad8a9b	=
 0bac54c1fbf34964	vs	plano	rapido	1a9740c3111d7989	=
-0baf3f434d25120d	vs	plano	rapido	dd6e49ea22305d6c	=
+0baf3f434d25120d	vs	tela	rapido	5349f6a149a0cd68	~
 0bb17b882d40c401	ps	plano	fo	b08910c951d0e7ab	=
 0bb24330ce1f5fb4	vs	plano	rapido	2f719d02ec3c1398	=
 0bb2bc1964012ee9	ps	plano	fo	077fbc6932640203	=
@@ -532,7 +534,7 @@
 0bf11b1669e9cdc1	vs	plano	o	966c17cc1101f80a	=
 0bfc5b6d5373ba62	vs	plano	rapido	ce5e244647d91d6f	=
 0bfdb8283a9b5248	vs	plano	rapido	f0f6f70ed86f185b	=
-0bfed59d9b93ebd7	vs	plano	rapido	0da312d1f0ed880f	=
+0bfed59d9b93ebd7	vs	tela	rapido	009bae65b828e995	~
 0c00df434e62e4e8	vs	plano	fo	57fb9e5f36ae29be	=
 0c07dcbb39606a64	vs	plano	rapido	8cec6d22f63d710b	=
 0c15659dc602fe20	ps	plano	rapido	196f991c33178a19	=
@@ -599,7 +601,7 @@
 0d9f50f6b06a056a	ps	plano	fo	12397573c81ad9b2	=
 0da061c0a52b2120	ps	plano	rapido	e64402bda4f247b7	=
 0db8edabc522f60b	vs	vertice	normal	4b40fef699991561	~
-0dc8d99e672a75b6	vs	vertice	normal	a9eff3cc062999ed	=
+0dc8d99e672a75b6	vs	telavertice	normal	f5e8b8ecc250c9f8	~
 0dccb7a76ad95009	vs	plano	fo	3d5ea26ff46fa428	=
 0dcce4336e79be70	cs	plano	rapido	12cbc9d9da18e6b3	=
 0dd166c61f881437	vs	plano	rapido	e63d5a1c74207687	=
@@ -690,6 +692,7 @@
 1019c4564aa0d265	ps	plano	fo	051946c2680501d6	=
 101b079d58018f06	ps	plano	rapido	b867a39637ee76c3	=
 101c0f33f1a2d4e1	vs	plano	fo	7d152ce491c25cfc	=
+101c45b88decb894	vs	tela	rapido	bd57ea874a6b797d	~
 1025431939f73deb	ps	plano	fo	a14ae1088a32ebfd	=
 102d22ce1733acbf	vs	plano	rapido	53532c3b5500baa6	=
 1047ef59d0a8d02b	ps	plano	rapido	536ddce2f891b45b	=
@@ -816,15 +819,18 @@
 131499e363a86f97	ps	plano	rapido	67d8ff963d6dc6d9	=
 131657756e101917	vs	vertice	normal	172c9f31e6171907	=
 131a2fa90ae7b5e7	vs	plano	rapido	df2e1e9b3dc8813c	=
+131f9f8e2e2f069c	vs	tela	rapido	10382f848a4763d7	~
 1322d61ce0305f5a	vs	plano	rapido	2b099f112a0e327e	=
 1327a0a3debee26b	ps	plano	rapido	d72143d58b8352a0	=
 133d41d8dcb062ba	vs	vertice	normal	0e715dbf41592646	~
 134e688396cfedcf	ps	plano	fo	7e828d98ac4d175b	=
 1353a7962d77f03a	ps	plano	fo	5da2a826ba5e27ba	=
 135a51b18c041c94	ps	plano	rapido	4b5dd003a1d29952	=
+135f0683412ba08b	vs	tela	rapido	8033ae5e283f23d8	~
 1364ac8393e73ac7	vs	plano	rapido	2e4c2af4abf00f6a	=
 1365228efe100109	vs	vertice	normal	163f6d6997643aea	=
 136c289c3b9cfd26	vs	vertice	normal	7689e7d2a660f845	=
+136d62bfd11d75af	vs	tela	rapido	fcd7b064d267b53f	~
 1374762d52ab9554	vs	vertice	normal	f1751640a653a514	=
 137aed2c57b843f6	vs	plano	rapido	17613e7a6d4162a8	=
 137cc2c06e4050a2	ps	plano	fo	c802f46397bd2188	=
@@ -907,8 +913,8 @@
 14e36c1d03409692	vs	plano	fo	ebd1dd2c1f4a0687	=
 14e3a52ee624c357	ps	plano	fo	2d67928bc9b1ff02	=
 14e75c8c84085a82	ps	plano	rapido	6092642f65ba3f02	=
-14fb6f9336c08532	vs	plano	o	a6ba816b9dd3272f	=
-14fccfa4cb1cdb37	vs	plano	rapido	ace83fe18c009717	=
+14fb6f9336c08532	vs	tela	o	29df2d2fea44d77d	~
+14fccfa4cb1cdb37	vs	tela	rapido	3cad7a0248ec1e5c	~
 14feaf67e246e572	vs	plano	f48	a6a40e6914f31238	=
 1501f99ad86c9e0a	ps	plano	rapido	66c74fa8ff309a73	=
 150ca8ca3e861cec	ps	plano	fo	d1a724c3bcac4d2c	=
@@ -929,7 +935,7 @@
 155d17ef0b004647	ps	plano	rapido	801e76e77e53d1aa	=
 155f1cf9220f875c	vs	vertice	normal	de1f9fc4a7b245d6	=
 15658a7d3ffe9d11	ps	plano	fo	02a9e485d6939cb2	=
-1568917e4739d357	vs	plano	rapido	45a033e4d466fe99	=
+1568917e4739d357	vs	tela	rapido	4b31f5cb0846a086	~
 156b04df3b2d4e5e	ps	plano	rapido	5bb7d1db09fcd6e0	=
 156b61b77db4023c	ps	plano	rapido	38859ea944b96096	=
 15733d238be5f91b	vs	plano	fo	aef9dd0f0eeda0cc	=
@@ -1031,6 +1037,7 @@
 180071d867677cf8	ps	plano	rapido	6f975dca4b2e2b25	=
 1814aeb6583390af	vs	plano	rapido	8113970c3879d743	=
 181659a60636bb43	vs	plano	rapido	e2b62e9e6a5f3214	=
+182227c527f22ad9	vs	tela	rapido	b8196201417c805b	~
 182328fce33a9942	cs	plano	rapido	6e561d430cf6d7fb	=
 182441ae5ad35c8d	ps	plano	o	e465f59219191500	=
 1830d781b1a67510	ps	plano	rapido	25f0e15471f307af	=
@@ -1115,6 +1122,7 @@
 1a259d369a8aebcf	vs	plano	f48	282ba6d7d82a596a	=
 1a28fe10c7d69c04	ps	plano	rapido	f791e855d14ca442	=
 1a31aab7e97f23ca	ps	plano	rapido	bef084739c264000	=
+1a33aea8b10b2434	vs	tela	rapido	362c25a2baef93ab	~
 1a394fc0e4ac7df9	vs	plano	rapido	52ed8b59cfe44f95	=
 1a3a08b0f9a3bfbc	ps	plano	fo	d0402a1cc69deec0	=
 1a405badb37edd10	vs	plano	fo	0adc271e50cea666	=
@@ -1162,6 +1170,7 @@
 1b69da2b6c517803	cs	sonda	rapido	5d6a719b8dcf8341	=
 1b6aff9ee011e1bf	vs	plano	rapido	cdec44712b8c6e05	=
 1b6f7c04830cab8c	vs	vertice	normal	26fea258c3462099	~
+1b755e9a5ed5109c	vs	tela	rapido	e0e197fce4f84a4c	~
 1b76a37a8c50ed92	vs	plano	p96	964cbb07443c4a44	=
 1b787c5c6eedee60	vs	plano	fo	6e2c99086e18b004	=
 1b7ad1e57cb5b33e	ps	plano	fo	8326daa85fa32864	=
@@ -1177,9 +1186,11 @@
 1bb58d65b28b8a2a	vs	plano	rapido	658c86d9292307cd	=
 1bb71dbda9420ada	cs	plano	rapido	60c09bdcd4161649	=
 1bb83e171240b420	ps	plano	rapido	be02cb3be5cc5476	=
+1bba09ec4bc8ff67	cs	tope16384	rapido	aa57d024857ef79f	=
 1bbdd20999f5645c	ps	plano	fo	8d7fce87712d17b0	=
 1bc4281afbe6a5f1	vs	plano	f48	8c0d962aa5de2dbd	=
 1bcabaf0135dfb7e	cs	plano	rapido	6347313db708dda8	=
+1bcb85a3c5e5a041	vs	tela	rapido	23f1fbfebccbb313	~
 1bd2adf1523f4c8b	ps	plano	rapido	3a4ea4d374b67a45	=
 1bdf5eb756293b09	vs	plano	rapido	1a9f556cf87e228f	=
 1be24f7ab7003bb3	ps	plano	fo	186e903ee5fc53ac	=
@@ -1206,6 +1217,7 @@
 1c8c557bb8d200e6	ps	plano	rapido	c020ef4598c74ed5	=
 1c8e00b32a62d819	ps	plano	rapido	17fa7ea43f6e9dbb	=
 1c94e453ce4870eb	vs	plano	rapido	e6babf956e805522	=
+1c9645a8f49e6f3d	vs	tela	rapido	9ad437ee13824068	~
 1ca4c10a5b4d95bd	ps	plano	rapido	b1a49cda2bc8cb1f	=
 1ca95e62764f235a	ps	plano	rapido	ede98ca0c39e6619	=
 1ca97db4d836d927	ps	plano	rapido	33e99884efc2a735	=
@@ -1248,6 +1260,7 @@
 1da6b77c491d4eb4	ps	plano	rapido	1ed5b89ebb4eb74f	=
 1dc01caf207a73fb	vs	plano	rapido	98f58af485cc5ea6	=
 1dc2fc12e9329f52	ps	plano	o	7bf96c1d23f830fc	=
+1dc31f7fad13d519	ps	plano	rapido	3145a150fd6f963d	~
 1dca01173b7ea2ff	ps	plano	fo	545e43861c1689b9	=
 1dd13c9f63c28353	ps	plano	fo	6fc1647e1951ecb1	=
 1dd2b56e321b0be1	ps	plano	fo	bbff95729a99aa41	=
@@ -1311,7 +1324,7 @@
 1f4ca94a4f6e9595	ps	plano	fo	11b28f25c29a759e	=
 1f4dbaaa01241ed4	vs	plano	fo	4092cfb0b38030d5	=
 1f5af9cea668b9b0	vs	vertice	normal	ee7a62607cdbe1de	=
-1f5fadd29e8123c7	vs	vertice	normal	31fe1d48981015bd	=
+1f5fadd29e8123c7	vs	telavertice	normal	eba837fc2a251663	~
 1f6025bd3ed5b314	vs	plano	rapido	ccda1708bef639b7	=
 1f6b68575df68021	vs	plano	fo	6d9eae4f83a58e51	=
 1f734414b7c86f37	ps	plano	fo	42a1a1c0770fb2b7	=
@@ -1339,6 +1352,7 @@
 2015f31942862a3a	ps	plano	fo	9cedd57a7bfcbf79	=
 201723e08ad97156	ps	plano	fo	85546956e1168a39	=
 2019e3c68a52535f	ps	plano	fo	85e4db045705ef05	=
+2021cef56c1b8549	vs	tela	rapido	7fcc4fa01676a63e	~
 2028fdcd208bd608	vs	plano	fo	792ac8034d04f8be	=
 202be02667a78841	ps	plano	fo	326a52480ce63efc	=
 202be27c2331d5e5	ps	plano	rapido	4f2690fd00188084	=
@@ -1351,7 +1365,7 @@
 207bf9d3f0d58c12	ps	plano	rapido	bf0778e979e4a0b3	=
 20862ed3d56ac1d1	ps	plano	rapido	0b19899cc7e18d38	=
 2097ccd62b7038d2	vs	plano	fo	3a78ccf668afec64	=
-2099b0cee8258747	vs	vertice	normal	39048abf5538f8e6	=
+2099b0cee8258747	vs	telavertice	normal	b2a54aa5c288f343	~
 209c9a457ed544d8	vs	plano	fo	4c703427ecd0db09	=
 20afa93f85e74512	vs	plano	rapido	a9046bae46b1ea19	=
 20cb896fdd63aeed	vs	plano	rapido	5e0c336c86920835	=
@@ -1400,6 +1414,7 @@
 21cd2daffb20cc52	vs	plano	rapido	768b8b870dafa2d5	=
 21d5b22a5b8acc99	vs	plano	rapido	6c973716210ae0cd	=
 21d9a217ae1ec4e4	cs	sonda	rapido	7e0213411fc356d6	=
+21d9f83e6027c565	cs	tope16384	rapido	7a47f2871af7061c	=
 21dd8e38b053a2ec	vs	plano	rapido	f9b59c37f54fc62f	=
 21e6a737afc8ea13	vs	vertice	normal	9298e710e2e2cdc8	=
 21e706b3fe3c7fbc	vs	plano	rapido	584142c3a5c3492f	=
@@ -1626,6 +1641,7 @@
 2784a035cdd34983	ps	plano	fo	49deb6f51768321c	=
 278612afd13d2f1a	ps	plano	rapido	251cab4a9e1fdc81	=
 278f0a729d945d69	ps	plano	rapido	69574090a97bfa75	=
+278f48371bcf0d58	cs	tope16384	rapido	d44e201e6c7baf93	=
 2790c243987d305f	vs	plano	rapido	4b715d15a3e36ead	=
 2794901182ec4f91	vs	plano	f48	febbb39007baeefb	=
 27976028d43fca8c	vs	plano	rapido	46c59cbd8ab226a4	=
@@ -1691,7 +1707,7 @@
 291de866ff80795d	vs	plano	rapido	021dcbe9ec406925	=
 2920a0c622f70284	ps	plano	fo	a1f378f328a43bfb	=
 292152248a86ccd1	ps	plano	rapido	1bafddcadc5e3fb3	=
-2927e8595f3f5154	vs	plano	rapido	e68edc3f7248b512	=
+2927e8595f3f5154	vs	tela	rapido	4f016c92ef42b721	~
 292e109099c3c5fa	ps	plano	rapido	d335dce9672bb045	=
 293221f82bdeb416	vs	vertice	normal	555b9b86424c2fd6	=
 2933bcc65d19f8a0	vs	vertice	normal	f36521e10aefa563	=
@@ -1795,7 +1811,7 @@
 2b4f9c25afc6e80d	ps	plano	rapido	5dd85fbf94682487	=
 2b511f4e08d5a100	cs	plano	rapido	09994278efa7c076	=
 2b5203186759b0eb	vs	plano	f48	2a3aa10a01b1b913	=
-2b52ea28e647ab84	vs	plano	rapido	811acdbbffc7ed74	=
+2b52ea28e647ab84	vs	tela	rapido	359f4445ae8f3085	~
 2b5fad7018e412fc	ps	plano	fo	9dae766d0dac0bb5	=
 2b6b4dc5cbe49f68	vs	plano	o	af7394f41dc7e060	=
 2b71ebdae763844b	ps	plano	fo	89ad6a8efeb47980	=
@@ -1812,6 +1828,7 @@
 2bb5e81d1e47cefe	vs	plano	rapido	040d6d6a80b13cea	=
 2be1ceac9d5eddb6	ps	plano	o	342c976217d363cd	=
 2be7483b0305b6f3	vs	vertice	normal	d879a36d45d92779	=
+2bf1f554af25c75d	vs	tela	rapido	7d5047fb6f418725	~
 2bf55497a4c35e87	vs	plano	rapido	a806c7822bf2b03d	=
 2bfa1962568c5776	ps	plano	fo	dbcd7d51dd4e1e4e	=
 2bfe28f6f4493228	ps	plano	f96	8d3959e484d90917	=
@@ -1821,6 +1838,7 @@
 2c1ab62556a6ff27	vs	plano	fo	0f628e1fb74e7990	=
 2c23ea278612c75f	vs	vertice	normal	dffa34f845755898	=
 2c2558172d19349e	vs	plano	fo	2cf339f4cea6afb2	=
+2c273ccd96d2d69f	vs	tela	rapido	ad5f1e83ae617e0e	~
 2c2ca0c0ccc70064	ps	plano	rapido	98602573dffe7a18	=
 2c3007d4bc84836f	ps	plano	rapido	77bf52116740314a	=
 2c342b17f185eb2d	ps	plano	rapido	3207adc254ae4ff8	=
@@ -1845,7 +1863,7 @@
 2cb29fd8ae173483	cs	sonda	rapido	871c55ed25cf5bd3	=
 2cc0745bb4bfff50	ps	plano	o	d40038368ed7d1fb	=
 2cc17ea98b5b7932	ps	plano	rapido	7a0f939fe828b702	=
-2cc1b5e0291278fd	vs	vertice	normal	93b586f8be942fbc	=
+2cc1b5e0291278fd	vs	telavertice	normal	52d67ec957670103	~
 2cc4c66241713fdb	vs	plano	rapido	1a5694a8e0aeb824	=
 2ccdc37e23dfe80a	ps	plano	rapido	ad780f99becd1be5	=
 2cd07033809487e9	ps	plano	f112	7b8e775d3669bb65	=
@@ -1864,7 +1882,7 @@
 2d05cbd45d268f46	cs	plano	rapido	4a69ebe34e5ff508	=
 2d0eb9f05a54e6a1	ps	plano	fo	3c8fbc5208ced3c0	=
 2d104f0e6079c0c4	ps	plano	rapido	4bed673681e61519	=
-2d14836bcda992ed	vs	vertice	normal	4e109911a2168bf2	=
+2d14836bcda992ed	vs	telavertice	normal	1001ef56a1cb5aea	~
 2d1caf6fc7121e77	vs	plano	rapido	bcab5e315ab66c38	=
 2d2105544cdb433f	cs	plano	rapido	1b845de4bd803612	=
 2d281e1158cb24e0	vs	plano	rapido	3666fbca8f0cdcd3	=
@@ -1930,6 +1948,7 @@
 2e8576cd8a8be45f	ps	plano	rapido	c677d34217b5017a	=
 2e88e5e7cfb5ae4e	cs	sonda	rapido	34e861c3b6305a5b	=
 2e8b0151667814d2	cs	hojas	rapido	2c05c8386c7e25ea	=
+2e8e7fa7789c52d1	cs	tope4096	rapido	b0c4feb77087582f	~
 2e91d27d994aabbb	cs	plano	rapido	7aa61fbc73dc6f11	=
 2e97d5e714bb74aa	ps	plano	fo	478251f4f0c8b215	=
 2ea6bfbd5a597f5c	vs	plano	fo	2133f7972329f043	=
@@ -2081,7 +2100,7 @@
 32802823ac8b550e	vs	plano	rapido	b0d23aa7c7a41fd9	=
 32871ad4d41eacaf	vs	vertice	normal	8f2b8240dcc24a7a	=
 328da5498a548dd9	ps	plano	rapido	50c581e8478950d4	=
-32963c3c4d75c762	vs	vertice	normal	a5748346ef1f8d09	=
+32963c3c4d75c762	vs	telavertice	normal	1e36f30983cce82b	~
 329bfb72ea9b0652	cs	plano	rapido	60834ad274d5c2d0	=
 329cc03ff981f259	vs	vertice	normal	b02a9de98a4c7824	=
 32b1a0c48d42e143	vs	plano	o	a99002a66ebf28ca	=
@@ -2091,13 +2110,13 @@
 32cff41ef91f9244	ps	plano	fo	05357bc03eed0bbd	=
 32d03a69bd822862	vs	plano	f48	0c002a5f7141d3fe	=
 32d20f6adbf05d1f	vs	plano	rapido	e0872bae396c5454	=
-32df12969ade25ef	vs	plano	rapido	2d8cfefef35de375	=
+32df12969ade25ef	vs	tela	rapido	6aa496416252030a	~
 32e8fec60e422bfb	ps	plano	rapido	fa36a20cbaa3b0f6	=
 32eb1962e45d5869	vs	plano	rapido	c9bcc36928f90f59	=
 32efbb22ade4da0a	ps	plano	o	a0d6283f44aa948d	=
 32f8f606b1b899aa	vs	plano	rapido	8c3b88628d3e553b	=
 32fd1299b8115a82	cs	plano	rapido	523c61f0a7f51abf	=
-330396a20292b71c	vs	plano	rapido	74e4aa980d871f88	=
+330396a20292b71c	vs	tela	rapido	0bf440ce5708adf7	~
 3305ca531b3d7e10	ps	plano	fo	b6f7297ef84f3c7c	=
 33060514560e9829	vs	plano	rapido	531da7bbc6b7a64c	=
 33067fb12524382d	ps	plano	fo	c74c07c7cbd3a772	=
@@ -2221,6 +2240,7 @@
 35a8ac27ec86c41c	ps	plano	rapido	a79f6b6cf90a5416	=
 35ab8319061bdb3e	ps	plano	p112	a8976305e8de2740	=
 35ae7827d7a0a82c	vs	plano	fo	3af6e5fd40d95bd7	=
+35b45eb88ad46657	vs	tela	rapido	ad5f1e83ae617e0e	~
 35bdf6b602091215	ps	plano	fo	caa30be2888a7cf0	=
 35c1e1acf8bf35aa	vs	plano	rapido	8aa9153c0fbf553c	=
 35ca4590386143b5	vs	plano	rapido	a371d21634862e5c	=
@@ -2230,7 +2250,7 @@
 35db5156e2394ba6	cs	plano	rapido	f9f3b27d0cd638af	=
 35dc2efa6c6e8bed	vs	plano	rapido	f31a68b61fd3ee61	=
 35df954e7cbaf4c0	ps	plano	f112	1523f0edf285a763	=
-35ee3bc39b6b11a8	vs	vertice	normal	fb9ff8c7fa7e7d6c	=
+35ee3bc39b6b11a8	vs	telavertice	normal	5431f4448fc2a748	~
 35ef18483eca6032	vs	plano	rapido	d82dd864d622b54e	=
 35f375a9ed7fbe86	vs	plano	fo	166411c57d0b5183	=
 35f8605873672719	vs	plano	rapido	6628c243be0bd1a9	=
@@ -2267,6 +2287,7 @@
 3672d2f0c32ca061	cs	plano	rapido	2570046729b66232	=
 3673109aa1b90bd5	vs	vertice	normal	4d03c263816302d5	=
 367a4bfe527d3013	cs	plano	rapido	207ae092274458f4	=
+36845916abeb1b6c	vs	tela	rapido	76fd58f0097e7000	~
 3687985571c47db6	ps	plano	o	6b084d4711cb2643	=
 3687ba4f81a393b4	vs	plano	rapido	47eb34a8f52da00c	=
 36894ef8832d87ec	vs	plano	fo	8813534febd2e311	=
@@ -2444,7 +2465,7 @@
 3a3be4afdcb91fe5	vs	vertice	normal	a6fd877259fc7dd1	=
 3a3f689b07a1846c	vs	plano	p48	d67b97a9fc6a2eeb	=
 3a403cb083f2e865	vs	plano	rapido	bc9f98eeb517671f	=
-3a40682fe2caeb0e	vs	plano	rapido	d2fbe46c2dbbb041	=
+3a40682fe2caeb0e	vs	tela	rapido	2f0ee534944e5571	~
 3a4798c874067f60	vs	plano	rapido	0f0d9b2ffdb5f61e	=
 3a4fe787c1901068	vs	plano	rapido	cb2535e5419c5711	=
 3a553174b26f6599	ps	plano	rapido	c0370e2a0e449b16	=
@@ -2472,7 +2493,7 @@
 3b066c4e59c422de	vs	plano	rapido	8513980b7c4ef159	=
 3b0f1a0983c70142	cs	plano	rapido	91f09d05696a9773	=
 3b1495fe3d0666bb	ps	plano	rapido	808ae8bce69dc19e	=
-3b151a5af7da825b	vs	plano	rapido	d512d743d7fd12d9	=
+3b151a5af7da825b	vs	tela	rapido	6d30a3199bc8726a	~
 3b1a6a37d21a2b36	ps	plano	rapido	cb06b1d13c36ca54	=
 3b3632140e4945b9	vs	plano	p48	5a948764c08e112f	=
 3b3892d2da340fd0	ps	plano	fo	4ac634e4f1efb166	=
@@ -2547,7 +2568,7 @@
 3cc257e3c5f79892	vs	plano	rapido	6f916d17b6763c3e	=
 3cc4d7228660d9e1	vs	plano	rapido	5b2a5b125b08f835	=
 3cc55c54c5c53fb2	vs	plano	rapido	94a1537edaa4e7f6	=
-3ccf5c7d95c81558	vs	vertice	normal	3badbcc9724cf042	~
+3ccf5c7d95c81558	vs	telavertice	normal	a500cee5c7cd7329	~
 3cd0c206d98acb38	ps	plano	fo	51b2f5a7857a931f	=
 3cd7d913b8e250c6	vs	vertice	normal	2528ac789eee67d4	=
 3cdb716e971d3e9a	vs	plano	f48	f09e939e45948753	=
@@ -2561,7 +2582,7 @@
 3d0c12270427739c	vs	plano	fo	7bd30c30ebfcf973	=
 3d0d6d61bb9076e7	cs	sonda	rapido	cd6cfa56a83744a9	=
 3d0e96307d2fbfdd	cs	plano	rapido	975a1ad064211f83	=
-3d0f758a9ec2a42d	vs	vertice	normal	a8b056588b1d7d54	~
+3d0f758a9ec2a42d	vs	telavertice	normal	5616c93652cf5b11	~
 3d107454a9dd070f	vs	plano	o	0c265e931ba6ab6f	=
 3d1671de7823a88f	cs	sonda	rapido	2dc0389d0068f83c	=
 3d16b8a383fb5930	ps	plano	o	2ef4f997f219288c	=
@@ -2646,6 +2667,7 @@
 3efbd2746ef1b539	ps	plano	fo	324e116a6012675b	=
 3eff58941f724ccc	ps	plano	rapido	6dc9deb22c4175eb	=
 3f0be6f376f11307	ps	plano	rapido	98d0df59832ee239	=
+3f0d1672ff7d566a	cs	tope4096	rapido	874dadd07a173357	=
 3f1dadf92bca7b08	ps	plano	rapido	f5d238759151f2a7	=
 3f1dbc86ef9f7e2c	ps	plano	rapido	96be4fc2a41c23ba	=
 3f1e43b93999911d	ps	plano	rapido	12236694865b4f71	=
@@ -2784,11 +2806,13 @@
 4202eba5e6fb704e	ps	plano	rapido	bac9142b14ef5471	=
 4207498e0d2f5c60	vs	plano	rapido	4c79021bc02d3f24	=
 4208641e8c7cca41	ps	plano	rapido	d56f6e1eac18611b	=
+42174a2623bac4a4	vs	tela	rapido	9c8e9ecedbccb2b0	~
 422b5d4f5d473bd0	ps	plano	rapido	469c72f367523dd1	=
 422dfbdd3eaa6b3b	vs	plano	o	7d4eb1d31fb7fcc3	=
 422e5b46a912d141	vs	vertice	normal	64d1a499453a4487	=
 4231518dd0bd4ce7	ps	plano	rapido	3e42d23de18d102d	=
 42438edc22d2729a	vs	plano	fo	3e63cc345108b065	=
+424b9852065ec581	cs	tope16384	rapido	2c6cc5148c90e922	=
 425abcbba3038dcd	ps	plano	rapido	ea4bc249eec9ad15	=
 425af29cdbf42137	vs	vertice	normal	f1e9ac483d733c2f	=
 425e3144c841996b	vs	vertice	normal	08da1ea67aab63f7	~
@@ -2898,7 +2922,7 @@
 4458df1547ef4df3	ps	plano	rapido	a40e47beb894b154	=
 4458f2080c320544	cs	plano	rapido	72f92a69b45ddce4	=
 445a94cea7d15a3a	vs	vertice	normal	eda342afd86234e6	~
-446349257ae45bd3	vs	vertice	normal	bfc2eafefb89694c	=
+446349257ae45bd3	vs	telavertice	normal	dd17c725981e5eb1	~
 44686f2431295087	ps	plano	fo	5ca05d7143b91848	=
 4475744fc4d06943	vs	vertice	normal	b6cc8237f5be941c	~
 447ff1bfd5b46e6a	vs	plano	rapido	6d05644e4d2fd694	=
@@ -2969,11 +2993,13 @@
 461bebbc47046d02	ps	plano	o	0f2370a581f293be	=
 462380f3c289298d	cs	plano	rapido	002e8a6e162d3eee	=
 46294c7e370bc4b7	ps	plano	rapido	1892c2167ecd9f61	=
+462c80f4ee07ed77	vs	tela	rapido	27e328f5ccbc52fb	~
 463491388a99c080	vs	plano	rapido	197a1bca86578b38	=
 464237b2a8debc36	vs	plano	rapido	7067aa39873e3944	=
 46546566bd82c21e	ps	plano	rapido	a2cf646f72a4ea8f	=
 46561c863fcd72ac	ps	plano	rapido	eacfe6e510d2ed40	=
 465b5c25aca13dd6	ps	plano	f80	b481a9de3390b1b3	=
+465ed5b166a9dfd4	vs	tela	rapido	4378caa0f6b487ba	~
 4662ef6536f792b8	cs	sonda	rapido	ef4771ff42574add	=
 466fadd86ed9c3a0	cs	plano	rapido	fd020e7995494796	=
 4671e5e647fc5455	vs	vertice	normal	8ac5bcd82ad7147c	~
@@ -3018,7 +3044,7 @@
 4757b5b373a5406e	ps	plano	rapido	8e09716079f3f81e	=
 476b2e8c50e8b38d	vs	plano	rapido	b45323807a1235a5	=
 477f4677326f4bdc	vs	plano	fo	0d82fa83d3da1c76	=
-47804257554dd912	vs	plano	rapido	f636de34b746ef95	=
+47804257554dd912	vs	tela	rapido	29bed16ae3ef19fa	~
 47812454ffb49a49	vs	plano	rapido	e324477513cde991	=
 47893a8615a3dc0f	vs	plano	fo	05a29b17762230bf	=
 478aa1fa1c3bc712	vs	plano	f48	a02c1d645344afff	=
@@ -3046,7 +3072,7 @@
 47eaee5498af3dd0	ps	plano	rapido	e639c7616a656d33	=
 47eb514f6d5e9faf	ps	plano	fo	3b1062cc46fb90a9	=
 48042b22cb90d5dd	ps	plano	f80	5367475413a6ab9b	=
-4808bc12533193b1	vs	vertice	normal	05f9bd9e8b07e177	=
+4808bc12533193b1	vs	telavertice	normal	c9ef88d90ddf6eca	~
 480b1cd6cd9fce72	ps	plano	fo	1aef1cff59e19fb4	=
 48137c0dfeb4756b	ps	plano	rapido	f00ae5d3a14d0c27	=
 48149215ccc5662b	cs	limpio	rapido	cbb7a8ef157fa969	=
@@ -3203,7 +3229,7 @@
 4b77cd0ef6cfb274	cs	plano	rapido	09c4affe6ea3fbb7	=
 4b7f85a36e25597e	cs	plano	rapido	e8e8a676eb97e132	=
 4b825abdc0916973	ps	plano	f112	c768fc697e67116e	=
-4b82c90804d845e6	vs	vertice	normal	f17279001593123e	~
+4b82c90804d845e6	vs	telavertice	normal	3a6b2e92d4483333	~
 4b85f429ce49508e	ps	plano	rapido	89dc49f5d0de44a0	=
 4b8af942900b87d3	vs	plano	rapido	3330eed1f5906e88	=
 4b8cb4b39429873b	ps	plano	rapido	dbe72160b3ad323f	=
@@ -3216,6 +3242,7 @@
 4bb53129ea2d0d0d	vs	plano	fo	1ff2a345f4c53bae	=
 4bbb0d57b86c562a	vs	vertice	normal	59af20dc2cb47c57	~
 4bc3df4a865623cd	ps	plano	rapido	45b0d05d99aa1356	=
+4bc3e649562b58e1	cs	tope16384	rapido	e5f791e1484d45ec	~
 4be62329e9610aa9	vs	plano	rapido	3b1579c44f31a1e6	=
 4be95b04c1061fd3	vs	plano	fo	38e048a562e048d2	=
 4bf7d57b4d829bbf	vs	plano	f48	5dbd400bccbfebd9	=
@@ -3244,7 +3271,7 @@
 4c6ded661d869e03	vs	plano	rapido	b2c38593a0adaa7a	=
 4c6f9c900fe2bbde	ps	plano	o	6345008aaa5afc6e	=
 4c7063cfc3b8e67a	ps	plano	rapido	081dccf4b493a153	=
-4c7ab4d49b01ce35	vs	plano	rapido	3fc9427193490333	=
+4c7ab4d49b01ce35	vs	tela	rapido	bd57ea874a6b797d	~
 4c7c767caa997e5d	ps	plano	rapido	2014e8d14f2dab80	=
 4c89fc00aa4809cd	cs	sonda	rapido	8980fde64300179c	=
 4c90d841f38db66f	vs	plano	fo	c0cb4afac684a986	=
@@ -3394,7 +3421,7 @@
 501cab93cd3f8855	cs	limpio	rapido	b7d5258c5c86fed3	=
 5027bb528f1d9418	vs	plano	rapido	ae09bce7847127ef	=
 502e38d9cc5f18d9	vs	plano	rapido	479a9d831080104a	=
-502f7301972ae633	vs	plano	rapido	47e76724447f603f	=
+502f7301972ae633	vs	tela	rapido	6d6ff64e7b9625f9	~
 5033c326fa7ca56e	vs	plano	rapido	4847f2690e42f3ae	=
 5038decbaebe31ad	cs	plano	rapido	b596a8191e1f0225	=
 503ff09e10a5a840	vs	plano	fo	747bc63c605624e0	=
@@ -3444,7 +3471,7 @@
 515395249765fd9d	ps	plano	rapido	021eed9bc893657f	=
 51589236b8d492b9	vs	plano	o	a700e1955b013382	=
 515bbb806475326d	ps	plano	p112	e708e6e899b18ed1	=
-515d7c6aceaa798d	vs	vertice	normal	41556cc1e548ec15	=
+515d7c6aceaa798d	vs	telavertice	normal	f0ba89cb70c26fcc	~
 5160371c22537ef8	cs	plano	rapido	c471143883407cbc	=
 51677d0f402005ee	vs	plano	rapido	440fd85e1b8093bb	=
 516a00c2b3ab8c9b	vs	plano	rapido	a5a711c03f21b4ba	=
@@ -3453,11 +3480,13 @@
 516f11a88846d89a	ps	plano	fo	3bfeafc648c03e1d	=
 5176c3439bee77a1	cs	sonda	rapido	457baf817403c15d	=
 51882e1074761de3	cs	plano	rapido	f0ae26a66f4aea4c	=
+5194d8e34b9f997d	vs	tela	rapido	a8b815d9212fe65c	~
 5197658a65dc5b32	ps	plano	rapido	3f93e54b952ad554	=
 5197b6d6fbb7dd52	ps	plano	rapido	e7b1ef1378175526	=
 51a1455aec37d6ae	ps	plano	fo	bc7329840b5d53a7	=
 51a22c4c90ae4572	ps	plano	rapido	054788f37dcf0528	=
 51c1b4d0114b9506	cs	limpio	rapido	63addaa76a9b03be	=
+51d2ae64aa343838	vs	tela	rapido	d5b2b2f5841d4bf7	~
 51ddef172550d5c6	vs	plano	rapido	dfce37cfa4fcd4dd	=
 51df18ef9b135557	cs	hojas	rapido	438da8279397055a	=
 51e9ae07b06973e5	vs	plano	rapido	f7332bd66c8baa01	=
@@ -3528,6 +3557,7 @@
 5353cd49a23a2bdb	ps	plano	rapido	1a67bf0672112bda	=
 535943ce17e404a0	ps	plano	rapido	14afc6ab615227e4	=
 535cd522f60727a3	ps	plano	rapido	543e54e7518adf4c	=
+535ddb5d2d8f450e	vs	tela	rapido	359f4445ae8f3085	~
 535e23d5f16d6cb5	ps	plano	rapido	3a845473a554b658	=
 535e8b6b1a3c3c0e	ps	plano	rapido	75d749b0fee6e082	=
 53620d4c51504332	ps	plano	rapido	f5687ff6729e6cc8	=
@@ -3561,6 +3591,7 @@
 541013ded6e3a659	ps	plano	fo	24957317a2cdce0b	=
 54132377c5670c33	vs	plano	o	b35a253ea6baef2f	=
 5413d4762c214ed2	ps	plano	rapido	ec12862130d2b66b	=
+5422860f0d9e05dd	vs	tela	rapido	577c9a45e3f622b5	~
 5423665cebeadb79	ps	plano	rapido	284c03a225a68fd0	=
 5429091ac5f29e08	cs	sonda	rapido	b8742a510ba192ae	=
 54314d5f27ca1c88	vs	plano	rapido	94e5d7e85b3a0373	=
@@ -3733,7 +3764,7 @@
 5859984e2ce5fa15	vs	plano	p48	e471a0867a541a1b	=
 5860db0d833588b6	vs	plano	rapido	aac77203685a8086	=
 5863d9cac82b1157	cs	hojas	rapido	0af20a47f6e0c9cf	=
-587a53d837154ed8	vs	plano	o	5f0d42ac1afcf416	=
+587a53d837154ed8	vs	tela	o	12bb95fd540d7172	~
 587a8dd68580fa94	ps	plano	fo	3edcbce0e3e0755c	=
 587c61587b2c99de	cs	plano	rapido	c9349cc61161c0f5	=
 58836718587e12c9	ps	plano	o	e1bbb72dff7d0fbf	=
@@ -3857,7 +3888,7 @@
 5b2c70a8421a82e5	vs	plano	rapido	c49576b8864beeac	=
 5b2c9aab5f54cdad	ps	plano	rapido	0e5c4050108a39f2	=
 5b32a808a168bf29	ps	plano	fo	5f7953fbbeb3d348	=
-5b3ada0dbc6bed67	vs	plano	f48	7fdf06b055fef002	=
+5b3ada0dbc6bed67	vs	tela	f48	231ac1a676831a14	~
 5b4d224c66330da6	ps	plano	rapido	11e9fc1a19dc5c9d	=
 5b5144ee6b2d7dd4	vs	plano	rapido	13498eda775cc0e0	=
 5b5c4b052510adf1	vs	plano	fo	e0c9326711c33ec1	=
@@ -3911,6 +3942,7 @@
 5c63c70c7c7e254d	ps	plano	rapido	921a260e1d048965	=
 5c64cbf268745b17	vs	plano	rapido	257c1d5043a9c031	=
 5c6559af3c577543	vs	vertice	normal	270999f8c0d043b5	=
+5c6ebfe6b0690888	vs	tela	rapido	fb9e808e52664acb	~
 5c78ed3ff507da13	ps	plano	rapido	f05164439b29b7c9	=
 5c7a18c828219288	cs	plano	rapido	55a62d9ad9391430	=
 5c7e124ac033d612	ps	plano	rapido	1852c2402e248efb	=
@@ -3921,6 +3953,7 @@
 5ca814ec40248e4a	ps	plano	p96	0a86d86090f8e9ca	=
 5caa0ec25c5d738a	ps	plano	rapido	53cd9bb061e4ccd5	=
 5cae2619e5037107	vs	vertice	normal	f30050150bc4fc20	~
+5cb6b367c960e693	vs	tela	rapido	fc511c728de117fc	~
 5cb89460730f323a	vs	plano	rapido	7f8e02fd8de55fa0	=
 5cc2ea2b24175341	vs	plano	rapido	39377d781ee566ce	=
 5cc4e85a64297147	vs	plano	fo	836fd03a6ee2aa75	=
@@ -3955,6 +3988,7 @@
 5d82472ce123a312	vs	plano	rapido	d39c9d65900590f2	=
 5d89c27a22f55eaf	ps	plano	rapido	ecb228cacce85724	=
 5d8de34d3793bc4e	vs	plano	fo	9866989778dab014	=
+5d9395bb369465c9	vs	tela	rapido	26f95a96e9d3e69c	~
 5d940738663e6675	ps	plano	rapido	2ba4e4127b325594	=
 5d9ab01d4b5f4b3d	ps	plano	rapido	ee3eba1fef0f924c	=
 5d9acab3b386abf8	vs	plano	rapido	f24920aa7332897f	=
@@ -4028,7 +4062,7 @@
 5f2d8993e0e0b2af	ps	plano	fo	3ad951c0e7da812b	=
 5f487a0cd4be7523	ps	plano	fo	7b264ed07b92c477	=
 5f4bd6bc701e3658	vs	plano	fo	bbda6c31a5c2094c	=
-5f4e032b19f3e67d	vs	plano	rapido	f1cf240de175e1b6	=
+5f4e032b19f3e67d	vs	tela	rapido	28d475d41c661c67	~
 5f566cff9b13d9fa	ps	plano	f112	2d2d3aaed060e40f	=
 5f56d283814acf96	vs	plano	rapido	2ff1f733261b1077	=
 5f61c901a235418a	ps	plano	rapido	3020be4966996f26	=
@@ -4127,7 +4161,7 @@
 6179f85a7c6eb5ef	vs	plano	rapido	8668e116b3345240	=
 618696bfc79e544a	ps	plano	rapido	2ff3ee60d2edb263	=
 6194a7a312f5fff5	ps	plano	rapido	f0380d2989e35b28	=
-619d12925f7bbf05	vs	plano	rapido	adaa6174af91e0f1	=
+619d12925f7bbf05	vs	tela	rapido	f75c73013b20c266	~
 619fa65b5f44e40d	ps	plano	rapido	659988559dc83cd4	=
 61a18124f21d0108	ps	plano	rapido	4b1744276ec1b210	=
 61a97ba612f85bcc	vs	plano	rapido	5645e2e4a1cad19e	=
@@ -4178,6 +4212,7 @@
 62d38132af9f374c	ps	plano	rapido	4cee5bc5536e7e27	=
 62d53fb752ed4618	vs	plano	rapido	49ff48bdee66ba13	=
 62d69276755ba5a0	cs	plano	rapido	4f7ee51f5075601c	=
+62dc1123af7f9e7e	vs	tela	rapido	6d30a3199bc8726a	~
 62e1d9312ad49a95	vs	plano	rapido	45a89dfa996dd25a	=
 62ed3107fca4b0f5	ps	plano	fo	3808afed5361d4d5	=
 62f358694640f6de	vs	plano	rapido	bb3ef1e1105ad62c	=
@@ -4193,6 +4228,7 @@
 6331947dcb0573fb	ps	plano	o	1b825b98cd10d1f2	=
 633473b7867fb8b7	ps	plano	rapido	d704c0257f4b8382	=
 6338cbf27cc4f0fc	vs	plano	rapido	5dc35d09ef3b503c	=
+63473fcea1cfabf8	vs	tela	rapido	9ad437ee13824068	~
 6347c2c520241516	ps	plano	f96	8016758ca972f61f	=
 6348cdd7cf7a7bcc	ps	plano	rapido	5335226f425d9db2	=
 6350188c186a018c	ps	plano	fo	491c9ce560cba73d	=
@@ -4210,6 +4246,7 @@
 63a57677c54d35d8	vs	plano	rapido	2142b73cb45c8e64	=
 63a731823800c0d3	cs	plano	rapido	fa210d0dccfd8c3a	=
 63acf417b5c8c0ad	vs	plano	rapido	affa01e3cf06ac90	=
+63b0f7f0b32a50c3	vs	tela	rapido	276b4d3dbde6b82d	~
 63b6a1ddfc46818a	cs	limpio	rapido	006639bd696a6be0	=
 63beacd557570ca6	vs	plano	rapido	d7b09b3fd2362727	=
 63c3268dac8e3916	ps	plano	rapido	c6b96c8cbe7b41a5	=
@@ -4224,7 +4261,7 @@
 63eb2fdf97d8fb46	vs	plano	fo	d7568efa24201ecb	=
 63eeed2c19952592	vs	plano	fo	6a5a9b7bb23b8a3a	=
 63f2c2e72a5411ae	ps	plano	rapido	2fc460b56ff407e4	=
-63fb99177cdae909	vs	plano	o	2185e8c68a8d49e3	=
+63fb99177cdae909	vs	tela	o	197492712c47ca6d	~
 63fbcc98278314ab	cs	plano	rapido	5919a81bd3895d1a	=
 63fc79a147fbc3fc	vs	plano	fo	4f82adc59b1384ba	=
 6401448941c37488	vs	plano	rapido	6bc8747685dfd6c5	=
@@ -4250,6 +4287,7 @@
 647c5abed47070f0	vs	plano	rapido	b54d67d8a2b47129	=
 647d5506819630dc	cs	plano	rapido	ed85b18d65959977	=
 648dc99800af68dc	ps	plano	p48	06d8014448f90b96	=
+648e54b15188ac6c	vs	tela	rapido	98037402da41d328	~
 649898a9db93abbd	ps	plano	rapido	88d25dddc82d942c	=
 649e7d3c50cff9c5	vs	plano	rapido	a8a3004aab8d70b1	=
 64a1e6a4f1b39dce	ps	plano	rapido	f5cbba9ad0e3627b	=
@@ -4366,7 +4404,7 @@
 6749f7d83bc29fdb	ps	plano	rapido	bfbd3584f657d79b	=
 6757d18e8573a84a	vs	plano	fo	e65e14cc7a809ee5	=
 675950fbb6dae324	ps	plano	fo	59fe31b755034c7e	=
-675a573e01b2acaa	vs	vertice	normal	593e87be506b2bd5	=
+675a573e01b2acaa	vs	telavertice	normal	67b4c72075fe9562	~
 675c101ae6610152	vs	plano	rapido	f7cb99c898a3bb19	=
 67610bd15d57dba1	cs	plano	rapido	6aaafb913b8efa39	=
 6764e685bdc8286f	vs	plano	o	441a5bc67bfdf535	=
@@ -4392,7 +4430,7 @@
 67e132928dd8e392	cs	plano	rapido	6fd5029f09efbdee	=
 67e2805ca11e4019	ps	plano	fo	beb4a33150932d4c	=
 67e6d79dc3bd172a	ps	plano	rapido	1bfd61da0852ffe8	=
-67e7079c8aea424c	vs	vertice	normal	6b74a3f40f3b14d6	~
+67e7079c8aea424c	vs	telavertice	normal	61cf6e1d782e075d	~
 67e7676d5c996ec0	ps	plano	fo	c74dc888f250b570	=
 67fe0c5e025b03e9	vs	plano	fo	becce7cc933e7fd9	=
 6803d3a4d8539553	vs	vertice	normal	11d07d9fb6832717	=
@@ -4417,6 +4455,7 @@
 686e44b6a7aa7550	ps	plano	rapido	6e0f025aaba59d2d	=
 687c9e0770329afb	ps	plano	rapido	02bf98bf64479655	=
 687fa00464bfc704	ps	plano	fo	47f04f0fd27e78ac	=
+68803be23822979e	vs	tela	rapido	4378caa0f6b487ba	~
 6882d8d0fddefdd5	ps	plano	fo	32d7b6ac9bf02d70	=
 6883fcd0d46279a7	ps	plano	fo	aec88ae33a3c82e9	=
 688efaccaeb69311	vs	plano	f48	7df6c9be5d898863	=
@@ -4551,6 +4590,7 @@
 6bbc43b81d84acd8	ps	plano	rapido	a046e8934365419f	=
 6bbecacc17bc70d1	vs	vertice	normal	2244e0851d572d77	=
 6bc028cbb126e711	vs	plano	rapido	0206694a6b10aa40	=
+6bc691164ef5cd0e	cs	tope16384	rapido	2997737d0b0665c5	=
 6bca39ee4702c068	cs	limpio	rapido	f1fc54c934edaa01	=
 6bccf7d3a1a8bf55	cs	sonda	rapido	c0dc6318913a40f9	=
 6bcf322f394acf6a	ps	plano	rapido	16ce14be38df2ddd	=
@@ -4576,6 +4616,7 @@
 6c4466179f6237d4	vs	plano	fo	9f53a6862b7e0e6b	=
 6c4c084c754681a4	vs	vertice	normal	941bbede99bf995f	=
 6c4cbb0d9f410342	ps	plano	rapido	b587f376a0bab050	=
+6c6101d73f884889	vs	tela	rapido	fc4fb0db512067cf	~
 6c61cc0d72482a13	ps	plano	rapido	e9a5cd1875936ea5	=
 6c6f0297a47ebc43	vs	plano	rapido	d4d42f980f63b1e8	=
 6c708e63b60b8030	ps	plano	rapido	a0ab5b7a19b67c89	=
@@ -4619,6 +4660,7 @@
 6d82b873310147d1	ps	plano	rapido	bb41ce42a6370a2c	=
 6d892189ecb33022	vs	plano	fo	aa6454fb2f6bcb47	=
 6d937bce3581d635	ps	plano	rapido	45393497f9baf5d8	=
+6d967c577558ca05	vs	tela	rapido	c51aca2ab6205a31	~
 6da59f544afcd90d	vs	plano	rapido	6b0bb0810587d7fb	=
 6db5c68965cc3057	ps	plano	rapido	c79e9c6c74e28d4b	=
 6dcc0584a9e67ae9	ps	plano	rapido	9da8c797f2660219	=
@@ -4659,6 +4701,7 @@
 6e66f41e13658b23	vs	plano	fo	69a11e9712fc1c51	=
 6e70d9da15024393	ps	plano	rapido	2a487486143e632b	=
 6e79874acfd3dd59	cs	hojas	rapido	d3b78dde0cf65ca8	=
+6e7c3057b47377be	vs	tela	rapido	9658c13fce124428	~
 6e8d8b0d0a55c22c	vs	vertice	normal	69ee56a9d8393f17	=
 6e94da14cedf56c6	ps	plano	rapido	7861cd20a7e6ae46	=
 6e94f9e7c78130b8	cs	hojas	rapido	ab5d6e288937e97c	=
@@ -4754,7 +4797,7 @@
 70d36f4e0dc7b607	vs	plano	rapido	0ef9f37aea4da7b3	=
 70d37fa10f0834ee	ps	plano	fo	8200b7893366646b	=
 70eb35bcf5b085cb	ps	plano	rapido	7e454aa6710a6610	=
-70ec0016da89ce4f	vs	plano	o	edb9debbb54a0d14	=
+70ec0016da89ce4f	vs	tela	o	1355de3c36950913	~
 70f1f0ebe2155638	cs	plano	rapido	861f4e62885635ea	=
 70f8568719810874	cs	plano	rapido	7fa6f87cb1efe27c	=
 70f9ab908e8b41e8	vs	vertice	normal	ae839a7c8f86ce42	=
@@ -4893,6 +4936,7 @@
 73f646b30d90fd57	ps	plano	fo	02e9b38480a26bad	=
 73fa06ebbcbae4e7	ps	plano	rapido	980fc926d70534dc	=
 7406466f8287d421	vs	plano	rapido	b0c2adf8a0b7f111	=
+740861389ac38c93	vs	tela	rapido	99df374b76c020e8	~
 740fbed8a03f9392	ps	plano	rapido	82de808016b4c0fa	=
 740ffc875d76b8c5	cs	plano	rapido	67a10a3e9a883a0a	=
 742465f6c6731025	ps	plano	fo	860ffebc3b879120	=
@@ -4913,8 +4957,10 @@
 747e3ae06ed298f3	ps	plano	rapido	8898612a5b6aae4e	=
 747ea4fc13820950	vs	plano	rapido	3b00483282e15483	=
 7480475a75d32183	cs	plano	rapido	bc1333c65cdea8df	=
+74806f22d1616f60	vs	tela	rapido	fd64b9089fb4995b	~
 7488dab49e042090	ps	plano	fo	071fe8c03ddcad18	=
 748c386ff46b1ca8	vs	plano	rapido	22d792c06f2a6398	=
+7491f1d2ed8717de	vs	tela	rapido	80c60727782ec616	~
 749c234b44fb959d	ps	plano	rapido	a99f276186011e3d	=
 74a006f0005b2f7a	ps	plano	fo	fac35a7bad592bcd	=
 74a189834efd6177	vs	vertice	normal	15fcc9c59ace22a2	=
@@ -4924,6 +4970,7 @@
 74b0712b0bd5b670	ps	plano	fo	84a867e77b4c8d90	=
 74c284915b728ed4	cs	limpio	rapido	593ed0f2d11bdde1	=
 74c30cd1554f9428	cs	hojas	rapido	d777ea2f0011f23e	=
+74c4b2b59fc501ba	vs	tela	rapido	55903c718baf15f3	~
 74c51799bb546c9f	ps	plano	rapido	eedff5826e657186	=
 74c65551bfee0ba0	vs	plano	rapido	5aafea14fb30dade	=
 74cb62d5cc0245d4	vs	plano	rapido	89cfd815a3baeea4	=
@@ -4949,7 +4996,7 @@
 754740a4862dd2d4	vs	plano	rapido	93e58a6054d96bb1	=
 7548c464a4a8da7a	vs	plano	rapido	7635b669fe4aadc4	=
 75494a96126eeb15	vs	plano	fo	61a17e3a77c8e4c1	=
-754cd13c3b32da8a	vs	plano	f48	217bdd766d8daa50	=
+754cd13c3b32da8a	vs	tela	f48	98b234225d5fde83	~
 754d01410308b96f	ps	plano	rapido	c8038f3ff9f406da	=
 754e93cea40fbdba	ps	plano	fo	ec083c1005644903	=
 7553b69fcf5d3bfc	ps	plano	fo	853c6a46847a661d	=
@@ -5038,6 +5085,7 @@
 77b09f74eef1e304	vs	plano	rapido	e84f0a3b5ba8fac9	=
 77b237f8dae6fdf0	ps	plano	rapido	a45cde59c3ce223c	=
 77b933498ba2a62f	vs	plano	rapido	f54149c1594a598f	=
+77c4bfc0d562c310	cs	tope16384	rapido	5c8e3e6196c6a709	=
 77d1924d75c828c0	ps	plano	rapido	56cc410649c60a9c	=
 77d84889bb54e7c8	vs	plano	rapido	925a4757221f15d8	=
 77dc4efbf3158ac3	ps	plano	rapido	36aafbdfaeb59ddb	=
@@ -5053,6 +5101,7 @@
 780b35aa7a5cf5ba	vs	plano	rapido	42b793e2bb2a65bb	=
 780cf1113d5ffa5c	ps	plano	fo	1306cd0f72b7c3b5	=
 780dfb15a19249a7	vs	vertice	normal	96e3fdcbc1e89c02	=
+78148326dc2b8db6	vs	tela	rapido	1685045a0b0a601b	~
 7817bfcc393deca8	cs	hojas	rapido	2c7251b9c7005e99	=
 7819aabac4db9b9d	vs	plano	fo	8796aecc7ca0f083	=
 7819f3383f7ba7f8	vs	plano	o	a9fb289da8a99317	=
@@ -5061,7 +5110,7 @@
 78362af6f173c4c4	ps	plano	fo	36dc7e8bf3064b81	=
 78369c90473f7bff	vs	plano	rapido	e72fb77ccfcfc7a9	=
 7848259ef85cca28	vs	plano	f48	eae2a9e8dbc715bd	=
-785b5fcc410b7d85	vs	vertice	normal	4d9f9749c0349a21	=
+785b5fcc410b7d85	vs	telavertice	normal	d09ab2b92ee8f40b	~
 785e52c05a7f9436	ps	plano	rapido	dc71dd00c3a83858	=
 7860ab4a2aa7a96a	ps	plano	fo	b80a1047eadc9e72	=
 78622742926be0ae	ps	plano	rapido	da10a419f1b5a6cc	=
@@ -5073,9 +5122,10 @@
 787f45f6b3524f5a	vs	plano	rapido	7e086a958d3679c2	=
 789c1242bab9a37b	vs	plano	fo	67a83083fbf7847c	=
 78b503425fa39820	cs	plano	rapido	8002a9932d2fac24	=
-78b562db155079bb	vs	vertice	normal	9b69831f49d7eac5	=
+78b562db155079bb	vs	telavertice	normal	2ace8536746d01b6	~
 78bb3e0a8e7471a3	cs	limpio	rapido	6c9b5b0838ec4356	=
 78bb45d38ef52c92	cs	sonda	rapido	dcb8f249a78a082a	=
+78c083d039cfdfd6	vs	tela	rapido	23f1fbfebccbb313	~
 78d2301d36b5bd6a	vs	vertice	normal	66179d321dc9eeb9	~
 78de62829ea227c7	ps	plano	rapido	37da5ddc70c274d6	=
 78e77b1fe4385c50	vs	plano	fo	7b116e6e14294efc	=
@@ -5252,6 +5302,7 @@
 7d2a4e2233a1a054	ps	plano	rapido	51527958e9328851	=
 7d32abfd561bc5f5	vs	plano	rapido	0b06db647e07daf0	=
 7d341f1fd78479a2	vs	vertice	normal	a5d4ac3244d0b358	=
+7d3795209a25d065	vs	tela	rapido	511c59b15186bd97	~
 7d402570ddbba3a1	vs	plano	rapido	c43b68166dbd8633	=
 7d403aa04c569991	ps	plano	fo	fed9edd6cb2ac872	=
 7d44186f44a2bd1a	vs	vertice	normal	2cc549806448e090	=
@@ -5264,7 +5315,7 @@
 7d5f6adefa26d3a7	vs	vertice	normal	0d751fe4fb61070a	=
 7d5f72d617cb0dc7	ps	plano	fo	59f99989b6736cbd	=
 7d6fd5973ae7ced6	vs	vertice	normal	001b11fc77c60242	=
-7d7037a6c816b5dd	vs	plano	rapido	e74c24390c52065b	=
+7d7037a6c816b5dd	vs	tela	rapido	8033ae5e283f23d8	~
 7d74540f469d54a7	ps	plano	rapido	240d4f66e5d23914	=
 7d7d20ccc5ff7b11	ps	plano	fo	7f92777766366049	=
 7d7de318183f25ab	vs	plano	fo	0e8444a401abd898	=
@@ -5278,7 +5329,7 @@
 7dbd2c5acf94ed1a	cs	limpio	rapido	288598a46ec2ddee	=
 7dbd31f8f854ad93	ps	plano	o	8d28843bf42ecc28	=
 7dc55d857ae9f53e	ps	plano	rapido	e2bdec0620b1e35d	=
-7dcf3fc1179216db	vs	vertice	normal	94a5c534990c426f	=
+7dcf3fc1179216db	vs	telavertice	normal	73062c7006eb826e	~
 7dd90721f0b6edab	vs	plano	fo	98808aa85977b1e5	=
 7de9cb79234de635	vs	vertice	normal	901a62d383fdd9b0	=
 7deee7a0045eae22	vs	plano	fo	31b24b46cea4fa08	=
@@ -5296,12 +5347,14 @@
 7e3f0a396e6cd4a4	ps	plano	fo	da0af7325e6d7fb4	=
 7e46daf0ab01608b	cs	plano	rapido	df04045fd6b696ec	=
 7e4dfddeefcea31d	ps	plano	fo	043fe5f915ba43c6	=
+7e52a63e14ea7675	vs	tela	rapido	fb9e808e52664acb	~
 7e639e4cd65def2b	vs	plano	f48	c140ef78bb5cb1a8	=
 7e648985df080c4a	ps	plano	rapido	754a60999377f917	=
 7e68c403294a10b2	ps	plano	o	fb6437a00b318207	=
 7e6aeb80d373638c	cs	plano	rapido	a8f916fcdbb660e9	=
 7e732d697c02776e	ps	plano	rapido	01c98414e192513d	=
 7e77c9672d4a1a8a	vs	plano	f80	db7d15a68831fd4f	=
+7e7d16a552aeceab	vs	tela	rapido	b8196201417c805b	~
 7e7d37fc01af31a0	ps	plano	f112	cfd974182b14ffad	=
 7e82cccd39ac4169	ps	plano	rapido	30b4df5f518f9f1c	=
 7e8433cef58086fb	ps	plano	fo	a83419edef26b942	=
@@ -5317,7 +5370,7 @@
 7ed7076dfc7bad22	ps	plano	rapido	6f684cc8ff45302a	=
 7edeb966083127ac	ps	plano	rapido	3ee2ad75b5abadec	=
 7ee8e45d9843e688	vs	vertice	normal	1140c4361cb40465	=
-7ef1a6101e157b8e	vs	plano	rapido	3e18dcc4ce8e9ea2	=
+7ef1a6101e157b8e	vs	tela	rapido	5251485f84c07827	~
 7ef92b3cef3ffd52	ps	plano	rapido	392a8371ca9a929f	=
 7efe525b87c7de83	vs	plano	rapido	720203fbc51e1359	=
 7f0c7d09bca38025	vs	plano	p48	f35e3961ce8dbb65	=
@@ -5503,7 +5556,7 @@
 83774444a9fec304	ps	plano	rapido	81d5054a549b0c1f	=
 837996254808bc96	vs	plano	rapido	c8d19f690c1b2c9d	=
 837ab9dcbbcf66d2	ps	plano	rapido	c58509cfd5880050	=
-837da600cc5bdf72	vs	plano	rapido	25c3418e1c8234ac	=
+837da600cc5bdf72	vs	tela	rapido	26780c5098bccd9b	~
 837e1495360165a4	vs	plano	rapido	f9e8c0c7da8f4344	=
 837fa4cd609b25f1	ps	plano	fo	10ec6b511d75d67d	=
 838ab3c9854f5185	ps	plano	fo	d88c9ab40154518b	=
@@ -5551,9 +5604,9 @@
 84bbe713f8fe5d76	ps	plano	fo	41ef58cec584c588	=
 84c3c536fad43e2b	vs	plano	o	251a13147d3b61b2	=
 84cee54431e5864b	cs	plano	rapido	6f4f9848ef98137b	=
-84d2b2bccaec5d70	vs	plano	rapido	95a601c0a7275947	=
+84d2b2bccaec5d70	vs	tela	rapido	9658c13fce124428	~
 84e2311d9c301238	vs	plano	f48	691edf86874b2dd5	=
-84e2eac467770a4f	vs	plano	o	ee1d226c91577e66	=
+84e2eac467770a4f	vs	tela	o	71127cf90c16ac71	~
 84e45b27aa52e8d3	vs	vertice	normal	f7df762ebee7ed9b	=
 84e819851f495fe8	vs	plano	rapido	9712c81c878414eb	=
 84f6ee54ce58deaf	vs	plano	rapido	40328fef1ab98231	=
@@ -5565,7 +5618,7 @@
 850705e63a4ae656	ps	plano	fo	8369bb1abf4e6547	=
 850c253ad1cb919a	vs	plano	rapido	0e930d9a3384553b	=
 850c56c6f6252083	ps	plano	rapido	4502a4b090115f19	=
-850dee908e32616f	vs	vertice	normal	fe9a0c4cc407ad1b	=
+850dee908e32616f	vs	telavertice	normal	52dc1de48c992b75	~
 8512ec9921ed0d66	cs	limpio	rapido	0213e1689651cad6	=
 8514c18da7a04f5f	vs	vertice	normal	8b6d124120ee5e7f	=
 8517728aa6ba72cd	vs	plano	rapido	5d77f008e7d8ca6c	=
@@ -5627,7 +5680,7 @@
 869801afd1938c30	ps	plano	f96	360bcd636de70ad2	=
 86b1c02378b9788a	vs	plano	rapido	9de6a68048cf7a08	=
 86b319941978019f	vs	plano	fo	88e5ea62b3e608a3	=
-86c334c437f15552	vs	vertice	normal	a45862f3dcf5f4e5	~
+86c334c437f15552	vs	telavertice	normal	c8f8983faddf264d	~
 86c7200c795dc5fa	ps	plano	rapido	f0af4d5b8942736c	=
 86ccf4ef78810ec4	vs	vertice	normal	6e3404f652fa6e28	=
 86d652c63b8bc7d5	vs	vertice	normal	1a7647c8ad85d733	=
@@ -5695,7 +5748,7 @@
 889fc6c43e7934e6	vs	plano	f48	6e9ec152901074b7	=
 88a16e07017bd8dd	vs	plano	o	49a49c6fcb2ce2f4	=
 88a2b37303b5ad06	cs	plano	rapido	656704d477b27f1d	=
-88a7f3b2ea1af2bb	vs	vertice	normal	8edcc7db76cf81b3	=
+88a7f3b2ea1af2bb	vs	telavertice	normal	2b545c75cce1b9a9	~
 88ad7608996cac4a	cs	hojas	rapido	69d4a04b793009e7	=
 88ba2b75787af091	vs	plano	rapido	59ce29f9e9bbe8d4	=
 88ba969baa586b4c	vs	plano	rapido	900395495f4dfe37	=
@@ -5742,9 +5795,11 @@
 89b8506243c97ed8	ps	plano	fo	bd87490b9b0b9f11	=
 89ba2658553379ff	ps	plano	rapido	81030a28b5f68a0b	=
 89c35e96f8b472ed	vs	plano	rapido	0b5b793d7b458057	=
+89cee02caf34e115	vs	tela	rapido	a16d18e0c12f38ea	~
 89e8bbbd9db125e8	ps	plano	fo	52892344cf53536e	=
 89e998b8751827bc	vs	plano	rapido	ec8fa6039cc6c20e	=
 89edc87fb7eff471	ps	plano	fo	1164d63ef4752d75	=
+89ef3cebb2319783	vs	tela	rapido	26780c5098bccd9b	~
 89efb2cd1541d060	ps	plano	fo	449d1d87a8606556	=
 89f69f387c0488d8	vs	vertice	normal	1ea525cb04c05565	=
 89fbcaf1215ce463	cs	sonda	rapido	5ffb897912cd7f66	=
@@ -5849,10 +5904,12 @@
 8ca3e02ae1dc09b9	ps	plano	rapido	27126153c4018b69	=
 8ca42c66fe74e1a9	ps	plano	fo	33079a42dbb81c98	=
 8ca948af51d8db0f	ps	plano	rapido	a3722808d37e92aa	=
+8cab8112cc7d79ec	ps	plano	rapido	2ce861977f2ffe5c	~
 8cb611b4fe9900bd	vs	plano	rapido	ab4c43e7314ea779	=
 8cb99c6f388bfe41	cs	plano	rapido	844979439eb0dcfc	=
 8cb9dbaa4c6696f9	ps	plano	rapido	32dc507a576c8585	=
 8cd3a9e67c5f5686	vs	plano	rapido	95485d78650f8507	=
+8cd9b76471805ba2	cs	tope16384	rapido	571dacd6ef1dcf64	=
 8cddb1b1dc53056a	cs	limpio	rapido	db9102ce87bd7f08	=
 8cdf3ad9ad600dbf	ps	plano	fo	62b335735e0ee9f9	=
 8cf95cc1105ac0a7	vs	plano	rapido	684589756926b223	=
@@ -6026,6 +6083,7 @@
 90bc1f83a11fc210	ps	plano	rapido	6617c8f323283b55	=
 90be254a3246dc6e	ps	plano	fo	e12177f4f81a3135	=
 90c6a558662f19bf	vs	plano	fo	ec0e5e5ada777e05	=
+90c7de8d352a1650	ps	plano	rapido	e844ee3abf6bce8a	~
 90c83e15deb54cda	vs	plano	fo	df9b7d93b782615e	=
 90cae234511deaae	ps	plano	rapido	44ad2181b587ae71	=
 90cffe813770e335	vs	plano	rapido	580409b9ae505cef	=
@@ -6086,7 +6144,7 @@
 91e5998874f57810	vs	plano	rapido	cb545f3b26b1bb50	=
 91ec59a6e3111d81	vs	plano	rapido	9216bf3f0dee0c13	=
 92016eb2f85ead8a	ps	plano	fo	0ce5dfe0cd9c4d78	=
-920212a4cd98cbb0	vs	vertice	normal	c773648b88739de6	=
+920212a4cd98cbb0	vs	telavertice	normal	d22b5007886e9c14	~
 9207166196da4d8c	vs	plano	f48	e7588a2cf207d7b4	=
 920ce522f4a14c26	vs	plano	o	9f1292a5e9df077d	=
 92116a5c557befa0	ps	plano	o	a4b48f6dce0a95c1	=
@@ -6137,7 +6195,7 @@
 931227e6d9cb59d0	vs	plano	fo	efccfdf89ab6511f	=
 9312d9040325620a	vs	plano	fo	67379d224d94fef5	=
 931ffd37435aaa90	cs	plano	rapido	9a92cd082ef8a1e6	=
-9323ae5d662fee27	vs	vertice	normal	aebd7d8155f0d37a	=
+9323ae5d662fee27	vs	telavertice	normal	e562371a3b8699a8	~
 932886c15df96734	ps	plano	fo	39c6ac8f47f00265	=
 9329010e972e33a8	vs	plano	rapido	eac3ab8b4fd4efe6	=
 9335850f9a2fa47a	ps	plano	rapido	cdd8abb5caee6e9f	=
@@ -6186,6 +6244,7 @@
 9416006299a6d554	ps	plano	rapido	fbc7722eebd4afb2	=
 941650a5eb5ee9b7	vs	plano	fo	fe78e777c6778759	=
 942264a5206b8bea	vs	vertice	normal	5ca8c6c47660b875	=
+9423292c460d6eae	vs	tela	rapido	0bf440ce5708adf7	~
 94255b407344883f	cs	plano	rapido	79522ff059fc9962	=
 942c9efa47465da3	cs	plano	rapido	cd5cdbc005a973cf	=
 9434b67d08f2a721	ps	plano	rapido	28f3374151766cae	=
@@ -6194,6 +6253,7 @@
 943d8c0ece545cc8	ps	plano	rapido	0f1bb2199c6f6b64	=
 9440cbd6ccaa7469	cs	plano	rapido	a05966953a8a4132	=
 94456080618fe5fd	vs	plano	rapido	407f8618a9bca544	=
+9445fd26de1d4ccc	vs	tela	rapido	b51e6c5867b89a77	~
 9460f0db0593492c	ps	plano	rapido	088ea8b7313cf920	=
 946e7a7485eeace8	vs	plano	fo	34d1226b289930dc	=
 9473ecd04ce47548	vs	plano	fo	9297ca3d76b9519e	=
@@ -6202,7 +6262,7 @@
 9475c349c8d4a44a	vs	plano	rapido	9300d58eb29f3a9b	=
 9479201cab6fa951	vs	vertice	normal	7fc4d5c0b5568b50	=
 947cabe3e82abe02	ps	plano	f96	bd938e2ceaa785a8	=
-947e8cc50eede421	vs	plano	rapido	f571e2453f575ab0	=
+947e8cc50eede421	vs	tela	rapido	54ab8928e98adadf	~
 947e92d6cbbee7ce	cs	plano	rapido	9220fcb97790d609	=
 948e299daa8e9fbc	vs	vertice	normal	023f264ee4202a28	=
 948f22318814b6bb	ps	plano	fo	9bf18b7f4da3fc4b	=
@@ -6212,14 +6272,14 @@
 94b17259d30ffa7d	ps	plano	rapido	50adea73cfc484ac	=
 94b4180d9d5e439b	vs	plano	rapido	5e6caf61c8893e3d	=
 94b81ab7c98a40d0	ps	plano	f112	bc5809d725ee3a75	=
-94bc408f16033477	vs	vertice	normal	997d17e77df43fff	=
+94bc408f16033477	vs	telavertice	normal	602b361b82905cb8	~
 94caedb69c837ef0	vs	plano	rapido	ed2c2f8cfc42dbc1	=
 94ce6d1718b6738e	vs	plano	rapido	c0466a52aaa9fbb8	=
 94d092fe9c08a332	ps	plano	f96	81b45e682dbba377	=
 94d0ccd15e513459	ps	plano	rapido	9f9c6f58d9d0b2b1	=
 94f94a4e484900b4	ps	plano	rapido	083afbd7f1af2dfa	=
 94fc96e90f7a8541	ps	plano	rapido	4ec9c3891e2058eb	=
-9505901b92ceaed0	vs	vertice	normal	7a9057b52e6628ec	~
+9505901b92ceaed0	vs	telavertice	normal	b03685624257f8e1	~
 950b7d3410389112	vs	plano	rapido	efbacee716b48b29	=
 950cd38a6ba61695	ps	plano	rapido	6cb0e0be577706c8	=
 951288463e1166f0	ps	plano	fo	3d3764343e0e2558	=
@@ -6248,6 +6308,7 @@
 9595e555b0c815cb	vs	plano	rapido	cc13f8ffe7433539	=
 9598eb1983ec32f2	ps	plano	rapido	5e9ed35ca13f6eec	=
 959e6e559c5100aa	vs	plano	fo	2113afa6deed5407	=
+95a0a5a43d91d4d6	vs	tela	rapido	e7567da0ebf081e8	~
 95ad64e5ade63780	vs	vertice	normal	5885a256e9641966	=
 95ad6b814fd92b29	ps	plano	rapido	5fe79ea239b6a50b	=
 95ba7292fc6d0b28	cs	plano	rapido	e9a7be4d542c8ccd	=
@@ -6387,7 +6448,7 @@
 98a4ea051410895e	ps	plano	fo	a790a37dfc999801	=
 98b0c10459a2fea6	vs	plano	rapido	d98cf45c88ce257a	=
 98b4838051db931b	vs	plano	p48	4537c33b5f9de0dd	=
-98b663f85f2ae033	vs	vertice	normal	3acb7e274be5ab8f	=
+98b663f85f2ae033	vs	telavertice	normal	a61cddc659a47363	~
 98b7e0d7f1149465	vs	plano	rapido	a34866aae1639742	=
 98c58d66e2af9a58	cs	plano	rapido	3de96e74d4907a3e	=
 98c750a8e0bd6403	ps	plano	rapido	f65a0db75340b2cd	=
@@ -6648,7 +6709,7 @@
 9e99973b392bab9d	vs	plano	fo	6c4ab91bf241d10d	=
 9ea6b340abdfbef6	ps	plano	rapido	a45384643d895ad2	=
 9eb2821133d5e0b4	ps	plano	o	7248a94e2a3b6aba	=
-9eb28c3d07ce9f7e	vs	plano	o	5f0d42ac1afcf416	=
+9eb28c3d07ce9f7e	vs	tela	o	12bb95fd540d7172	~
 9eb3643f8c55b199	vs	plano	rapido	42f07a5e4722556d	=
 9ec47add9b7f121c	vs	plano	rapido	067de55e394ec9a2	=
 9ec6aed9d1c563fe	vs	plano	rapido	7794289e153bd0d2	=
@@ -6689,6 +6750,7 @@
 9fe5d857875d3ea5	vs	plano	f48	14554305980c3018	=
 9fe91dac467b2530	vs	plano	fo	07dbbd8eda136490	=
 9fec2a7be1f3c4d8	vs	plano	rapido	1dc2a5733d105dc7	=
+9fefd0295d2d9fe9	vs	tela	rapido	99df374b76c020e8	~
 9ff1df0afd48dafa	cs	limpio	rapido	dbc1099344bfc4e3	=
 9ff4c15c6f8ffacb	cs	limpio	rapido	c73251b7c5b9a5db	=
 9ffe5ac6840fa023	vs	plano	fo	67d7f434ae494ffb	=
@@ -6855,7 +6917,7 @@ a36f5a00b2953d03	ps	plano	fo	09e98dff0c00d76c	=
 a36f87830f744e7f	cs	plano	rapido	359af7c3b72ca233	=
 a371d1ff0ced9314	ps	plano	rapido	be9d2273025b343f	=
 a37713d893c53a4a	vs	plano	rapido	7adee026d4c12ef5	=
-a377619e75e57d7e	vs	vertice	normal	85181435c92e52ff	=
+a377619e75e57d7e	vs	telavertice	normal	c029e25c860bf10e	~
 a37d5e7e0180d43c	ps	plano	rapido	b6795776c08bd58e	=
 a3808206afc33680	vs	plano	f48	cef22faf47bc96c9	=
 a387970e249ebde1	vs	plano	rapido	150d2f1b0aec2be8	=
@@ -6945,6 +7007,7 @@ a5a1a79b8f36368e	vs	vertice	normal	447fc5fd31482d8d	=
 a5a4c9d473790c85	vs	plano	rapido	0dbba2c68a9542e4	=
 a5a895cc53bc3cf5	vs	plano	rapido	da98768b51d79061	=
 a5b1bd74e47458d7	vs	plano	fo	fb72df3ca03e2d4f	=
+a5b78fceea1201c5	vs	plano	rapido	d29d68f068353d54	~
 a5bd94891b8fb2bf	ps	plano	fo	f9a8e66baf51e3b5	=
 a5d3aa3fe43344d8	ps	plano	rapido	12236694865b4f71	=
 a5d5f610313897c2	vs	plano	fo	81fe53466cd2211f	=
@@ -7325,7 +7388,7 @@ ae71cf1438ce960e	ps	plano	rapido	fc7d4bffd2283e8b	=
 ae759f844bd1e421	vs	plano	rapido	929e59cfcc7bc4eb	=
 ae8ebe83c07790f8	vs	plano	rapido	b5842bea5bdb692d	=
 ae90610b354eda74	ps	plano	rapido	f3b71ad837da72bf	=
-ae9157773be29c12	vs	vertice	normal	95572d25a99ea946	~
+ae9157773be29c12	vs	telavertice	normal	33a6f29182659d2f	~
 ae94f3b8d61e2ed9	vs	plano	rapido	429f4f3e1aa03307	=
 ae9996309f270a96	vs	plano	rapido	8f539f5b27f64448	=
 ae9fc29d0fd2f6d9	ps	plano	rapido	3043977a55595ceb	=
@@ -7585,7 +7648,7 @@ b46a0c4b417a2cc7	ps	plano	fo	8971129f9764b5cf	=
 b46f8e5fb9a474a6	ps	plano	rapido	fbb786d3c3f9b638	=
 b4704b2df743c1d7	vs	plano	rapido	df329fc557ee0a25	=
 b48484282eeb3c40	ps	plano	fo	ae96d475235ae819	=
-b484f637cffd74ca	vs	plano	rapido	9f6fab621bd529dd	=
+b484f637cffd74ca	vs	tela	rapido	970ab120d9919a39	~
 b488f98e2265146e	vs	plano	rapido	9ff59660a2f85090	=
 b489eb834e0a0b65	ps	plano	rapido	63f2617d3de1ad87	=
 b4912e54af2b440f	ps	plano	rapido	616fbfc9047863d0	=
@@ -7823,7 +7886,7 @@ b9b9bcabd8ffb1d8	ps	plano	rapido	dcbc0b27500ba74a	=
 b9c1a507c34d6890	cs	plano	rapido	00311ca17c5d9719	=
 b9c40df56bee230d	cs	plano	rapido	3168f76536a63ac6	=
 b9d14ef9e90be3d1	ps	plano	rapido	8d1c30240851e41e	=
-b9e36a045edf3df9	vs	plano	rapido	b87e811806e5a31b	=
+b9e36a045edf3df9	vs	tela	rapido	c51aca2ab6205a31	~
 b9ef043d1aad5e45	ps	plano	rapido	b025e5727e017ff3	=
 b9f0b0957f0a8bfa	ps	plano	rapido	b20eadb5b4f2d00b	=
 b9f7192d06c801ed	vs	plano	rapido	d4fc43cc820a4c06	=
@@ -7831,6 +7894,7 @@ b9f7d21ba3591c29	ps	plano	rapido	a68ddc5c469ae49d	=
 b9ff1753ce8fbb8a	vs	plano	fo	4338c6fd8bd6aa53	=
 ba0091af12c935bf	vs	plano	rapido	1e96348b9af5d401	=
 ba018778d62948b2	ps	plano	rapido	f3cd72f58de1898a	=
+ba01d4973914b1af	vs	tela	rapido	b896d15010b2eb11	~
 ba086bf4f8c20876	ps	plano	fo	bd9c30959d52b127	=
 ba0eed84594116a7	vs	plano	fo	a3ad2edd39de978b	=
 ba17fdeae81df7cc	ps	plano	rapido	2c628645c3e6d52b	=
@@ -7906,6 +7970,7 @@ bbd68ee9451fbd93	ps	plano	rapido	cf7d1057cdff5256	=
 bbde307c2f3239ac	ps	plano	rapido	ab023b68bbcf5523	=
 bbe4b15c464bb439	ps	plano	rapido	79f6fc0730e57c6b	=
 bbec88c9a94348a3	ps	plano	rapido	0d1fa0f54a0099b5	=
+bbee02a0e8c6034d	vs	tela	rapido	c94dddfe08e1503b	~
 bbf3c2f77649ae83	ps	plano	rapido	3784f5d1b02a5164	=
 bc0d1d98d4aef12e	ps	plano	rapido	3452865bd1e69ded	=
 bc0fbe9191412139	vs	plano	fo	33a9863efed48e30	=
@@ -7946,7 +8011,7 @@ bd0c83f4759e7653	ps	plano	rapido	1d790dd738cb3684	=
 bd1011ecb0e346db	ps	plano	o	3934b7c4fdc0df28	=
 bd133b0924682516	ps	plano	rapido	f8b88621689776f7	=
 bd15363ecf2cc38f	vs	plano	fo	be381ecf9fe9796c	=
-bd20b0fa4f40d41f	vs	plano	rapido	4a33efe1aa960e22	=
+bd20b0fa4f40d41f	vs	tela	rapido	d5b2b2f5841d4bf7	~
 bd24e4f2fdb90af2	ps	plano	o	9055b3ab949e5c1f	=
 bd28ee547e33b31a	ps	plano	rapido	512886ccb01084a9	=
 bd487cb3ab14860d	ps	plano	fo	3812a0b3058cb0e5	=
@@ -7955,7 +8020,7 @@ bd50c79e00215c63	ps	plano	rapido	c4c4e9989d3b7102	=
 bd512355b60d94f0	vs	plano	rapido	fda1032b06a53d82	=
 bd537766a7b6eea2	vs	plano	rapido	69d2d64627fbff5d	=
 bd5e5de5edb88960	vs	vertice	normal	3931d0968311cf29	=
-bd645b9b94d3eb1b	vs	plano	fo	c2a9be3a19b4dadd	=
+bd645b9b94d3eb1b	vs	tela	fo	cfe56d2e42840bf4	~
 bd68d84795ff4ea5	vs	plano	rapido	6ecae13dbf1958df	=
 bd68e967aae1a960	vs	plano	fo	d7108d7297cca763	=
 bd7193599471c6c0	vs	plano	rapido	72ab939d34cc524f	=
@@ -7965,6 +8030,7 @@ bd81c62ff89819f7	vs	plano	rapido	5a065856406edcb4	=
 bd82540ebbbbdbaa	ps	plano	fo	92fff80b6950755c	=
 bd85f0841a6ea8b7	vs	plano	rapido	9d2a7f855e19878b	=
 bd887a2604d0fe32	ps	plano	p96	21f943aaedc8f1eb	=
+bd8af9e1ca813ebb	vs	tela	rapido	d379b6aaa818bfbc	~
 bd8eab5e0eedecc1	vs	plano	rapido	fc21dd11592d1998	=
 bd912ee9bfc74c39	vs	plano	rapido	a79de7cd8c581e2e	=
 bd9b5e49502c1cc7	vs	plano	rapido	3a6707556f1fe1f8	=
@@ -7972,7 +8038,7 @@ bd9d704f88ef860b	ps	plano	fo	0285ab68c16e69dd	=
 bdaa54a15cee5873	vs	plano	rapido	4015fdef14f85084	=
 bdaf17d919813c74	vs	plano	rapido	b4500b98f33370c4	=
 bdb2830717bd3e51	vs	vertice	normal	683b2a0941762eb3	=
-bdbfcbd0a787b058	vs	plano	rapido	9e0fffadef0039fc	=
+bdbfcbd0a787b058	vs	tela	rapido	76fd58f0097e7000	~
 bdc03c2561a6f998	vs	plano	rapido	0d327a8e608996f8	=
 bdc3ce44c84ca42e	vs	plano	fo	1ba905efe0a1ad8f	=
 bdc9258e8c44a06f	ps	plano	rapido	18ee38be7575f662	=
@@ -8028,6 +8094,7 @@ bee10e354b0a8c0a	ps	plano	o	69be17065cce1bbe	=
 beea7fe0e3e208de	ps	plano	normal	549ae7ba1f85c081	=
 bef417fadbdc8c60	ps	plano	rapido	b7681905adba91d3	=
 beff7ba77b216691	cs	plano	rapido	6aece5708862d5be	=
+bf1670a8564982ea	vs	tela	rapido	970ab120d9919a39	~
 bf2ed5fc1fee98a9	vs	plano	rapido	019f52c78683416d	=
 bf4b0da770e5a78f	vs	plano	rapido	445194ee2c701650	=
 bf5538f51028b8b2	cs	sonda	rapido	bd774761dfea05ff	=
@@ -8036,7 +8103,7 @@ bf5f89916a91bc64	cs	plano	rapido	802e9f4c88ff0c00	=
 bf617acc6db08a2c	vs	plano	rapido	55a074cc1adacfe9	=
 bf657ca36014134f	vs	vertice	normal	e583dfcc0551b305	~
 bf70d319369c3f08	vs	vertice	normal	e09305e55bbfc2af	=
-bf71c5b1dfcd2862	vs	vertice	normal	33f6b23499cfa2e4	=
+bf71c5b1dfcd2862	vs	telavertice	normal	f7fc61ed3157cfbe	~
 bf7d48698e2fb3a3	vs	plano	rapido	3ccdfa85a12d5017	=
 bf84ef4102900a48	cs	limpio	rapido	c4c23a24cd8fd9f4	=
 bf85796fcd48f07f	ps	plano	rapido	8fc07341bbf083fa	=
@@ -8263,7 +8330,7 @@ c5289073f90aba28	ps	plano	fo	e84cfccd34f95988	=
 c52c19421eed998d	vs	plano	o	7636135afaafb0be	=
 c5328ccda9bcad6c	cs	hojas	rapido	b156cd67525b9cbb	=
 c538cab6c1b15123	vs	plano	rapido	81511067c0dce1ae	=
-c541bf43ff31aece	vs	plano	rapido	828b8172d704ea8f	=
+c541bf43ff31aece	vs	tela	rapido	5c000a9322d602df	~
 c5451b4528b141b8	ps	plano	rapido	f039537f2263a5bd	=
 c54c3e278477e558	ps	plano	rapido	6a7413f51b6e6f5a	=
 c54f874157300749	vs	plano	fo	d648917d0151365e	=
@@ -8279,6 +8346,7 @@ c56b7abeca233a15	cs	hojas	rapido	c01a965fd96a1222	=
 c56d8ca9eb32f9cc	vs	plano	rapido	92d7a1c2129de54b	=
 c56d958147f5abd3	ps	plano	fo	488d0fb609312706	=
 c5707cfe405f048d	vs	plano	f48	0decdb9d8ce1e528	=
+c593f79c646eb04d	vs	tela	rapido	4da248611e719937	~
 c59b0da0cb7f86d8	ps	plano	fo	864ed8e211bdc18f	=
 c59cb9bac22b5cd9	cs	plano	rapido	50c133e3fc3e221b	=
 c59d87f9d3522e50	ps	plano	fo	99f8aa4b45a6b44b	=
@@ -8384,7 +8452,7 @@ c7a6003eaad8a51f	ps	plano	rapido	d0526f4f5496066c	=
 c7a8362c61618b83	vs	plano	fo	bc2cb5a01140faec	=
 c7a89200c5096374	ps	plano	fo	d16de930c31692fd	=
 c7b165a11093bdf7	ps	plano	rapido	6761fcd8e2008b62	=
-c7b7cb4603925e32	vs	vertice	normal	f414f2f870f276ad	=
+c7b7cb4603925e32	vs	telavertice	normal	0a010efdbaac1a1a	~
 c7b7e1660ce1f876	ps	plano	rapido	9f4e06c5b1a29da0	=
 c7be37759f1214e0	vs	plano	rapido	df0f456b4ca0b9d3	=
 c7c3322459e9d05a	vs	plano	rapido	3cb5f35b2002a8ea	=
@@ -8410,7 +8478,7 @@ c7fd6564709d07c3	ps	plano	f80	7ffd9f4fdb7f84cd	=
 c7fd762a27cc0774	vs	plano	rapido	bc486a948e689420	=
 c7ffaf8f3a4a363f	ps	plano	rapido	fe287f2ed2741105	=
 c803be64e0b5b411	vs	plano	o	c7b379a0c2befae0	=
-c805edaab245a7e7	vs	plano	rapido	dbfacfd39473ee65	=
+c805edaab245a7e7	vs	tela	rapido	9774b2aba2bccc51	~
 c80819d4cab60cb0	vs	plano	rapido	c49f979d7c21beff	=
 c809071656a18aae	vs	plano	rapido	11a31aa1e9288e3a	=
 c80a0ae1a3197ea2	ps	plano	rapido	788165ea866babb7	=
@@ -8575,6 +8643,7 @@ cc0081ab7d614564	vs	plano	fo	1d97ae028e1af7d1	=
 cc02ebe3ec7a204b	ps	plano	rapido	8ac80d6e3124c79c	=
 cc09e6221352b867	ps	plano	rapido	69240170c2c40bed	=
 cc0b05a66736e4e9	ps	plano	rapido	b5a5b29c2062a51d	=
+cc0f7d430f657087	vs	tela	rapido	e0e197fce4f84a4c	~
 cc112acfa396b5d2	vs	plano	rapido	08de06246651c1ef	=
 cc1ac85a13cb0aa4	ps	plano	o	ef6f7a153bf759d6	=
 cc1e2a23cd02e6a6	cs	plano	rapido	90a33ee62e40e354	=
@@ -8653,7 +8722,7 @@ cdb19e6e0363e281	ps	plano	fo	3ee9976f972d2481	=
 cdb6c17a4861fd69	vs	plano	fo	fb0482eb17aaf458	=
 cdb87bb4dc94f44f	vs	plano	rapido	18763ba0fa0680d0	=
 cdb8f6ed41aa934a	ps	plano	f112	e0680cf510058a2e	=
-cdba5c775106d7c2	vs	plano	rapido	73ca416654fafd00	=
+cdba5c775106d7c2	vs	tela	rapido	e7567da0ebf081e8	~
 cdc1c4b76a92bc5a	ps	plano	rapido	ae0dec2b784a676f	=
 cdc31eb215a8bb9e	cs	plano	rapido	baf4c1ecc0ccd3b4	=
 cdca7cbb077939ed	cs	plano	rapido	d49cf0496c69bf7b	=
@@ -8688,7 +8757,7 @@ ce5e3702c8d8ec86	vs	vertice	normal	6b66f166b35b6a2c	=
 ce6e69acf2d5eaf7	vs	plano	rapido	bb0d6c05980b4bac	=
 ce7369d546e15055	ps	plano	rapido	a031be747c49947d	=
 ce73d27c3b49ba6e	vs	plano	rapido	c4dbf1227d454b4d	=
-ce79042449cdbff6	vs	plano	rapido	73be7fa5a6a01b1b	=
+ce79042449cdbff6	vs	tela	rapido	96df6162bba64e89	~
 ce7e189a1057b160	ps	plano	fo	ca38d705d167b8f2	=
 ce8732086f20456f	vs	plano	rapido	ee2a503daacf243c	=
 ce8fa29f864241c9	vs	plano	rapido	ebb49b773318433f	=
@@ -8712,9 +8781,10 @@ cf00e055f6801a7f	cs	plano	rapido	91db263e5a731073	=
 cf04467527cbcf8f	vs	vertice	normal	1fd9f4e910a84382	~
 cf116d8a1f341a75	ps	plano	rapido	bfe324378964f092	=
 cf12bb88bc1a4388	ps	plano	rapido	66d64a29caf7f783	=
-cf1e41c8e87429d2	vs	vertice	normal	437d915fef14522a	=
-cf2c4d976f81f001	vs	plano	rapido	9fee46f6b9a10364	=
+cf1e41c8e87429d2	vs	telavertice	normal	0d19014f19bba4e6	~
+cf2c4d976f81f001	vs	tela	rapido	d379b6aaa818bfbc	~
 cf311187f3aecc7d	vs	plano	rapido	e9a372f72dbbe12e	=
+cf31c5860e834788	vs	tela	rapido	92b5b241fc9f0b46	~
 cf3d71ecb45a0b78	vs	vertice	normal	9f94c90eac88299b	~
 cf483eeeacaf8fee	vs	plano	rapido	631c71abbb07db43	=
 cf48a53dba7f9323	cs	plano	rapido	a15bb2c27c6febca	=
@@ -8910,6 +8980,7 @@ d395d0637ac01542	vs	plano	fo	6c721559b48bfe2d	=
 d3aee045fcc2f27c	vs	plano	rapido	384189ec15be9f63	=
 d3b240fc155400b7	vs	plano	rapido	8ff3bcabc505266c	=
 d3bcaa28dad87c2b	ps	plano	normal	6184c9290ee5d655	=
+d3bcf79efc5649d9	vs	tela	rapido	98037402da41d328	~
 d3c4f6e4bd553e24	ps	plano	rapido	312ea171922be6c7	=
 d3cbceee6eb32f34	vs	plano	f48	e963c26fdb3e69df	=
 d3ccc2b4fecfeb87	vs	plano	rapido	12b19242222e505b	=
@@ -8923,6 +8994,7 @@ d3f16b518e746fa7	vs	plano	p48	3e85e16289435cd9	=
 d4107232ac26ab89	vs	plano	fo	32f87eb462f52537	=
 d413dcfe79adf79c	cs	limpio	rapido	0b00d7d6f502d55c	=
 d41b0fa1db91eb24	cs	plano	rapido	023b50e705364c82	=
+d41d90f228b0f1e8	vs	tela	rapido	bb858596096a7b0a	~
 d42139acbc29f7c1	ps	plano	fo	802364f5c22f0dc9	=
 d4343d9abc6c493f	vs	plano	rapido	4b3802b61321524f	=
 d4358cc9a8819566	vs	plano	f96	fbd7eaac70e2a9f3	=
@@ -8932,7 +9004,7 @@ d44192091068fa1b	cs	sonda	rapido	c702205d8518c4b6	=
 d44297d0e96a636b	ps	plano	fo	04b0e328e97effea	=
 d4491e09c580a70a	vs	plano	rapido	162dfdb5048c7c6e	=
 d44aa1fd436ead93	vs	vertice	normal	eca4931c199487f9	=
-d44c0ef3039e527a	vs	vertice	normal	fa35dfa4ec459b4c	~
+d44c0ef3039e527a	vs	telavertice	normal	fe8adb557b26153d	~
 d45706efddddfd15	cs	limpio	rapido	9ee4afeb71a40731	=
 d45d14d955ba3811	vs	vertice	normal	c08a28520f53105c	=
 d45e8bb255cf44cc	vs	vertice	normal	5e4929d2592a5d60	~
@@ -8999,6 +9071,7 @@ d5ee893fd56d26da	ps	plano	rapido	fdcfd68c0e6e8c93	=
 d5f00466ea44a4a0	vs	plano	rapido	52ee123a2675684b	=
 d5f837e56116e4b2	cs	limpio	rapido	1fa2a9605a8f0e31	=
 d5fb5a3acd6437ba	ps	plano	rapido	cecb910a07ac10c7	=
+d5fc67d08f0b4b91	vs	tela	rapido	29bed16ae3ef19fa	~
 d600c8b6ab355c25	vs	plano	rapido	842439dbbc43dde4	=
 d602fedaa3e343d1	ps	plano	fo	44de971838d7674d	=
 d6068101b049900b	vs	plano	rapido	e6a72d4bce123a6b	=
@@ -9098,6 +9171,7 @@ d82c8445c1584968	ps	plano	o	d5439cc91be6ba00	=
 d83d5d0c1456225f	vs	vertice	normal	a419d9d9f37356ac	=
 d83ec200232bba06	ps	plano	rapido	907237012e586f47	=
 d8417253d976c110	cs	plano	rapido	78fe13032cbc2409	=
+d8463b9f4cc005be	vs	tela	rapido	8a95f59ce2459f94	~
 d847a418dfa71301	ps	plano	rapido	77f25992ec3d3494	=
 d848008da70a6e76	vs	plano	rapido	1c96b3745a574ac2	=
 d84c31a776915c68	vs	plano	fo	974e03b265ed8374	=
@@ -9171,7 +9245,8 @@ d9fa65f939062305	vs	plano	rapido	b87ed9fe61b34181	=
 d9fc8729db48999e	vs	plano	rapido	154ba20acfeb79ad	=
 d9fc94aa3e668661	ps	plano	rapido	19563029767820fd	=
 d9ffd771e0fdbcc0	vs	plano	fo	ab513f28204295e4	=
-da10f4a200c24a06	vs	vertice	normal	9c666940b2049813	=
+da10f4a200c24a06	vs	telavertice	normal	00c70d2f03f17bd7	~
+da1360ecd07763b3	vs	tela	rapido	76fd58f0097e7000	~
 da1a94ee1839974d	ps	plano	fo	afa0b25f19af4e20	=
 da1ba2cc5b63babd	vs	plano	rapido	407598fc873f263b	=
 da1ff37ab84ae63a	vs	vertice	normal	936b9894cf259adb	=
@@ -9254,6 +9329,7 @@ dbda09afc0925993	vs	plano	f48	b1de7c94f9dbb2ac	=
 dbda7678a92ef6e5	ps	plano	fo	4299a2f38db84991	=
 dbdeab4840aac080	vs	plano	f48	7bb838149fa3eea9	=
 dbe29c1fdf72f708	ps	plano	rapido	d30e982a04560ff7	=
+dbe3b802f0fc903d	vs	tela	rapido	7fcc4fa01676a63e	~
 dbe425e94b2f237c	vs	plano	rapido	4480312c37682625	=
 dbe4f8aaf0eeb200	vs	plano	f48	6f3d5e5b5ec15cc0	=
 dbe6eeb239d64151	ps	plano	rapido	fda4021a8c9a82a6	=
@@ -9345,7 +9421,7 @@ de4f581d7aece71d	vs	vertice	normal	060e1b966a802546	=
 de531ace90f8529d	vs	vertice	normal	f0c85b3239c07af9	=
 de5a4f469cb990b2	cs	hojas	rapido	5c2eb9664a626d32	=
 de606f5fe0e79d37	ps	plano	rapido	488074f3f7be39c9	=
-de6bd1d4a50aceeb	vs	plano	rapido	0b070db291465e60	=
+de6bd1d4a50aceeb	vs	tela	rapido	a8b815d9212fe65c	~
 de75e7bdd7c1958a	vs	plano	rapido	277bf558c7e213be	=
 de7c9e50c873354d	vs	plano	rapido	60adc56790d657e8	=
 de84a8f1af54f18f	cs	sonda	rapido	a3506cf292af0748	=
@@ -9391,6 +9467,7 @@ df60b9f17ec8edfd	vs	vertice	normal	0cc21e2bf05e04c1	=
 df616e34217a5883	ps	plano	fo	f535c782861b0330	=
 df66348a2c330fe7	cs	plano	rapido	79315a2fe353b393	=
 df676e2a34d89be3	vs	plano	rapido	676aa3d5b6bdce36	=
+df6af6f0d6c21257	vs	tela	rapido	1685045a0b0a601b	~
 df6c6f2af167230f	vs	plano	rapido	0ac9fcd2c43e1763	=
 df6dce1a4dcb3159	ps	plano	fo	199dea4980fba09f	=
 df7b900597bc7087	vs	plano	rapido	8c9e57a5689aa317	=
@@ -9432,13 +9509,14 @@ e07863dff3aa4eda	ps	plano	rapido	cdbfa7198ad09ee1	=
 e081838ed3be8ad0	vs	plano	fo	10e38ac5733e2299	=
 e08c172b5719ff09	vs	vertice	normal	886536fb3691ff09	=
 e08d6887ff3c862c	vs	plano	rapido	c2e38cf1557ec3c5	=
-e09a3c0458cba513	vs	plano	rapido	deda70d00d3bd3ae	=
+e09a3c0458cba513	vs	tela	rapido	9c8e9ecedbccb2b0	~
 e0a29bc410be2c7e	vs	vertice	normal	ae70bce73e739c20	=
 e0a4abf4a176d9d4	vs	plano	f80	48e825c20902dc8d	=
 e0a7670dd864125e	ps	plano	fo	863cb2a15f60d285	=
 e0aec8c47c0cc41b	ps	plano	rapido	0e3e820016c7bfea	=
 e0b18b5176f4cd94	ps	plano	rapido	8d5a96307317b131	=
 e0b38fee1b012ffc	ps	plano	rapido	674a5e7f32ef92b6	=
+e0bbf844faa2cd80	vs	tela	rapido	b51e6c5867b89a77	~
 e0c600e2aa1f8a28	ps	plano	rapido	ed69b3654d33e127	=
 e0d174e41f0e608b	vs	plano	rapido	79f8f5a2e5ee098e	=
 e0e77387a49529d9	vs	plano	rapido	455394013f6d033a	=
@@ -9545,6 +9623,7 @@ e368d3d367d77643	cs	plano	rapido	cda232a37240ac5c	=
 e370c24c76884121	vs	plano	rapido	a1a1e8f399e69d96	=
 e37b459179eb0b6f	vs	plano	rapido	a9553787384f801f	=
 e37b9d6b42621df1	vs	plano	rapido	855358597ad1f742	=
+e37e709a1cc850ae	vs	tela	rapido	26e32e63e1d906c6	~
 e3819f6b8e627e44	ps	plano	rapido	069b30b86feefb99	=
 e3946ab58db4e8fa	vs	plano	fo	9c20aa1cfa28b304	=
 e39b22d4ac94b09f	ps	plano	fo	663e134ea91d0dda	=
@@ -9567,6 +9646,7 @@ e3f5ed605dda74e4	ps	plano	fo	3b7d77dda0c6f187	=
 e3faecec79ed2939	ps	plano	fo	ed647a2af15bc295	=
 e3fb933c8fa4c271	vs	plano	rapido	d3d3ef7a37b61356	=
 e3ffab43abafc7ce	vs	plano	f48	3b2da576f7cdfb22	=
+e40fc0a44a1d2222	vs	tela	rapido	c94dddfe08e1503b	~
 e40ff34f4ed9cf75	vs	plano	rapido	e687bf776321d458	=
 e41adb4baa28cc00	cs	sonda	rapido	1c3049c90c07d1b8	=
 e4212beb51af41ba	cs	plano	rapido	db3d1eebc5d9b1b5	=
@@ -9610,7 +9690,7 @@ e4f1110a665fd8e1	ps	plano	rapido	bbf9871263e6cb84	=
 e4f9b6fd6e4e6c71	cs	plano	rapido	9f9500880e87f4f6	=
 e4fe3e13f7b66232	cs	plano	rapido	00eb15e4eb52562d	=
 e505b1eac2138ed6	vs	plano	fo	6b2e7be122a9d7b8	=
-e5076a0125c60778	vs	plano	rapido	83c749897a9d4e73	=
+e5076a0125c60778	vs	tela	rapido	a16d18e0c12f38ea	~
 e514a7be80c7ecbd	ps	plano	rapido	245695e8c8b39211	=
 e51c2d85f3289718	vs	plano	rapido	91526b09f29582f8	=
 e51ebc763c07d6e1	ps	plano	o	b83bfbce885d8b16	=
@@ -9627,6 +9707,7 @@ e55bcc53f003046a	ps	plano	rapido	b36a49bcf6a72126	=
 e55f45d0df50c572	ps	plano	rapido	8c6258dab83c1d50	~
 e562e2a58b411e76	vs	vertice	normal	c91abd8245501992	=
 e564d3b377552665	vs	plano	rapido	4e353404d7d9b4a9	=
+e568c5bc3705e765	vs	tela	rapido	110f4feae9eb520c	~
 e5693cf3120673dd	cs	plano	rapido	f51f8441fa3cc0fc	=
 e579f31678698edc	ps	plano	rapido	637d8008621f220f	=
 e57df9868e0d41b7	vs	vertice	normal	b465e03800e06fbd	=
@@ -9673,7 +9754,7 @@ e66a4692b89709b5	vs	plano	rapido	4587f300ef5f1e76	=
 e674fd4439b874ea	vs	vertice	normal	8ec5746747b930c1	=
 e67be9fd8b61d73e	ps	plano	rapido	2778f0aa5b58f5d1	=
 e67fe25f6a518a17	ps	plano	rapido	99b38805a51fbe23	=
-e68c56c15a374f2c	vs	plano	o	c19677ffd72c6d12	=
+e68c56c15a374f2c	vs	tela	o	6d719252148b60d4	~
 e69be100d2483ed8	cs	sonda	rapido	891848a23b731021	=
 e69ce63a21b6da69	vs	plano	rapido	757a8e3c71ded5b9	=
 e6a19677be60469b	vs	plano	rapido	051464e7d7afb5a4	=
@@ -9688,7 +9769,7 @@ e6d0aadbb2662513	ps	plano	rapido	0fe6764c73e7d68a	=
 e6e255bcaed0d4b3	vs	plano	rapido	d9687a601be55481	=
 e6e27b5238f249c1	cs	plano	rapido	d8abd6d465340319	=
 e6ecfa794d4cfe4c	ps	plano	rapido	bda416bc1a95c098	=
-e6f41a253cff43fc	vs	plano	f48	ff06d02377e22b60	=
+e6f41a253cff43fc	vs	tela	f48	ba22c9e8d54f9140	~
 e6f5a8af84b038fb	ps	plano	fo	136d6667d9526fa0	=
 e6ff624b9da15fa3	ps	plano	rapido	5cc4cede35929189	=
 e7052c1b4fe8967d	ps	plano	rapido	70beaf099dc29aef	=
@@ -9706,6 +9787,7 @@ e74e23618583bab2	vs	plano	f48	63417a01f66c82f0	=
 e754b4b78e7b6d9b	vs	plano	o	23e0c5af81f4fbef	=
 e769e87171ad75ad	vs	plano	fo	eb268dbb2d3300c4	=
 e76d106e9dac3365	ps	plano	fo	772116535ec0253c	=
+e770fdca6b2cf985	vs	tela	rapido	8a95f59ce2459f94	~
 e7798c202c2c1c44	cs	plano	rapido	a16bec69af97ef38	=
 e78a49282e613bc2	vs	plano	fo	cc17bedba4e873f2	=
 e78a5c2d15707c95	vs	plano	rapido	f6ee664508e10ce8	=
@@ -9724,6 +9806,7 @@ e7c995d0ad202716	ps	plano	p112	0b47461ee2577d6e	=
 e7d2940896446a7d	ps	plano	fo	8a203b9f842d945a	=
 e7d725663f555ebd	ps	plano	o	c38e311b19421648	=
 e7f1ba1acd977f3b	vs	plano	rapido	96fc32c572248032	=
+e7f73ca455811d85	vs	tela	rapido	191aafe8ca64d5fe	~
 e7ff541eb4f898f7	ps	plano	fo	42a1a1c0770fb2b7	=
 e801c630d63212da	vs	plano	rapido	2e7c5762fdeb09cf	=
 e806ed9353ad651d	vs	plano	rapido	7957dd6995cc8a19	=
@@ -9784,6 +9867,7 @@ e92cb7f39addb3cf	vs	plano	fo	648b968d3c431398	=
 e93593c4c96d54f9	ps	plano	rapido	47241e935f57e460	=
 e93b5aecede78d7c	vs	plano	rapido	22e171f8c45d0034	=
 e949db8137eeb034	vs	plano	fo	689141ada5f09ddf	=
+e94d14da7d8c420d	vs	tela	rapido	171c176f36537379	~
 e95808cec901d530	cs	limpio	rapido	b61bd4c9308ed6a2	=
 e963ef2241a51be8	vs	vertice	normal	0fc5a4598464b4d0	~
 e9683a20910b4d9c	cs	plano	rapido	e141457d26151027	=
@@ -9817,6 +9901,7 @@ ea1076a0cef86eb7	cs	plano	rapido	54c2e5f532d5e936	=
 ea1085a7f924100e	vs	plano	rapido	ad9c1c370c719137	=
 ea143a0c53446e13	vs	plano	rapido	60e7eeb677613242	=
 ea1bf96b72e72476	ps	plano	rapido	8e09716079f3f81e	=
+ea20c5bf5a420a96	vs	tela	rapido	4b31f5cb0846a086	~
 ea255bf084d7fa50	ps	plano	fo	25e0d8d1a3fb0a38	=
 ea2a82f3ccc3de4d	vs	plano	rapido	ec415d7b6b03e85e	=
 ea35505890844f0a	ps	plano	o	0e03c205dc1321e3	=
@@ -9839,12 +9924,13 @@ ea7bcf61b7806760	ps	plano	fo	c2efde0d1c8272d6	=
 ea80138e924cc569	vs	plano	fo	2d22e1781fb43d14	=
 ea82844a19ae79c1	vs	plano	rapido	409f50a7a3f1c732	=
 ea82fa2775b3d8e7	ps	plano	rapido	0a514134c26d1699	=
+ea89db8d3d1ef02a	vs	tela	rapido	5ad8cf9722974b2a	~
 ea92ff87f568ae12	ps	plano	fo	e7008f7cbc424433	=
 ea97e6ba0b88d67f	ps	plano	rapido	12b65e3b6f0e51cd	=
 ea99dff2da10e38d	vs	plano	rapido	8d56618962478d7d	=
 ea9fd81840f742cb	vs	plano	rapido	618ed19c3a1dce74	=
 eaa69b4c8986da9d	ps	plano	rapido	65ab2736c5ee35b7	=
-eab2799b8a0d6fc3	vs	plano	rapido	3fdc565608909a16	=
+eab2799b8a0d6fc3	vs	tela	rapido	229cc09994982385	~
 eab3901bd8d1a17b	ps	plano	rapido	bdc6650e892d2841	=
 eab8fa2049b18e30	vs	plano	rapido	658a9c4283d31b6d	=
 eab9515469034565	vs	plano	f48	cb60c0c846cd32a7	=
@@ -9877,6 +9963,7 @@ eb45472cd0eb8965	ps	plano	fo	c1f282bd13c66eed	=
 eb4865003ba18405	vs	plano	rapido	03145786d39b79e5	=
 eb4d42f9535df221	ps	plano	f80	e2a6f2737916d3cb	=
 eb59239e769e4b8b	vs	plano	fo	14c1fd34ccb40945	=
+eb5f85d8b70e61c0	vs	tela	rapido	042684ac98f2a048	~
 eb643188dc8b8a89	vs	plano	fo	d58c7cd245eb4c43	=
 eb64ad8d61766478	vs	plano	fo	a5c4d111c2fb9cf8	=
 eb68213bead34e3b	vs	vertice	normal	0ce7f8770e142d24	=
@@ -9936,7 +10023,7 @@ ed293eb5b4685704	vs	plano	o	2d191c7bd2c591c0	=
 ed2b04d36eedb1d2	ps	plano	rapido	c8f8c43bee3214bf	=
 ed2fe77d46cef63a	ps	plano	fo	f05ace49b53fe402	=
 ed3bf974f61e5b5b	cs	limpio	rapido	f5c4c6ed62bcc554	=
-ed3c76b8a193aa7d	vs	plano	rapido	791502a54eccce98	=
+ed3c76b8a193aa7d	vs	tela	rapido	92b5b241fc9f0b46	~
 ed3ed19c8b7ea834	ps	plano	rapido	e90a92e031c8b430	=
 ed40a78a9abff7bf	ps	plano	rapido	80186d89ef451163	=
 ed47866808630247	ps	plano	rapido	759eb35bf5eb44bd	=
@@ -10049,7 +10136,7 @@ efd017c927374f18	ps	plano	fo	b9d7cb7f1c843775	=
 efd51b080b1391a5	cs	sonda	rapido	d043f0d40ee38388	=
 efd601decb3badf8	ps	plano	rapido	bb671964d54d2c87	=
 efdcdc5bdb551b36	vs	plano	rapido	9010118601bbc6eb	=
-efe00d65c75259ee	vs	plano	o	ee1d226c91577e66	=
+efe00d65c75259ee	vs	tela	o	71127cf90c16ac71	~
 eff068904aed4ecc	vs	plano	fo	500fac21490962cd	=
 effcb0ce4901e6d9	vs	plano	fo	e3f872b9317fd056	=
 f005bd519e496701	vs	plano	fo	a14b63ccf5d33dc0	=
@@ -10130,8 +10217,9 @@ f19e486037f04fb2	vs	vertice	normal	130a5bc8918471e1	=
 f19f735f19c2452b	ps	plano	rapido	fd489583d1a718aa	=
 f1b399e170e2dbdc	ps	plano	rapido	145b47fcab257168	=
 f1b80fa003befe8e	cs	sonda	rapido	f67f7b53a48e87aa	=
-f1b83cdf253ef8c0	vs	vertice	normal	d08ab9ca27b3a9a8	=
+f1b83cdf253ef8c0	vs	telavertice	normal	6a6e072161949132	~
 f1b9468eded7b4a1	ps	plano	rapido	e4a088301833aedb	=
+f1bc68505cbcf177	vs	plano	rapido	1ebf4212b0fb2d52	~
 f1c09e581217e152	ps	plano	rapido	8c644e46ec09f304	=
 f1c5bae934ac4325	vs	plano	rapido	0581ce5875f04850	=
 f1c91448974da9d1	vs	plano	rapido	ccc2e0b4e0d577ce	=
@@ -10149,7 +10237,7 @@ f2235a119147c44c	vs	plano	rapido	010d36ad56f39b5c	=
 f2258a3dc3704c1b	vs	vertice	normal	1a245bce03121346	=
 f2285f957aec4a33	vs	plano	fo	e1ab627688303e5a	=
 f229bee668566454	vs	plano	fo	52c5005be296fe9e	=
-f22c47089d0da850	vs	plano	rapido	f1cf240de175e1b6	=
+f22c47089d0da850	vs	tela	rapido	28d475d41c661c67	~
 f235b10f45367723	vs	plano	rapido	2dc1484289c38e11	=
 f237add2056caeba	ps	plano	rapido	b98972346173eac9	=
 f23f1bf2885f2c2b	cs	sonda	rapido	9a42912ce6be9dce	=
@@ -10158,7 +10246,7 @@ f24c0633c90dc74b	ps	plano	rapido	60b5b6ab32c78ca0	=
 f24dcb80de6056c1	ps	plano	o	f7db6408bbba14a1	=
 f251789bd92e633b	ps	plano	rapido	76c868f4ce214f4c	=
 f254e790238f5817	vs	vertice	normal	1d6124ca8bda94a2	=
-f261b6da92000ae5	vs	plano	rapido	4a33efe1aa960e22	=
+f261b6da92000ae5	vs	tela	rapido	d5b2b2f5841d4bf7	~
 f2674f4a01140068	cs	plano	rapido	de3a621f39db28d0	=
 f26ddcf61b3ad886	ps	plano	rapido	a8939881b54326a3	=
 f270b1d4981af759	vs	plano	rapido	64f17012d5b2747b	=
@@ -10218,13 +10306,14 @@ f3f29e6dd8df258c	vs	plano	rapido	6fe6fd54db193a74	=
 f3fa2ca027e9d6b8	vs	vertice	normal	17ddd88e9110abb7	=
 f400df9adb6137af	vs	vertice	normal	41797920bcc76afe	=
 f4046666d81d6d6e	ps	plano	rapido	1e7eaaf2701f2809	=
-f4085784158d1149	vs	plano	rapido	c3e81aca0a5c64ea	=
+f4085784158d1149	vs	tela	rapido	26e32e63e1d906c6	~
 f4100e7a71676afe	cs	plano	rapido	209ba6b09828ee68	=
 f4180dac3e6efaa6	ps	plano	rapido	460de54b0dfdb371	=
 f41a4089f21c9e45	ps	plano	rapido	78dac4dfd4593a5f	=
 f4226914e98a68ef	cs	sonda	rapido	4a72d49bc88afca7	=
 f4265d9827cfa52c	vs	vertice	normal	40036d07b100a1b8	~
 f428fd1e4704a8a1	cs	sonda	rapido	34b2e7af79e4af0c	=
+f42cc5b991bd730b	vs	tela	rapido	dff573e6b2e0d6e8	~
 f42f0655707db7ea	ps	plano	rapido	d4d0f63e4c4c95bc	=
 f433ec007e95009c	vs	plano	rapido	012d99290e997766	=
 f434f970d481c151	ps	plano	rapido	37536c08db870689	=
@@ -10237,6 +10326,7 @@ f441af8b745fd791	vs	plano	o	a11ab335623ca0a7	=
 f44e3e9b8f11ed3e	vs	plano	rapido	8596ae5b3e6e3d2c	=
 f455cde39af58291	ps	plano	f112	59d79a70765a867d	=
 f459b7ffa970ce92	cs	sonda	rapido	040dd945ea647dd8	=
+f45bdddc5eea9819	vs	tela	rapido	7f7cbbf8ee0d05ae	~
 f45fd776e36fdf74	vs	plano	fo	0374b4373ba849ba	=
 f46876ed2490a992	ps	plano	rapido	e135ee135bc65ad4	=
 f46ad65628d844f3	vs	plano	rapido	ef68a6e9e3ba721d	=
@@ -10268,7 +10358,7 @@ f4cf21d3ed59dd56	ps	plano	rapido	fb0b6306c1f7b1a0	=
 f4d86d353bdfd250	vs	vertice	normal	ce79af50fb8cffd7	=
 f4d94a6cf014c184	ps	plano	rapido	893aea1dbb73da3a	=
 f4e735626fd5d823	vs	plano	fo	1b597473382d4447	=
-f4e8b877f70ea62f	vs	vertice	normal	ce518c175644c540	~
+f4e8b877f70ea62f	vs	telavertice	normal	8f750a6196bfe62a	~
 f4f7e6955d37f40c	ps	plano	rapido	5130ec261f839fae	=
 f4ff0265bbd56469	vs	plano	rapido	19bbd59fec1b0d9a	=
 f5015d2dbbf5b5a9	ps	plano	fo	f16c20b1c64bf022	=
@@ -10416,7 +10506,7 @@ f7ee79f32f12eb69	ps	plano	fo	2f9ee21de9fed40f	=
 f7f4267cbd209f6b	ps	plano	fo	f2742a3d63e1abae	=
 f7f79cd89bdeea5e	ps	plano	rapido	5ac30914364671cd	=
 f7fbd22d82b0fa8e	ps	plano	rapido	8d49bdf8c34fe401	=
-f80170d9224a276a	vs	plano	f48	db83e7ffb2643008	=
+f80170d9224a276a	vs	tela	f48	066ad9dd28a0bf79	~
 f80395a512da36fb	ps	plano	rapido	6332a2677d6673b4	=
 f804a8b3b848bd10	ps	plano	rapido	97324b16f76adf4e	=
 f8090b56594502b5	ps	plano	rapido	88c29f8a00021896	=
@@ -10467,6 +10557,7 @@ f8ead72a83b146b7	vs	vertice	normal	999e7d07c35587ec	~
 f8ec927e29314d69	vs	vertice	normal	a9f6a5b925b17231	=
 f8ecb046efccb0d6	vs	plano	rapido	0ec4ef0ebeaa98f7	=
 f8f274c1898b2a5b	vs	plano	rapido	c42bf00b6258deda	=
+f8fd269c3cf4a75b	vs	tela	rapido	bb858596096a7b0a	~
 f901800bc3d9bd35	vs	plano	rapido	74430ed41233a831	=
 f906b8026cdd7c4b	ps	plano	fo	3fe85dab43a1a92a	=
 f91a052a37bd4bbf	vs	plano	f48	081d992cf5191cc4	=
@@ -10477,7 +10568,7 @@ f9320f17481dc406	ps	plano	fo	67fc4a5436753e20	=
 f93ab1a52ac05ae2	vs	plano	rapido	a34669ad6fc8e9e0	=
 f940abd4456d55dc	ps	plano	rapido	4320e52878582388	=
 f9542eab883b0c2a	cs	plano	rapido	fbe6ff9270ed586e	=
-f95b01d0f64e68c1	vs	plano	rapido	a1266cdb73784bff	=
+f95b01d0f64e68c1	vs	tela	rapido	fc511c728de117fc	~
 f95d73a646cba1c3	vs	plano	rapido	5caa5fdc0fc51b1a	=
 f9664e14cdf814c2	ps	plano	fo	ba670b1d551cbd23	=
 f9704bde9be49743	cs	hojas	rapido	e6b2cae33b2d9f29	=
@@ -10525,6 +10616,7 @@ fa789135f33e8d9f	cs	plano	rapido	c48ac2eb5c590bee	=
 fa7c60a6a64222db	vs	plano	rapido	dd021fb4120b4a94	=
 fa7de1f7d175a470	vs	plano	o	3bd1e5e17e43adbf	=
 fa80406f2d7d97db	ps	plano	fo	a2478099bf82f858	=
+fa84bec5d0c972ff	vs	plano	rapido	6a606a60c13a0deb	~
 fa8b8c42dfc4d749	vs	plano	rapido	171b9ac6d370cfde	=
 fa8fc1ae4e22210b	ps	plano	o	16ab7a641c99d7a1	=
 fa90c54ed6ea0e9f	vs	plano	rapido	16cd3d839ed20c06	=
@@ -10563,16 +10655,17 @@ fb6d6cc1a3a0ec1b	vs	plano	fo	6c018c28525a5e30	=
 fb7f89a33782bfd5	vs	plano	fo	4b4b426ce58050fe	=
 fb82b748b8cfc2be	vs	plano	rapido	b83d4d15cdf40776	=
 fb93361b1df15c9a	vs	plano	f48	19df44ece0f13ae4	=
-fb9bf83fba37f1f1	vs	vertice	normal	31cf27e4d7e2ad33	=
+fb9bf83fba37f1f1	vs	telavertice	normal	1e04cfcac80362c3	~
 fba2c855c0e025d1	ps	plano	f80	a19ae87393681f02	=
 fba4408eba319ec4	cs	limpio	rapido	fd1de5b236f0d3f6	=
 fba813365f8d33ba	cs	plano	rapido	9f3c982d6982fc29	=
 fba81b04cce463a3	ps	plano	rapido	1d6cb71499aed8d2	=
+fbb27393254d9ce1	vs	tela	rapido	191aafe8ca64d5fe	~
 fbb32f6e684986e3	ps	plano	rapido	bb9dc5a78f670fbf	=
 fbc3829db3e56f0d	ps	plano	rapido	b65a553d1b5c2722	=
 fbc55ea8f49e4772	vs	plano	fo	740a0e43cefa5319	=
 fbc9bb901144a6a5	ps	plano	fo	3bfd55c330d94d3d	=
-fbcb6db500ef31a1	vs	vertice	normal	47bc6f85565eb99c	~
+fbcb6db500ef31a1	vs	telavertice	normal	001c913e139494f2	~
 fbcbbc4dc0b3cc4b	vs	plano	rapido	a141a4de45d19745	=
 fbcd1c65c2d9aa8a	vs	plano	rapido	0963890471d86d02	=
 fbce21222f9a84c6	ps	plano	rapido	a0aa43654407adf6	=
@@ -10587,7 +10680,7 @@ fc002adfa9095ce3	vs	plano	rapido	5c9f7b1419cbf815	=
 fc01c24f124b055d	ps	plano	rapido	c5d4764a46bb520b	=
 fc046e382cee18e4	ps	plano	fo	5431dd3f7797f2b6	=
 fc0c97831777ffa5	ps	plano	rapido	00d997da1dbe0a5f	=
-fc142606d2238d79	vs	plano	o	c19677ffd72c6d12	=
+fc142606d2238d79	vs	tela	o	6d719252148b60d4	~
 fc18dc7b8664aef3	ps	plano	rapido	c483c1d512e8b443	=
 fc24e06fec6930f9	cs	plano	rapido	3c7d1a8af3671ac9	=
 fc250d2fb456e592	ps	plano	rapido	6bd21cceb9718ce7	=
@@ -10608,6 +10701,7 @@ fc78caad4cc946ee	cs	limpio	rapido	a397f8d0ba1e22c8	=
 fc7c9f1e51b260bc	ps	plano	rapido	30ea53eae228930f	=
 fc8805256379f10e	ps	plano	rapido	91b8b2ee67aaf85a	=
 fc886c99639d51c9	ps	plano	rapido	5b62a1b1300008ca	=
+fc89471340ce0f1c	vs	tela	rapido	009bae65b828e995	~
 fc8a9b05d7141d38	vs	plano	rapido	bb7a20472854ea6c	=
 fc9269583fb1fcb1	ps	plano	fo	40fc6b525af2ac26	=
 fcae20f08388238e	ps	plano	rapido	2a7a1853d8eb37ec	=
@@ -10631,6 +10725,7 @@ fcfe2004cf060e2e	cs	limpio	rapido	9f6d4e6bcaee0980	=
 fcffae5b3a995ce6	cs	hojas	rapido	65a374b520e8d6ba	=
 fd109d6f9b8bc3cb	vs	plano	rapido	b19b46b14b6a3438	=
 fd11a0f233e39265	vs	plano	rapido	7ae4de83a71d3692	=
+fd12022400524062	vs	tela	rapido	d5b2b2f5841d4bf7	~
 fd15d3fae2833219	ps	plano	rapido	acc121f46c056b50	=
 fd1eb10e4d567147	cs	plano	rapido	0d6fddc6454446c2	=
 fd225890f07abd95	ps	plano	rapido	6acd34bf42878e08	=
@@ -10747,19 +10842,3 @@ ffd8c5d30d385fa7	ps	plano	rapido	9a0d13c7fc5ee364	=
 ffddf59fc2ed3e98	vs	plano	o	3fb27d9b52ec132e	=
 fff3aa1c2414a64a	ps	plano	fo	f076282e6d292007	=
 fffc9354456e36f8	ps	plano	rapido	34ca0e00874a2b74	=
-1dc31f7fad13d519	ps	plano	rapido	3145a150fd6f963d	~
-8cab8112cc7d79ec	ps	plano	rapido	2ce861977f2ffe5c	~
-90c7de8d352a1650	ps	plano	rapido	e844ee3abf6bce8a	~
-a5b78fceea1201c5	vs	plano	rapido	d29d68f068353d54	~
-f1bc68505cbcf177	vs	plano	rapido	1ebf4212b0fb2d52	~
-fa84bec5d0c972ff	vs	plano	rapido	6a606a60c13a0deb	~
-1bba09ec4bc8ff67	cs	tope16384	rapido	aa57d024857ef79f	=
-21d9f83e6027c565	cs	tope16384	rapido	7a47f2871af7061c	=
-278f48371bcf0d58	cs	tope16384	rapido	d44e201e6c7baf93	=
-3f0d1672ff7d566a	cs	tope4096	rapido	874dadd07a173357	=
-424b9852065ec581	cs	tope16384	rapido	2c6cc5148c90e922	=
-6bc691164ef5cd0e	cs	tope16384	rapido	2997737d0b0665c5	=
-77c4bfc0d562c310	cs	tope16384	rapido	5c8e3e6196c6a709	=
-8cd9b76471805ba2	cs	tope16384	rapido	571dacd6ef1dcf64	=
-2e8e7fa7789c52d1	cs	tope4096	rapido	b0c4feb77087582f	~
-4bc3e649562b58e1	cs	tope16384	rapido	e5f791e1484d45ec	~

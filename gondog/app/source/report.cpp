@@ -226,12 +226,16 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
             if (std::string x = line_with(t, k, true); !x.empty()) full += x + "\n";
     }
 
+    Bytes miss; // objetos invisibles: casi siempre son shaders que faltan
+    if (read_log(logs + "shaders-missing.txt", miss))
+        full += "\nShaders que faltaron en la última partida: " + std::to_string(std::count(miss.begin(), miss.end(), '\n')) + "\n";
+
     Zip z;
     bool ok = z.add("reporte.txt", full);
     for (auto& l : log)
         if (!l.b.empty()) ok = ok && z.add(l.name, l.b.data(), l.b.size());
     std::vector<std::pair<std::string, std::string>> more = {
-        {"last-summary.txt", logs + "last-summary.txt"}, {"game.ini", st.folder + "/game.ini"}, {"settings.ini", st.folder + "/settings.ini"},
+        {"last-summary.txt", logs + "last-summary.txt"}, {"shaders-missing.txt", logs + "shaders-missing.txt"}, {"game.ini", st.folder + "/game.ini"}, {"settings.ini", st.folder + "/settings.ini"},
         {"gondog/pasos.txt", std::string(core::kData) + "/pasos.txt"}, {"gondog/pasos-anterior.txt", std::string(core::kData) + "/pasos-anterior.txt"},
         {"gondog/registro.txt", std::string(core::kData) + "/registro.txt"}, {"atmosphere.log", crash_file()}};
     for (auto& m : more) {

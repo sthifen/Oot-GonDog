@@ -130,6 +130,19 @@ def tela(g):
     return g.replace(RELOJ, "0.0") if "textureLod(vp_t" in g else None
 
 
+ONDAS = re.compile(r"(cp_c\d+)\.data\[7\]\.y, 403\.677948"); EMPUJE = re.compile(r"( = textureLod\(cp_t_tcb_8, [^;]*?data\[36\][^;]*, 0\.0\)\.xy);")
+
+
+def malla_quieta(g):
+    """Las mallas de vegetacion mas lejanas doblan las hojas ellas mismas, con la formula de los shaders de calculo:
+    se quedan quietas con los mismos valores que da o2n_stillwind.py. None si la malla no tiene viento."""
+    c = set(ONDAS.findall(g))
+    if not c: return None
+    assert len(c) == 1; c = c.pop(); g, n = EMPUJE.subn(r"\1 * vec2(0.0);", g); assert n == 1, "el empuje no esta como se espera"
+    for e, v in (("y", "0.37"), ("x", "0.0"), ("z", "0.0"), ("w", "0.0")): g = g.replace("%s.data[7].%s" % (c, e), v)
+    assert c + ".data[7]" not in g; return g
+
+
 def tope(d, vueltas):
     """Los bucles que suman en un numero compartido (compare-swap) paran a las `vueltas` y no a 1048576: uno que no
     terminaba paraba la GPU 365 ms en la Caverna de los Dodongos (prueba130). Solo cambia ese numero en el modulo."""

@@ -82,7 +82,17 @@ def main():
     di("mallas..."); ms = [l.split()[0] for l in open(os.path.join(AQUI, "mallas.txt"))]
     mp = T + "/mallas.pack"; r = constructor(op, perfil, [k for k in ms if k in hay], T + "/mallas", op.nuestro, mp)
     if not os.path.exists(mp): sys.exit("Las mallas fallaron; mira %s\n%s" % (T + "/mallas.log", (r.stdout + r.stderr)[-600:]))
-    m, _ = sp.read_pack(mp); base.update(m)
+    m, _ = sp.read_pack(mp)
+    mr = {l.split()[0].lower(): l.split()[1] for l in open(perfil + "/maxregs.txt") if l.strip() and l[0] != "#"}; quietas = 0
+    for k in m: # las que mueven hojas con el viento, quietas
+        p = T + "/mallas/mesh/out/glsl/" + k + ".glsl"
+        g = malla_quieta(open(p).read()) if os.path.exists(p) else None
+        if not g: continue
+        if k in mr: os.environ["O2N_UAM_MAXREG"] = mr[k]
+        d = compila(op.nuestro, op.boost, "cs", g, "rapido", tmp + "/" + k); os.environ.pop("O2N_UAM_MAXREG", None)
+        if not d or not sp.valid_dksh(d): sys.exit("La malla %s no compila sin viento." % k)
+        m[k] = m[k][:len(m[k]) - len(sp.entry_dksh(m[k]))] + d; quietas += 1
+    base.update(m); di("mallas quietas: %d" % quietas)
     ks = sorted(base, key=lambda k: int(k, 16)); sp.write_part(fin, ks, [base[k] for k in ks])
     chk, _ = sp.read_pack(fin); malos = sum(not sp.valid_dksh(sp.entry_dksh(v)) for v in chk.values())
     di("listo: %s, %d shaders, %d MB" % (fin, len(chk), os.path.getsize(fin) >> 20))
