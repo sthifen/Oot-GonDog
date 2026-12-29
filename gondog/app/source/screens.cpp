@@ -15,6 +15,7 @@
 #include "lan.hpp"
 #include "logo.inc"
 #include "net.hpp"
+#include "rapidos.hpp"
 #include "report.hpp"
 #include "qrcodegen.h"
 
@@ -38,6 +39,8 @@ struct Model {
     std::vector<Version> ver;
     diet::State diet = diet::Unknown;
     mods::Info mods;
+    rapidos::Info fast;
+    std::vector<files::Piece> files;
     std::string net_err, self_sha;
 } g;
 
@@ -105,11 +108,16 @@ void list_versions(Model& m) {
 // Lo que hay que saber del juego para la sección Adicionales. Lee la SD: nunca en el hilo de la pantalla.
 void look(Model& m) {
     core::trace("revisar texturas");
+    m.files.clear();
+    if (!m.st.title_data) m.files = files::check(m.st.folder);
     m.diet = m.st.title_data ? diet::InTitle : diet::check(m.st.folder);
     core::trace("revisar personaje");
     m.mods = {};
     if (m.st.title_data) m.mods.have = title::has_data(2) ? 7 : 0;
     else m.mods = mods::check(m.st.folder, m.diet);
+    core::trace("revisar shaders");
+    if (m.st.title_data) m.fast.state = rapidos::Done;
+    else m.fast = rapidos::check(m.st.folder);
 }
 void load_local(Model& m) {
     core::trace("leer version instalada");
@@ -158,50 +166,71 @@ struct People {
     }
 };
 
-// ───────── Compresión en marcha ─────────
-struct Compress {
+// ───────── Trabajo en marcha: todo lo que falte, en orden ─────────
+struct Work {
+    enum Step { Fix, Make, Squeeze, Shade }; // comprimir borra las texturas de las que salen los adicionales: va después
     std::atomic<uint64_t> done{0}, total{0};
     std::atomic<bool> stop{false}, end{false};
-    const bool character, squeeze; // crear Personaje, comprimir, o las dos en ese orden
-    std::atomic<bool> second{false};
-    diet::Result res;
-    mods::Result made;
-    Model after; // cómo quedó
+    const std::vector<Step> steps;
+    std::atomic<size_t> at{0};
+    bool fixed = false; // las partes estaban revueltas y ya no: falta comprimir antes de jugar
+    bool began = false; // alcanzó a mirar cómo quedó
+    std::string err;    // "" si todo salió bien
+    unsigned skipped = 0;
+    Model after;        // cómo quedó
     std::thread th;
-    float t0 = app::time(), bar = 0;
+    float bar = 0, from_t = 0;
+    uint64_t from = 0;
+    size_t shown = 0;
     std::shared_ptr<lan::Source> pc; // las texturas enteras, desde el navegador de una PC
     std::string url;
-    Compress(bool make, bool diet_too, bool from_pc = false) : character(make), squeeze(diet_too) {
-        if (from_pc && !(pc = lan::open(g.st.folder, stop, url, made.err))) { end = true; return; }
+    Work(std::vector<Step> s, bool from_pc = false) : steps(std::move(s)) {
+        if (from_pc && !(pc = lan::open(g.st.folder, stop, url, err))) { end = true; return; }
         std::string f = g.st.folder;
         diet::State d = g.diet;
-        th = std::thread([this, f, d] {
+        th = std::thread([this, f, d]() mutable {
             if (pc) {
                 title::begin_work();
                 while (!stop && !pc->ready()) std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 title::end_work();
-                if (stop) { made.rc = 1; end = true; return; }
             }
-            if (character) made = mods::run(f, d, done, total, stop, pc);
-            if (pc) pc->finish(made.rc == 0 && made.err.empty() ? "Listo. Ya puedes cerrar esta página." : made.rc == 1 ? "Se detuvo en la Switch." : made.err);
-            if (squeeze && (!character || made.rc == 0)) {
+            for (size_t i = 0; i < steps.size() && err.empty() && !stop; i++) {
                 done = total = 0;
-                second = character;
-                res = diet::run(f, done, total, stop);
-                // La compresión cambia la tabla de tamaños: los de Personaje se ajustan a la nueva.
-                if (res.rc == 0) {
-                    core::trace("ajustar adicionales");
-                    std::string e = mods::reseal(f);
-                    if (!e.empty()) core::trace(("ajustar adicionales: " + e).c_str());
+                at = i;
+                core::trace(steps[i] == Fix ? "paso: reparar" : steps[i] == Make ? "paso: adicionales" : steps[i] == Squeeze ? "paso: aligerar" : "paso: shaders");
+                if (steps[i] == Fix) {
+                    diet::Result r = diet::repair(f, done, total, stop);
+                    core::trace(("reparar: " + std::to_string(r.rc) + ", " + std::to_string(r.cut) + " " + r.err).c_str());
+                    if (r.rc < 0) err = r.err;
+                    fixed = r.rc == 0;
+                    d = diet::check(f);
+                } else if (steps[i] == Make) {
+                    mods::Result r = mods::run(f, d, done, total, stop, pc);
+                    err = r.err;
+                    if (pc) pc->finish(r.rc == 0 && err.empty() ? "Listo. Ya puedes cerrar esta página." : r.rc == 1 ? "Se detuvo en la Switch." : err);
+                } else if (steps[i] == Squeeze) {
+                    diet::Result r = diet::run(f, done, total, stop);
+                    if (r.rc < 0) err = r.err;
+                    // La compresión cambia la tabla de tamaños: los adicionales se ajustan a la nueva.
+                    if (r.rc == 0) {
+                        core::trace("ajustar adicionales");
+                        std::string e = mods::reseal(f);
+                        if (!e.empty()) core::trace(("ajustar adicionales: " + e).c_str());
+                    }
+                } else {
+                    rapidos::Result r = rapidos::run(f, done, total, stop);
+                    if (r.rc < 0) err = r.err;
+                    skipped = r.rc == 0 ? r.skipped : 0;
                 }
             }
             after.st = core::status();
             look(after);
+            began = true;
             core::trace("trabajo terminado");
             end = true;
         });
     }
-    ~Compress() {
+    ~Work() {
         stop = true;
         if (th.joinable()) th.join();
     }
@@ -215,7 +244,11 @@ struct Home : Screen {
     ui::Spring pill;
     rd::Tex logo, qr;
     People people;
-    std::unique_ptr<Compress> job;
+    std::unique_ptr<Work> job;
+    std::shared_ptr<lan::Inbox> box; // recibiendo los archivos del juego
+    std::string box_url;
+    std::vector<files::Piece> box_has;
+    float box_t = 0;
     // Reportar
     report::Answers ans;
     std::unique_ptr<report::Report> rep;
@@ -224,6 +257,7 @@ struct Home : Screen {
     int rep_at = 0;
 
     ~Home() override {
+        close_box();
         report::stop();
         rd::destroy(rep_qr);
         rd::destroy(logo);
@@ -276,9 +310,13 @@ struct Home : Screen {
                 else if (new_app())
                     app::dialog("Hay una versión nueva de GonDog", "Se descarga, se cierra y se vuelve a abrir sola.",
                                 {"Luego", "Actualizar"}, [this](int b) { if (b == 1) update_app(); });
-                else if (must_make() || must_squeeze())
-                    app::dialog("Falta preparar el juego", "Agrega los adicionales y hace que use menos memoria. Tus partidas no se tocan.",
-                                {"Luego", "Preparar"}, [this](int b) { if (b == 1) prepare(); });
+                else if (g.diet == diet::Mixed && g.mods.version)
+                    app::dialog("El juego no va a abrir así", "Hay archivos de antes y de después de comprimir revueltos, y así el juego no abre. Se arregla aquí, sin PC.", {"Luego", "Reparar"},
+                                [this](int b) { if (b == 1) prepare(); });
+                else if (missing()) { sec = Character; in_content = true; } // el dibujo dice cuáles y dónde
+                else if (todo())
+                    app::dialog("Falta preparar el juego", "Un botón hace todo lo que falta. Tus partidas no se tocan.",
+                                {"Luego", "Preparar todo"}, [this](int b) { if (b == 1) prepare(); });
                 else announce();
             });
     }
@@ -316,7 +354,7 @@ struct Home : Screen {
         scroll = 0;
     }
     using Job = std::function<bool(const std::atomic<bool>&, const core::Say&, std::string&)>;
-    void change(const std::string& msg, Job work) {
+    void change(const std::string& msg, Job work, bool go_on = false) {
         auto err = std::make_shared<std::string>();
         auto ok = std::make_shared<bool>(false);
         auto m = std::make_shared<Model>(g);
@@ -337,8 +375,9 @@ struct Home : Screen {
                 if (!*ok) {
                     if (*err == "Cancelado.") app::toast(*err);
                     else app::dialog("No se pudo", *err);
-                } else if (must_make() || must_squeeze()) {
-                    app::dialog(msg, "Falta prepararlo: agrega los adicionales y hace que use menos memoria.", {"Ahora no", "Preparar"},
+                } else if (go_on) prepare();
+                else if (todo()) {
+                    app::dialog(msg, "Falta prepararlo: un botón hace todo lo que falta.", {"Ahora no", "Preparar todo"},
                                 [this](int b) { if (b == 1) prepare(); });
                 } else app::toast(msg);
             });
@@ -355,10 +394,7 @@ struct Home : Screen {
             app::dialog("No se puede cambiar así", core::kNeedsNsp);
             return;
         }
-        if (g.st.folder.empty()) {
-            app::dialog("Falta el juego", "Primero necesitas tener el juego funcionando con tu propia copia.");
-            return;
-        }
+        if (missing()) { sec = Character; in_content = true; app::toast("Primero faltan archivos de tu juego"); return; }
         app::dialog((v.installed ? "Reponer ajustes de " : "Instalar ") + v.name,
                     std::string(v.rel.old ? "Es una versión vieja y puede fallar. " : "") + "Tus partidas no se tocan.",
                     {"Cancelar", v.installed ? "Reponer" : "Instalar"}, [this, v](int b) {
@@ -367,15 +403,63 @@ struct Home : Screen {
                         else change(v.name + " instalada", [r = v.rel](auto& c, auto& say, auto& e) { return core::install_release(r, c, say, e); });
                     });
     }
+    // El botón único: cada vez hace solo lo que falte, en este orden.
     void prepare() {
-        const bool pc = only_pc(), make = pc || must_make(), squeeze = must_squeeze();
         sec = Character;
         in_content = true;
-        if (!pc && !make && !squeeze) return;
-        auto go = [=, this] { job = std::make_unique<Compress>(make, squeeze, pc); };
-        if (g.diet != diet::Ready || !squeeze) { go(); return; }
-        app::dialog("Preparar el juego", "Al final comprime las texturas, y eso no se deshace desde aquí. Guarda antes en tu PC una copia de romfs.o2n-image.",
-                    {"Ahora no", "Preparar"}, [go](int b) { if (b == 1) go(); });
+        if (missing()) { open_box(); return; }
+        if (must_install()) {
+            const core::Release* r = core::newest(g.rel);
+            if (!r) { app::dialog("Falta instalar la versión", "Conecta la Switch a internet, cierra GonDog y ábrelo otra vez."); return; }
+            app::dialog("Preparar el juego", "Instala la " + r->name + " y luego sigue con lo demás. Tus partidas no se tocan.", {"Ahora no", "Empezar"}, [this, r = *r](int b) {
+                if (b == 1) change("", [r](auto& c, auto& say, auto& e) { return core::install_release(r, c, say, e); }, true);
+            });
+            return;
+        }
+        std::vector<Work::Step> v;
+        const bool mixed = g.diet == diet::Mixed;
+        if (mixed) v.push_back(Work::Fix);
+        if (mixed || must_make()) v.push_back(Work::Make);
+        if (must_squeeze()) v.push_back(Work::Squeeze);
+        if (must_shade()) v.push_back(Work::Shade);
+        const bool pc = v.empty() && only_pc();
+        if (pc) v.push_back(Work::Make);
+        if (v.empty()) return;
+        auto go = [=, this] { job = std::make_unique<Work>(v, pc); };
+        std::string t;
+        if (must_squeeze() && g.diet == diet::Ready) t = "Guarda antes en tu PC una copia de romfs.o2n-image: aligerar el juego no se deshace desde aquí.";
+        if (must_shade() && g.fast.need > 500) t += std::string(t.empty() ? "" : " ") + "Los shaders tardan bastante. Déjala enchufada; puedes pausar y seguir otro día.";
+        if (t.empty()) go();
+        else app::dialog("Preparar el juego", t, {"Ahora no", "Empezar"}, [go](int b) { if (b == 1) go(); });
+    }
+    void open_box() {
+        std::string e;
+        box_has = g.files;
+        box = lan::receive(g.st.folder, box_url, e);
+        if (!box) { app::dialog("No se pudo", e); return; }
+        title::begin_work();
+    }
+    void close_box() {
+        if (!box) return;
+        box.reset();
+        title::end_work();
+    }
+    // Ya llegaron todos, o la persona salió: se vuelve a mirar la SD. go_on: seguir con lo que falte.
+    void look_again(bool go_on) {
+        auto m = std::make_shared<Model>(g);
+        app::run_busy("Revisando el juego…", [=](const std::atomic<bool>&) { app::set_cancelable(false); load_local(*m); },
+                      [=, this] { g = *m; if (go_on) prepare(); });
+    }
+    void swap_shaders() {
+        const bool mine = g.fast.own && g.fast.state == rapidos::Done;
+        app::dialog(mine ? "Volver a tus shaders" : "Cambiar tus shaders", mine ? "Se quitan los de GonDog y quedan los que tenías antes." : "Hace los de GonDog. Los tuyos se guardan y puedes volver a ellos. Tarda bastante.",
+                    {"Cancelar", mine ? "Volver" : "Cambiar"}, [this, mine](int b) {
+            if (b != 1) return;
+            std::string e;
+            if (!mine) job = std::make_unique<Work>(std::vector<Work::Step>{Work::Shade});
+            else if (rapidos::undo(g.st.folder, e)) look_again(false);
+            else app::dialog("No se pudo", e);
+        });
     }
     void update_app() {
         const core::Release* r = core::newest_app(g.rel);
@@ -409,12 +493,17 @@ struct Home : Screen {
         const mods::Info& m = g.mods;
         return m.image && m.version && (!(m.have & mods::Malon) || (m.originals && (m.have & 6) != 6) || !m.fresh || !m.listed);
     }
-    static bool must_squeeze() { return g.diet == diet::Halfway || (g.mods.version && (g.diet == diet::Ready || g.diet == diet::Outdated)); }
+    static bool must_squeeze() { return g.diet == diet::Halfway || (g.mods.version && (g.diet == diet::Ready || g.diet == diet::Outdated || g.diet == diet::Mixed)); }
     static bool only_pc() {
         return !must_make() && !must_squeeze() && g.mods.image && g.mods.version && (g.diet == diet::Done) && (g.mods.have & 6) != 6;
     }
+    static bool must_install() { return !g.st.title_data && !g.mods.version; }
+    static bool must_shade() { return g.fast.state == rapidos::Ready || g.fast.state == rapidos::Halfway; }
+    static bool missing() { return files::left(g.files) != 0; }
+    static bool todo() { return must_install() || must_make() || must_squeeze() || must_shade(); }
+    static bool can_swap() { return !missing() && !g.st.title_data && (g.fast.state == rapidos::Other || (g.fast.own && g.fast.state == rapidos::Done)); }
     static std::string prepare_button() {
-        return g.diet == diet::Halfway ? "Terminar" : must_make() || must_squeeze() ? "Preparar" : only_pc() ? "Agregar lo que falta" : "";
+        return missing() ? "Enviarlos desde la PC" : g.diet == diet::Halfway ? "Terminar" : g.diet == diet::Mixed && must_squeeze() ? "Reparar" : todo() ? "Preparar todo" : only_pc() ? "Agregar lo que falta" : "";
     }
     void press() {
         bool p;
@@ -537,6 +626,7 @@ struct Home : Screen {
     // ── Entrada ──
     Hints hints() override {
         if (job) return job->stop ? Hints{} : Hints{{"B", job->pc ? "Cancelar" : "Pausar"}};
+        if (box) return {{"B", "Salir"}};
         if (sec == Reports && rep) return {{"B", "Listo"}};
         if (!in_content && (sec == Github || sec == Mods)) return {{"+", "Salir"}};
         if (!in_content) return {{"+", "Salir"}, {"A", sec == UpdateApp ? "Actualizar" : "Entrar"}};
@@ -544,6 +634,7 @@ struct Home : Screen {
         std::string l = sec == Versions ? version_button(p) : sec == Character ? prepare_button() : sec == Reports ? (rep_at < 8 ? "Elegir" : rep_at == 8 ? "Escribir" : "Crear") : "";
         Hints h{{"B", "Menú"}};
         if (sec == Versions && max_scroll > 1) h.push_back({"R", "Leer más"});
+        if (sec == Character && can_swap()) h.push_back({"X", g.fast.state == rapidos::Other ? "Usar los de GonDog" : "Volver a mis shaders"});
         if (!l.empty()) h.push_back({"A", l});
         return h;
     }
@@ -558,6 +649,13 @@ struct Home : Screen {
         if (job) {
             if (in.down & B_B) job->stop = true;
             if (job->end) finish_job();
+            return;
+        }
+        if (box) {
+            if (app::time() - box_t > 0.25f) { box_t = app::time(); box_has = box->pieces(); }
+            const bool all = !files::left(box_has);
+            if (all) std::this_thread::sleep_for(std::chrono::milliseconds(1500)); // que la página alcance a leerlo
+            if (all || (in.down & B_B)) { close_box(); look_again(all); }
             return;
         }
         if (sec >= items()) sec = Versions;
@@ -587,6 +685,7 @@ struct Home : Screen {
                 if (o != ver) scroll = 0;
             }
             if (in.down & B_A) { press(); return; }
+            if (sec == Character && (in.down & B_X) && can_swap()) { swap_shaders(); return; }
         }
         if (sec == Versions) {
             scroll -= in.ry * 700 * in.dt;
@@ -621,36 +720,28 @@ struct Home : Screen {
     }
     void finish_job() {
         if (job->th.joinable()) job->th.join();
-        diet::Result r = job->res;
-        mods::Result c = job->made;
-        const bool character = job->character, both = character && job->squeeze;
-        if (!job->after.st.label.empty()) { // vacío: ni siquiera empezó
+        const std::string err = job->err;
+        const bool fixed = job->fixed, stopped = job->stop, pc = job->pc != nullptr, shaders = job->steps[job->at] == Work::Shade;
+        const unsigned skipped = job->skipped;
+        if (job->began) {
             g.st = job->after.st;
             g.diet = job->after.diet;
             g.mods = job->after.mods;
+            g.fast = job->after.fast;
+            g.files = job->after.files;
         }
         job.reset();
-        if (character) {
-            if (c.rc < 0 && both) app::dialog("No se pudo preparar", c.err + " No se comprimió nada: no has perdido nada.");
-            else if (c.rc < 0) app::dialog("No se pudo agregar", c.err);
-            else if (c.rc == 1) app::toast("Detenido. Puedes seguir cuando quieras.");
-            else if (both && r.rc < 0)
-                app::dialog("No se pudo terminar", (g.diet == diet::Halfway ? "No abras el juego todavía: vuelve aquí para terminar. " : "") + r.err);
-            else if (both && r.rc == 1) app::dialog("En pausa", "Puedes jugar. La próxima vez sigue donde quedó.");
-            else if (!c.err.empty()) app::dialog("Esos no sirven", c.err);
-            else if (only_pc())
-                app::dialog("Malon ya está", "Faltan las texturas altas y el suelo nítido: se borraron de la SD al comprimir. Se pueden agregar desde aquí.",
-                            {"Luego", "Agregar"}, [this](int b) { if (b == 1) prepare(); });
-            else app::dialog("Listo", "Ya puedes jugar. Dentro de Zelda, pulsa + y − a la vez para elegirlos.");
-            return;
-        }
-        if (r.rc < 0)
-            app::dialog("No se pudo terminar",
-                        (g.diet == diet::Halfway ? "No abras el juego todavía: vuelve aquí para terminar. " : "") + r.err);
-        else if (r.rc == 1) app::dialog("En pausa", "Puedes jugar. La próxima vez sigue donde quedó.");
-        else if (!r.cut) app::toast(r.lights ? "Luz de " + std::to_string(r.lights) + " zonas aligerada" : std::string("Listo"));
-        else app::toast("De " + std::to_string(r.before >> 20) + " a " + std::to_string(r.after >> 20) + " MB");
+        const std::string half = g.diet == diet::Halfway || (fixed && g.diet != diet::Done) ? "No abras el juego todavía: vuelve aquí para terminar. " : "";
+        if (!err.empty()) app::dialog(pc ? "No se pudo agregar" : "No se pudo terminar", half + err);
+        else if (stopped && pc) app::toast("Detenido");
+        else if (stopped) app::dialog("En pausa", half.empty() ? "Puedes jugar. La próxima vez sigue donde quedó." : half);
+        else if (g.fast.state == rapidos::LowMemory) app::dialog("Falta un paso: los shaders", kMemory);
+        else if (only_pc())
+            app::dialog("Listo", "Ya puedes jugar. Si quieres las texturas altas y el suelo nítido, faltan dos archivos de tu PC.",
+                        {"Luego", "Agregar"}, [this](int b) { if (b == 1) prepare(); });
+        else app::dialog("Listo", (shaders && skipped ? std::to_string(skipped) + " shaders no salieron y quedaron como estaban. " : std::string()) + "Ya puedes jugar. Dentro de Zelda, pulsa + y − a la vez para elegir la calidad.");
     }
+    static constexpr const char* kMemory = "GonDog necesita toda la memoria. Ciérralo, abre cualquier juego manteniendo pulsado R y entra a GonDog desde ese menú.";
 
     // ── Dibujo ──
     void sidebar() {
@@ -661,13 +752,13 @@ struct Home : Screen {
         rd::text(std::string("v") + core::kVersion, 133, 86, 16, T.sub, rd::Left, 150);
         pill.step(item_y(sec), DT);
         ui::bar(40, pill.x, 240, 54, in_content ? 0.45f : 1);
-        const char* names[] = {"Versiones", "Adicionales", "Mods", "Reportar", "GitHub", "Actualizar app"};
+        const char* names[] = {"Versiones", "Preparar", "Mods", "Reportar", "GitHub", "Actualizar app"};
         const int icons[] = {UG_GRID, UG_SPARK, UG_USER, UG_NEWS, UG_USERS, UG_SPARK};
         for (int i = 0; i < items(); i++) {
             float y = item_y(i);
             ui::icon(icons[i], 68, y + 27, 28, i == sec ? T.text : T.sub);
             rd::text(names[i], 98, y + 14, 20, T.text, rd::Left, 150, i == sec);
-            if (i == Character && !prepare_button().empty()) rd::circle(264, y + 27, 5, warn());
+            if (i == Character && (missing() || todo())) rd::circle(264, y + 27, 5, warn());
         }
         rd::image(ui::asset("adorno.png"), 48, 566, 224, 17, 0);
         rd::text("Instalada", 48, 592, 16, T.sub);
@@ -745,60 +836,157 @@ struct Home : Screen {
             rd::text(job->url, x + w / 2, y + 120, 34, T.accent, rd::Center, w - 40, true);
             const bool one = job->pc->names.find(' ') == std::string::npos;
             rd::text((one ? "2. Suelta ahí el archivo " : "2. Suelta ahí solo los archivos ") + job->pc->names, x, y + 208, 21, T.text, rd::Left, w, true);
-            rd::text_wrap("Están en tu PC, en la carpeta romfs.o2n-image original. Los de la SD no sirven. La PC y la Switch tienen que estar en el mismo Wi-Fi.", x, y + 254, 18, T.sub, w, 26);
+            rd::text_wrap("Suéltalos en esa página. NO los copies a la SD: el juego dejaría de abrir. Están en tu PC, en la carpeta romfs.o2n-image original. PC y Switch, en el mismo Wi-Fi.", x, y + 254, 18, T.sub, w, 26);
             ui::spinner(x + 14, y + 356, 14, T.accent);
             rd::text("Esperando a tu PC…", x + 44, y + 344, 19, T.sub);
             return true;
         }
-        uint64_t t = job->total;
-        float p = t ? std::min(1.f, (float)((double)job->done / t)) : 0;
+        const size_t at = job->at;
+        const Work::Step step = job->steps[at];
+        if (job->shown != at) { job->shown = at; job->bar = job->from_t = 0; }
+        uint64_t t = job->total, d = job->done;
+        float p = t ? std::min(1.f, (float)((double)d / t)) : 0, now = app::time();
         job->bar = ui::approach(job->bar, p, 10, DT);
-        int s = (int)(app::time() - job->t0);
-        char pc[16], tm[24];
-        snprintf(pc, sizeof(pc), "%d %%", (int)(p * 100));
-        snprintf(tm, sizeof(tm), "%d:%02d", s / 60, s % 60);
-        const bool last = t && job->done >= t; // ya no hay nada que contar, pero falta guardar
-        if (last) snprintf(pc, sizeof(pc), "99 %%");
-        rd::text(job->stop ? "Pausando…" : last ? "Últimos ajustes…" : t ? (job->character && !job->second ? "Agregando" : "Aligerando el juego") : "Leyendo el juego…", x, y, 30, T.text, rd::Left, 0, true);
-        rd::text(last ? "Ya casi. Puede tardar un poco: no apagues la consola." : "No apagues la consola. Mejor si está cargando.", x, y + 48, 19, T.sub);
+        if (!job->from_t && d) { job->from_t = now; job->from = d; }
+        const bool last = t && d >= t; // ya no hay nada que contar, pero falta guardar
+        char pc[16], tm[48] = "Calculando el tiempo…";
+        snprintf(pc, sizeof(pc), "%d %%", last ? 99 : (int)(p * 100));
+        if (last) tm[0] = 0;
+        else if (job->from_t && now - job->from_t > 20 && d > job->from) {
+            int m = (int)((double)(t - d) * (now - job->from_t) / (d - job->from) / 60) + 1;
+            if (m < 60) snprintf(tm, sizeof(tm), "Faltan unos %d min", m);
+            else snprintf(tm, sizeof(tm), "Faltan unas %d h %02d min", m / 60, m % 60);
+        }
+        const char* names[] = {"Reparando", "Agregando adicionales", "Aligerando el juego", "Haciendo los shaders"};
+        rd::text(job->stop ? "Pausando…" : last ? "Últimos ajustes…" : t ? names[step] : "Leyendo el juego…", x, y, 30, T.text, rd::Left, 0, true);
+        if (job->steps.size() > 1) rd::text("Paso " + std::to_string(at + 1) + " de " + std::to_string(job->steps.size()), x + w, y + 8, 20, T.sub, rd::Right);
+        rd::text(last ? "Ya casi. Puede tardar un poco: no apagues la consola." : step == Work::Shade ? "Déjala enchufada y con esta pantalla abierta. Con B pausas y otro día sigue donde quedó." : "No apagues la consola. Mejor si está cargando.", x, y + 48, 19, T.sub, rd::Left, w);
         rd::rect(x, y + 120, w, 16, 8, T.field);
         if (job->bar > 0.004f) ui::bar(x, y + 116, std::max(24.f, w * job->bar), 24);
         rd::text(pc, x, y + 154, 22, T.text, rd::Left, 0, true);
         rd::text(tm, x + w, y + 154, 22, T.sub, rd::Right);
+        if (step == Work::Shade && t) rd::text(std::to_string(d) + " de " + std::to_string(t), x + w / 2, y + 154, 22, T.sub, rd::Center);
         return true;
     }
-    void character() {
-        heading("Adicionales", "Extras opcionales para tu juego.");
-        ui::panel(CX, TOP, CW, BOT - TOP, 24);
-        float x = CX + 40, y = TOP + 36, w = CW - 80;
-        if (working(x, y, w)) return;
-        const mods::Info& m = g.mods;
-        const std::string l = prepare_button();
-        const bool light = g.diet == diet::Done || g.diet == diet::Outdated, lost = light && (m.have & 6) != 6;
-        std::string a, b;
-        if (g.diet == diet::InTitle) { a = "Listo"; b = "Tienes el juego en un solo NSP: ya viene preparado."; }
-        else if (g.diet == diet::Halfway) { a = "Falta terminar"; b = "Se cortó a la mitad. Termínalo antes de abrir el juego."; }
-        else if (!m.image) { a = "Falta el juego"; b = "No encuentro romfs.o2n-image en la carpeta del juego."; }
-        else if (!m.version) { a = "Instala antes la Prueba 130"; b = "Está en Versiones. Después vuelve aquí."; }
-        else if (l == "Preparar") { a = "Prepara el juego"; b = "Un solo botón lo hace todo. Puede tardar varios minutos."; }
-        else if (only_pc()) { a = "Faltan " + std::to_string(2 - (m.have >> 1 & 1) - (m.have >> 2 & 1)); b = "Se borraron de la SD al comprimir. Se agregan con tu PC, por Wi-Fi."; }
-        else { a = "Listo"; b = "Dentro de Zelda, pulsa + y − a la vez para elegirlos."; }
-        rd::text(a, x, y, 30, a == "Listo" ? T.accent : T.text, rd::Left, w, true);
-        rd::text(b, x, y + 48, 19, T.sub, rd::Left, w);
-        const char* names[] = {"Jugar con Malon", "Link con texturas altas", "Suelo nítido", "Juego más ligero"};
-        const char* groups[] = {"Mod", "Visual", "", "Memoria"};
-        for (int i = 0; i < 4; i++) {
-            bool on = i == 3 ? g.diet == diet::Done || g.diet == diet::InTitle : m.have >> i & 1;
-            float ly = y + 116 + i * 44;
-            rd::text(groups[i], x, ly, 20, T.sub, rd::Left, 120, true);
-            const float ix = x + 130;
-            if (on) ui::icon(UG_CHECK, ix + 12, ly + 14, 24, T.accent);
-            else rd::circle(ix + 12, ly + 14, 5, (i == 1 || i == 2) && lost ? warn() : T.faint);
-            rd::text(names[i], ix + 40, ly, 20, T.text, rd::Left, w - 390);
-            rd::text(on ? "Listo" : (i == 1 || i == 2) && lost ? "Falta" : "", x + w, ly + 2, 17, !on && (i == 1 || i == 2) && lost ? warn() : T.sub, rd::Right);
+    // ── El dibujo de la microSD: cada archivo en su carpeta, verde si está y rojo si falta ──
+    static void folder(float x, float y, const std::string& name, float& next) {
+        const rd::Color in = rd::hex(0xE9B23C), out = rd::hex(0x86541A);
+        rd::rect(x, y, 15, 9, 3, out);
+        rd::rect(x, y + 4, 34, 24, 4, out);
+        rd::rect(x + 2, y + 8, 30, 18, 3, in);
+        next = x + 42 + rd::text(name, x + 42, y + 2, 19, T.text, rd::Left, 0, true);
+    }
+    static void trail(float x, float y, std::initializer_list<const char*> v) {
+        size_t i = 0;
+        for (const char* n : v) {
+            folder(x, y, n, x);
+            if (++i < v.size()) rd::text("›", x + 10, y - 1, 22, T.sub, rd::Left, 0, true);
+            x += 30;
         }
-        if (l.empty()) return;
-        ui::button(CX + 28, BOT - 28 - BH, CW - 56, BH, l, UG_SPARK, true);
+    }
+    static void paper(float& x, float y, const files::Piece& p) {
+        const bool ok = p.state == files::Ok;
+        const rd::Color c = ok ? T.accent : warn();
+        const float w = rd::text_w(p.name(), 18, true) + 52;
+        rd::rect(x, y, w, 32, 4, rd::hex(0xF8EBCB));
+        rd::stroke(x, y, w, 32, 4, ok ? 1.5f : 2.5f, c);
+        if (ok) ui::icon(UG_CHECK, x + 20, y + 16, 20, c);
+        else { rd::line(x + 14, y + 10, x + 26, y + 22, 3, c); rd::line(x + 26, y + 10, x + 14, y + 22, 3, c); }
+        rd::text(p.name(), x + 38, y + 3, 18, c, rd::Left, 0, true);
+        x += w + 10;
+    }
+    void tree(float x, float y, const std::vector<files::Piece>& v) {
+        const std::string home = files::home(g.st.folder), dir = home.substr(home.rfind('/') + 1), up = std::to_string(core::kGameUpdate);
+        // la tarjeta
+        const rd::Color card = rd::hex(0x3A2110);
+        rd::rect(x + 4, y - 4, 26, 38, 5, card);
+        rd::rect(x, y + 6, 14, 28, 4, card);
+        for (int i = 0; i < 4; i++) rd::rect(x + 9 + i * 5, y, 3, 8, 1, rd::hex(0xF7CD60));
+        rd::text("microSD", x + 42, y + 2, 19, T.text, rd::Left, 0, true);
+        rd::text("›", x + 124, y - 1, 22, T.sub, rd::Left, 0, true);
+        trail(x + 146, y, {"switch", "ounce2nx", "games", dir.c_str()});
+        const float tx = x + 15, ix = x + 44;
+        rd::line(tx, y + 42, tx, y + 226, 2, T.line);
+        auto row = [&](float ry, std::initializer_list<const char*> path, const char* part) {
+            rd::line(tx, ry + 14, ix - 8, ry + 14, 2, T.line);
+            float px = ix;
+            if (path.size()) { trail(ix, ry, path); ry += 35; px += 8; }
+            for (auto& p : v) if (p.path.find(part) != std::string::npos) paper(px, ry, p);
+        };
+        row(y + 52, {"updates", up.c_str(), "exefs"}, "/exefs/");
+        row(y + 134, {"updates", up.c_str(), "romfs.o2n-image"}, "/romfs.o2n-image/");
+        row(y + 212, {}, "shaders.pack");
+    }
+    void files_screen(float x, float y, float w) {
+        const auto& v = box ? box_has : g.files;
+        const size_t n = files::left(v);
+        const std::string count = n == 1 ? "Falta 1 archivo" : "Faltan " + std::to_string(n) + " archivos";
+        if (box) {
+            rd::text("Ábrelo en el navegador de tu PC:", x, y - 4, 21, T.text, rd::Left, w, true);
+            rd::rect(x, y + 28, w, 54, 14, T.field);
+            rd::text(box_url, x + w / 2, y + 36, 30, T.accent, rd::Center, w - 40, true);
+            rd::text("Suelta ahí la carpeta de tu juego. Cada archivo se guarda solo donde va.", x, y + 92, 19, T.sub, rd::Left, w);
+        } else {
+            rd::text(count, x, y, 30, T.text, rd::Left, w, true);
+            std::string why = "Son de tu propia copia del juego. Van aquí, con estos nombres:";
+            for (auto& p : v) if (p.state == files::Bad) { why = p.why; break; }
+            rd::text(why, x, y + 48, 19, why[0] == 'S' ? T.sub : warn(), rd::Left, w);
+        }
+        tree(x, y + (box ? 138 : 104), v);
+        if (box) {
+            const float by = BOT - 46;
+            const std::string now = box->now();
+            ui::spinner(x + 14, by + 12, 12, T.accent);
+            char mb[32];
+            snprintf(mb, sizeof(mb), "%.1f GB", box->got / 1073741824.0);
+            rd::text(now.empty() ? "Esperando a tu PC, en el mismo Wi-Fi…" : "Recibiendo " + now + " · " + mb, x + 42, by, 19, T.sub, rd::Left, w - 260);
+            rd::text(count, x + w, by, 19, warn(), rd::Right, 0, true);
+        }
+    }
+    void character() {
+        heading("Preparar el juego", "Un botón hace todo lo que falta, y nada más.");
+        ui::panel(CX, TOP, CW, BOT - TOP, 24);
+        float x = CX + 40, y = TOP + 30, w = CW - 80;
+        if (working(x, y, w)) return;
+        const std::string l = prepare_button();
+        if (g.st.label.empty()) { ui::spinner(CX + CW / 2, TOP + 200, 18, T.accent); return; }
+        if (missing()) files_screen(x, y, w);
+        else {
+            const mods::Info& m = g.mods;
+            const bool light = g.diet == diet::Done || g.diet == diet::Outdated, lost = light && (m.have & 6) != 6, low = g.fast.state == rapidos::LowMemory;
+            std::string a = "Listo", b = "Dentro de Zelda, pulsa + y − a la vez para elegir la calidad y los extras.";
+            if (g.diet == diet::InTitle) b = "Tienes el juego en un solo NSP: ya viene preparado.";
+            else if (g.diet == diet::Halfway) { a = "Falta terminar"; b = "Se cortó a la mitad. Termínalo antes de abrir el juego."; }
+            else if (g.diet == diet::Mixed) { a = "Hay archivos revueltos"; b = "Unos son de antes de comprimir y otros de después: así el juego no abre. Se repara aquí, sin PC."; }
+            else if (todo()) { a = "Falta preparar"; b = "Lo que ya está hecho no se repite."; }
+            else if (low) { a = "Falta un paso: los shaders"; b = kMemory; }
+            else if (only_pc()) { a = "Ya puedes jugar"; b = "Las texturas altas y el suelo se borraron al aligerar. Se agregan con tu PC, por Wi-Fi."; }
+            rd::text(a, x, y, 30, a == "Listo" ? T.accent : T.text, rd::Left, w, true);
+            rd::text_wrap(b, x, y + 44, 19, T.sub, w, 25);
+            struct Row { const char* name; int is; std::string note; }; // 2 listo, 1 falta, 0 no se puede aún
+            const auto have = [&](unsigned k) { return m.have & k ? 2 : 1; };
+            const uint32_t n = g.fast.need;
+            const Row rows[] = {
+                {"Archivos del juego", 2, ""},
+                {"Versión del port", must_install() ? 1 : 2, ""},
+                {"Jugar con Malon", have(mods::Malon), ""},
+                {"Link con texturas altas", have(mods::Hd), lost && !(m.have & mods::Hd) ? "Con tu PC" : ""},
+                {"Suelo nítido", have(mods::Floor), lost && !(m.have & mods::Floor) ? "Con tu PC" : ""},
+                {"Juego más ligero", g.diet == diet::Done || g.diet == diet::InTitle || g.diet == diet::NotNeeded ? 2 : 1, g.diet == diet::Outdated ? "Hay una mejora" : ""},
+                {"Shaders rápidos", g.fast.state == rapidos::Done || g.fast.state == rapidos::Other ? 2 : 1,
+                 g.fast.state == rapidos::Other ? "Tienes otros" : low ? "Falta memoria" : g.fast.state == rapidos::Halfway ? "Faltan " + std::to_string(n) : n && n < g.fast.total ? "Actualizar " + std::to_string(n) : ""},
+            };
+            for (int i = 0; i < 7; i++) {
+                const float ly = y + 106 + i * 38;
+                const Row& r = rows[i];
+                if (r.is == 2) ui::icon(UG_CHECK, x + 14, ly + 14, 24, T.accent);
+                else rd::circle(x + 14, ly + 14, 6, warn());
+                rd::text(r.name, x + 42, ly, 20, T.text, rd::Left, w - 260);
+                rd::text(!r.note.empty() ? r.note : r.is == 2 ? "Listo" : "Falta", x + w, ly + 2, 18, r.is == 2 ? T.sub : warn(), rd::Right, 220);
+            }
+        }
+        if (l.empty() || box) return;
+        ui::button(CX + 28, BOT - 28 - BH, CW - 56, BH, l, missing() ? UG_LINK : UG_SPARK, true);
         focus.to(CX + 28, BOT - 28 - BH, CW - 56, BH, BH / 2, DT);
         if (in_content) focus.draw();
     }
@@ -808,7 +996,7 @@ struct Home : Screen {
         const float x = CX + 40, y = TOP + 36, w = CW - 80;
         rd::text("Próximamente", x, y, 34, T.accent, rd::Left, w, true);
         rd::text_wrap("Aquí podrás poner mods hechos por la comunidad, como otros personajes.", x, y + 62, 21, T.text, w, 30);
-        rd::text_wrap("Mientras tanto, en Adicionales ya puedes jugar con Malon.", x, y + 128, 19, T.sub, w, 28);
+        rd::text_wrap("Mientras tanto, en Preparar ya puedes jugar con Malon.", x, y + 128, 19, T.sub, w, 28);
     }
     void github() {
         heading("GitHub", "Quiénes lo hacen y dónde está el código.");

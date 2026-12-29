@@ -40,8 +40,8 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	gondog
 BUILD		:=	build
 SOURCES		:=	source
-DATA		:=	data
-INCLUDES	:=	include
+DATA		:=
+INCLUDES	:=	include motor
 ROMFS		:=	romfs
 
 APP_TITLE   := GonDog
@@ -61,11 +61,12 @@ CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 # El motor de NXThemes usa excepciones y RTTI.
 CXXFLAGS	:= $(CFLAGS) -std=gnu++20 -Wno-deprecated-enum-enum-conversion
 
-ASFLAGS	:=	-g $(ARCH)
+ASFLAGS	:=	-g $(ARCH) -Wa,-I$(TOPDIR)/data
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
 # mbedtls propio (con CMAC) para hactool; curl usa el SSL del sistema.
-LIBS	:=	`$(PREFIX)pkg-config --libs SDL2_ttf sdl2 libcurl` -lzstd -lz -lglad -lEGL -lglapi -ldrm_nouveau \
+# El motor de los shaders rapidos: lo arma motor/hacer.sh
+LIBS	:=	$(wildcard $(TOPDIR)/motor/nx/*.o) $(TOPDIR)/motor/nx/libtraductor.a `$(PREFIX)pkg-config --libs SDL2_ttf sdl2 libcurl` -lzstd -lz -lglad -lEGL -lglapi -ldrm_nouveau \
 			-lnx
 
 #---------------------------------------------------------------------------------

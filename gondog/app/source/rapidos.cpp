@@ -1,0 +1,761 @@
+// Shaders rápidos en la consola. Por cada shader de la receta: sacarlo del juego, traducirlo, aplicarle los
+// cambios de texto y compilarlo. Lo hecho se va guardando, así que se puede parar y seguir otro día.
+#include <pthread.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+#include <zstd.h>
+
+#include <algorithm>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
+#include "core.hpp"
+#include "modos.h"
+#include "motor.h"
+#include "rapidos.hpp"
+#include "traductor.h"
+
+extern "C" const uint8_t kReceta[];
+extern "C" const uint32_t kRecetaSize;
+
+namespace rapidos {
+namespace {
+using core::Bytes;
+constexpr int kHilos = 3;
+constexpr size_t kArena = 352u << 20, kTraductorMax = 96u << 20;
+constexpr uint32_t kScratchSet = 0x80000000;
+const std::string kHecho = std::string(core::kData) + "/rapidos-avance.bin";
+const std::string kPropio = std::string(core::kData) + "/shaders-propios.pack";
+const std::string kVisto = std::string(core::kData) + "/rapidos-vistos.txt"; // qué faltaba la última vez que se miró
+const std::string kSinPropio = std::string(core::kData) + "/shaders-propios.no"; // antes no había shaders.fix.pack
+
+constexpr const char* kListo = "/shaders.fix.pack.listo";
+
+#pragma pack(push, 1)
+struct Fila {
+    uint64_t key;
+    uint32_t ctl, nctl, code, ncode, x0, x1, c0, c1;
+    uint16_t file, maxreg;
+    uint8_t stage, mode, sha[8];
+    uint32_t job, prefix, delta;
+    uint16_t tope; // vueltas máximas de los bucles que suman; 0: no se toca
+};
+struct Entrada { uint64_t key; uint32_t off, size; };
+#pragma pack(pop)
+static_assert(sizeof(Fila) == 68);
+
+struct Receta {
+    Bytes b;
+    std::vector<std::pair<std::string, uint32_t>> files; // ruta y tamaño abierto
+    const Fila* f = nullptr;
+    uint32_t n = 0;
+    std::vector<std::pair<const uint8_t*, uint32_t>> s{{nullptr, 0}};
+    bool load() {
+        unsigned long long z = ZSTD_getFrameContentSize(kReceta, kRecetaSize);
+        if (z < 24 || z > (64u << 20)) return false;
+        b.resize(z);
+        if (ZSTD_decompress(b.data(), z, kReceta, kRecetaSize) != z || memcmp(b.data(), "GDRAPID1", 8)) return false;
+        const uint8_t* p = b.data() + 8;
+        uint32_t h[4];
+        memcpy(h, p, 16);
+        p += 16;
+        for (uint32_t i = 0; i < h[0]; i++) {
+            uint32_t t; uint16_t l;
+            memcpy(&t, p, 4); memcpy(&l, p + 4, 2);
+            files.push_back({std::string((const char*)p + 6, l), t});
+            p += 6 + l;
+        }
+        f = (const Fila*)p;
+        n = h[1];
+        p += (size_t)n * sizeof(Fila);
+        const uint8_t* d = p + 4 * h[2];
+        for (uint32_t i = 0; i < h[2]; i++) {
+            uint32_t l;
+            memcpy(&l, p + 4 * i, 4);
+            s.push_back({d, l});
+            d += l;
+        }
+        return d == b.data() + z;
+    }
+};
+
+// ───────── Archivos del juego: la imagen de la SD o la carpeta suelta ─────────
+struct Juego {
+    void* img = nullptr;
+    std::string dir;
+    std::map<std::string, std::pair<uint64_t, uint64_t>> at;
+    ~Juego() { if (img) diet::image_close(img); }
+    bool open(const std::string& game, const Receta& r) {
+        img = diet::image_open(game);
+        if (!img) {
+            for (std::string d : {game + "/updates/" + std::to_string(core::kGameUpdate) + "/romfs", game + "/base/romfs", game + "/romfs"})
+                if (core::exists(d + "/Pack/ZsDic.pack.zs")) { dir = d; return true; }
+            return false;
+        }
+        uint64_t h[10];
+        if (!diet::image_read(img, 0, h, sizeof(h)) || h[0] != 0x50) return false;
+        if (h[4] > (64u << 20) || h[8] > (64u << 20)) return false;
+        Bytes dt(h[4]), ft(h[8]);
+        if (!diet::image_read(img, h[3], dt.data(), dt.size()) || !diet::image_read(img, h[7], ft.data(), ft.size())) return false;
+        auto u = [](const Bytes& b, size_t o) { uint32_t v = 0; if (o + 4 <= b.size()) memcpy(&v, &b[o], 4); return v; };
+        std::unordered_set<std::string> want{"/Pack/ZsDic.pack.zs"};
+        for (auto& f : r.files) want.insert(f.first);
+        for (size_t e = 0; e + 0x20 <= ft.size();) {
+            uint32_t l = u(ft, e + 0x1c), up = u(ft, e);
+            if (l > ft.size() - e - 0x20) return false;
+            std::string p = "/" + std::string((const char*)&ft[e + 0x20], l);
+            for (int k = 0; up && k < 32 && (size_t)up + 0x18 <= dt.size(); k++) {
+                uint32_t m = std::min<size_t>(u(dt, up + 0x14), dt.size() - up - 0x18);
+                p = "/" + std::string((const char*)&dt[up + 0x18], m) + p;
+                up = u(dt, up);
+            }
+            if (want.count(p)) { uint64_t o, z; memcpy(&o, &ft[e + 8], 8); memcpy(&z, &ft[e + 16], 8); at[p] = {h[9] + o, z}; }
+            e += 0x20 + ((l + 3) & ~3u);
+        }
+        return at.count("/Pack/ZsDic.pack.zs");
+    }
+};
+struct Lector { // un archivo del juego, por trozos
+    Juego& j;
+    FILE* f = nullptr;
+    uint64_t off = 0, left = 0;
+    Lector(Juego& g, const std::string& p) : j(g) {
+        if (j.img) { auto i = j.at.find(p); if (i != j.at.end()) { off = i->second.first; left = i->second.second; } }
+        else if ((f = fopen((j.dir + p).c_str(), "rb"))) { fseek(f, 0, SEEK_END); left = ftell(f); rewind(f); }
+    }
+    ~Lector() { if (f) fclose(f); }
+    size_t get(uint8_t* b, size_t n) {
+        n = std::min<uint64_t>(n, left);
+        if (!n) return 0;
+        if (f ? fread(b, 1, n, f) != n : !diet::image_read(j.img, off, b, n)) return 0;
+        off += n; left -= n;
+        return n;
+    }
+};
+struct Dict { Bytes sarc; std::unordered_map<uint32_t, std::pair<const uint8_t*, size_t>> d; };
+bool load_dicts(Juego& j, Dict& o) {
+    Lector r(j, "/Pack/ZsDic.pack.zs");
+    if (!r.left || r.left > (8u << 20)) return false;
+    Bytes z(r.left);
+    if (r.get(z.data(), z.size()) != z.size()) return false;
+    unsigned long long n = ZSTD_getFrameContentSize(z.data(), z.size());
+    if (n < 0x40 || n > (32u << 20)) return false;
+    o.sarc.resize(n);
+    if (ZSTD_decompress(o.sarc.data(), n, z.data(), z.size()) != n || memcmp(o.sarc.data(), "SARC", 4)) return false;
+    auto u4 = [&](size_t p) { uint32_t v = 0; if (p + 4 <= n) memcpy(&v, &o.sarc[p], 4); return v; };
+    uint32_t hs = u4(4) & 0xffff, st = u4(12), c = u4(hs + 4) >> 16;
+    for (uint32_t i = 0; i < c; i++) {
+        size_t a = (size_t)st + u4(hs + 12 + i * 16 + 8), b = (size_t)st + u4(hs + 12 + i * 16 + 12);
+        if (a < b && b <= n && u4(a) == 0xEC30A437) o.d[u4(a + 4)] = {&o.sarc[a], b - a};
+    }
+    return true;
+}
+
+// ───────── Trabajo en curso ─────────
+struct Pieza { const Fila* f; Bytes ctl, code; int left = 2; };
+struct Obra {
+    const Receta& r;
+    std::atomic<uint64_t>&done;
+    const std::atomic<bool>& stop;
+    std::atomic<bool> fail{false};
+    std::mutex mu;
+    std::condition_variable hay, cabe;
+    std::deque<std::unique_ptr<Pieza>> cola;
+    bool fin = false;
+    std::mutex wm;
+    FILE* out = nullptr;
+    std::vector<const Fila*> grandes; // no cupieron: se hacen al final, de a uno
+    bool ultima = false;
+    std::string err;
+    std::atomic<uint32_t> made{0}, skipped{0};
+    bool parar() const { return stop || fail; }
+    void mal(const std::string& e) { std::lock_guard<std::mutex> l(mu); if (err.empty()) err = e; fail = true; hay.notify_all(); cabe.notify_all(); }
+    bool pon(std::unique_ptr<Pieza> p) {
+        std::unique_lock<std::mutex> l(mu);
+        while (cola.size() >= 96 && !parar()) cabe.wait_for(l, std::chrono::milliseconds(300)); // la pausa no avisa
+        if (parar()) return false;
+        cola.push_back(std::move(p));
+        hay.notify_one();
+        return true;
+    }
+    std::unique_ptr<Pieza> saca() {
+        std::unique_lock<std::mutex> l(mu);
+        while (cola.empty() && !fin && !parar()) hay.wait_for(l, std::chrono::milliseconds(300));
+        if (cola.empty() || parar()) return nullptr;
+        auto p = std::move(cola.front());
+        cola.pop_front();
+        cabe.notify_one();
+        return p;
+    }
+    // n = 0: este no se pudo hacer; queda el que ya tenía la persona.
+    void guarda(const Fila& f, const uint8_t* d, uint32_t n) {
+        uint32_t pre = n ? r.s[f.prefix].second : 0, t = pre + n;
+        std::lock_guard<std::mutex> l(wm);
+        if (fwrite(&f.key, 1, 8, out) != 8 || fwrite(&t, 1, 4, out) != 4 || (pre && fwrite(r.s[f.prefix].first, 1, pre, out) != pre) ||
+            (n && fwrite(d, 1, n, out) != n)) { mal("No se pudo escribir en la SD. Revisa el espacio."); return; }
+        n ? made++ : skipped++;
+        done++;
+    }
+};
+// Lo mismo que tope() de pasos.py: los bucles que suman paran a las `vueltas` y no a 1048576.
+bool pon_tope(uint8_t* d, size_t n, uint32_t vueltas) {
+    size_t cas = 0, at = 0;
+    for (int pasada = 0; pasada < 2; pasada++) {
+        for (size_t i = 0; i + 8 <= n; i += 8) {
+            if (i % 32 == 0) continue; // palabra de control
+            uint64_t w;
+            memcpy(&w, d + i, 8);
+            const bool es = w >> 52 == 0x010 && (w >> 20 & 0xFFFFFFFF) == 1u << 20;
+            if (!pasada) { cas += w >> 52 == 0xEEF; at += es; }
+            else if (es) { w = (w & ~(0xFFFFFFFFull << 20)) | (uint64_t)vueltas << 20; memcpy(d + i, &w, 8); }
+        }
+        if (!at || at != cas) return false;
+    }
+    return true;
+}
+struct Obrero {
+    Obra& o;
+    int id;
+    std::unique_ptr<Pieza> p;
+    std::string txt;
+    bool parche(const Fila& f, const uint8_t* g, size_t n) {
+        auto [d, m] = o.r.s[f.delta];
+        if (!m) { txt.assign((const char*)g, n); return true; }
+        txt.clear();
+        size_t i = 0, s = 0;
+        auto num = [&] { size_t v = 0; int h = 0; while (i < m) { uint8_t c = d[i++]; v |= (size_t)(c & 127) << h; h += 7; if (c < 128) break; } return v; };
+        while (i < m) {
+            size_t k = num(), l = k >> 1;
+            if (k & 1) { if (l > m - i) return false; txt.append((const char*)d + i, l); i += l; }
+            else {
+                size_t q = num();
+                s += q & 1 ? -((q + 1) >> 1) : q >> 1;
+                if (s > n || l > n - s) return false;
+                txt.append((const char*)g + s, l);
+                s += l;
+            }
+        }
+        return true;
+    }
+    void compila(const Fila& f, const uint8_t* g, size_t n) {
+        unsigned char* d = nullptr;
+        int k = 0;
+        if (f.mode < sizeof(M) / sizeof(*M) && parche(f, g, n)) {
+            const Modo& m = M[f.mode];
+            const char* env[16] = {};
+            char reg[8];
+            int e = 0;
+            for (; m.env[e]; e++) env[e] = m.env[e];
+            if (f.maxreg) { snprintf(reg, sizeof(reg), "%u", f.maxreg); env[e++] = "O2N_UAM_MAXREG"; env[e++] = reg; }
+            k = motor_compila(id, m.lib, f.stage, m.opt, env, txt.c_str(), &d);
+        }
+        if (k <= 0 && !o.ultima && motor_falto(id)) {
+            std::lock_guard<std::mutex> l(o.wm);
+            o.grandes.push_back(&f);
+            return;
+        }
+        uint8_t h[32];
+        static const uint8_t zero[8] = {};
+        if (k > 0 && f.tope && !pon_tope(d, k, f.tope)) k = 0;
+        if (k > 0) title::sha256(d, k, h);
+        if (k > 0 && memcmp(f.sha, zero, 8) && memcmp(f.sha, h, 8)) k = 0; // no salió como el probado: no se usa
+        o.guarda(f, d, k > 0 ? k : 0);
+    }
+    int pide(void* t, unsigned char* b, int cap) {
+        if (traductor_memoria(t) > kTraductorMax) return 0; // se vacía y se sigue con otro
+        while ((p = o.saca())) {
+            const Fila& f = *p->f;
+            if (f.file == 0xffff) { compila(f, nullptr, 0); continue; }
+            auto [j, nj] = o.r.s[f.job];
+            uint32_t h[3] = {nj, f.x1 - f.x0, f.c1 - f.c0};
+            if (f.x1 < f.x0 || f.c1 < f.c0 || f.x1 > f.ncode || f.c1 > f.ncode || 12ull + h[0] + h[1] + h[2] > (uint64_t)cap) { o.guarda(f, nullptr, 0); continue; }
+            memcpy(b, h, 12); memcpy(b + 12, j, nj); memcpy(b + 12 + nj, p->code.data() + f.x0, h[1]); memcpy(b + 12 + nj + h[1], p->code.data() + f.c0, h[2]);
+            return 12 + h[0] + h[1] + h[2];
+        }
+        return 0;
+    }
+    void corre() {
+        TraductorCb cb;
+        cb.siguiente = [](void* s, void* t, unsigned char* b, int c) { return ((Obrero*)s)->pide(t, b, c); };
+        cb.listo = [](void* s, const unsigned char* g, int n, const unsigned char*, int m) {
+            Obrero* w = (Obrero*)s;
+            const Fila& f = *w->p->f;
+            if (m) w->o.guarda(f, nullptr, 0);
+            else w->compila(f, g, n);
+            w->p.reset();
+        };
+        while (!o.parar()) {
+            int rc = traductor_corre(&cb, this);
+            if (p) { o.guarda(*p->f, nullptr, 0); p.reset(); } // falló con este en la mano
+            if (rc == -1) { o.mal("No alcanza la memoria."); break; }
+            std::lock_guard<std::mutex> l(o.mu);
+            if (o.fin && o.cola.empty()) break;
+        }
+    }
+};
+
+struct Hilo {
+#ifdef __SWITCH__
+    Thread t{};
+#else
+    pthread_t t{};
+#endif
+    bool on = false;
+    static void* go(void* w) { ((Obrero*)w)->corre(); return nullptr; }
+    bool start(Obrero* w) {
+#ifdef __SWITCH__
+        if (R_FAILED(threadCreate(&t, [](void* a) { go(a); }, w, nullptr, 32u << 20, 0x3b, w->id))) return false;
+        if (R_FAILED(threadStart(&t))) { threadClose(&t); return false; }
+        on = true;
+#else
+        pthread_attr_t a;
+        pthread_attr_init(&a);
+        pthread_attr_setstacksize(&a, 32u << 20);
+        on = !pthread_create(&t, &a, go, w);
+#endif
+        return on;
+    }
+    void join() {
+        if (!on) return;
+#ifdef __SWITCH__
+        threadWaitForExit(&t);
+        threadClose(&t);
+#else
+        pthread_join(t, nullptr);
+#endif
+        on = false;
+    }
+};
+
+bool key_ok(const Pieza& p) {
+    Bytes b(p.ctl.begin(), p.ctl.begin() + 0x48);
+    memset(&b[0x30], 0, 4);
+    b.insert(b.end(), p.code.begin(), p.code.end());
+    uint8_t h[32];
+    title::sha256(b.data(), b.size(), h);
+    uint64_t k = 0;
+    for (int i = 0; i < 8; i++) k = k << 8 | h[i];
+    return k == p.f->key;
+}
+
+// Abre un archivo del juego por partes y reparte sus shaders. false: hay que parar.
+bool reparte(Obra& o, Juego& j, const Dict& dic, const std::string& path, std::vector<const Fila*> fs) {
+    struct Tramo { uint64_t a, z; Pieza* p; Bytes* b; };
+    std::unordered_map<Pieza*, std::unique_ptr<Pieza>> viva;
+    std::vector<Tramo> t;
+    for (auto f : fs) {
+        if (f->nctl < 0x48 || f->nctl > 0x10000 || !f->ncode || f->ncode > (4u << 20)) { o.guarda(*f, nullptr, 0); continue; }
+        auto p = std::make_unique<Pieza>();
+        p->f = f;
+        t.push_back({f->ctl, (uint64_t)f->ctl + f->nctl, p.get(), &p->ctl});
+        t.push_back({f->code, (uint64_t)f->code + f->ncode, p.get(), &p->code});
+        viva[p.get()] = std::move(p);
+    }
+    std::sort(t.begin(), t.end(), [](const Tramo& a, const Tramo& b) { return a.a < b.a; });
+    Lector in(j, path);
+    ZSTD_DCtx* dc = ZSTD_createDCtx();
+    Bytes ib(1u << 20), ob(1u << 20);
+    std::vector<Tramo> act;
+    size_t nx = 0;
+    uint64_t pos = 0;
+    bool first = true, ok = dc != nullptr, plain = false;
+    auto trozo = [&](const uint8_t* d, size_t n) {
+        while (nx < t.size() && t[nx].a < pos + n) act.push_back(t[nx++]);
+        for (size_t i = 0; i < act.size();) {
+            Tramo& a = act[i];
+            uint64_t x = std::max(a.a, pos), y = std::min(a.z, pos + n);
+            a.b->insert(a.b->end(), d + (x - pos), d + (y - pos));
+            if (y < a.z) { i++; continue; }
+            Pieza* p = a.p;
+            act[i] = act.back();
+            act.pop_back();
+            if (--p->left) continue;
+            auto own = std::move(viva[p]);
+            viva.erase(p);
+            if (!key_ok(*own)) o.guarda(*own->f, nullptr, 0);
+            else if (!o.pon(std::move(own))) return false;
+        }
+        pos += n;
+        return !o.parar();
+    };
+    while (ok && (nx < t.size() || !act.empty())) {
+        size_t n = in.get(ib.data(), ib.size());
+        if (!n) break;
+        if (first) {
+            first = false;
+            plain = n < 4 || memcmp(ib.data(), "\x28\xb5\x2f\xfd", 4);
+            if (!plain)
+                if (uint32_t id = ZSTD_getDictID_fromFrame(ib.data(), n)) {
+                    auto i = dic.d.find(id);
+                    if (i == dic.d.end() || ZSTD_isError(ZSTD_DCtx_loadDictionary(dc, i->second.first, i->second.second))) break;
+                }
+            ZSTD_DCtx_setParameter(dc, ZSTD_d_windowLogMax, 27);
+        }
+        if (plain) { ok = trozo(ib.data(), n); continue; }
+        ZSTD_inBuffer zi{ib.data(), n, 0};
+        while (ok && zi.pos < zi.size) {
+            ZSTD_outBuffer zo{ob.data(), ob.size(), 0};
+            if (ZSTD_isError(ZSTD_decompressStream(dc, &zo, &zi))) { in.left = 0; break; }
+            ok = trozo(ob.data(), zo.pos);
+        }
+        // lo que quede dentro del descompresor
+        while (ok) {
+            ZSTD_outBuffer zo{ob.data(), ob.size(), 0};
+            if (ZSTD_isError(ZSTD_decompressStream(dc, &zo, &zi)) || !zo.pos) break;
+            ok = trozo(ob.data(), zo.pos);
+        }
+    }
+    ZSTD_freeDCtx(dc);
+    if (ok) for (auto& v : viva) o.guarda(*v.second->f, nullptr, 0); // no estaban donde se esperaba
+    return ok && !o.parar();
+}
+
+// ───────── Avance y paquete final ─────────
+std::string receta_id() { return core::sha_hex(kReceta, kRecetaSize).substr(0, 16); }
+struct Hecho { uint64_t off; uint32_t size; };
+// Lee el avance; si la última anotación quedó cortada, se ignora desde ahí. fin: hasta dónde vale.
+bool read_progress(std::unordered_map<uint64_t, Hecho>& m, uint64_t& fin) {
+    FILE* f = fopen(kHecho.c_str(), "rb");
+    if (!f) return false;
+    char id[16];
+    bool ok = fread(id, 1, 16, f) == 16 && receta_id() == std::string(id, 16);
+    fseek(f, 0, SEEK_END);
+    uint64_t z = ftell(f), p = 16;
+    while (ok && p + 12 <= z) {
+        uint64_t k; uint32_t n;
+        if (fseek(f, p, SEEK_SET) || fread(&k, 1, 8, f) != 8 || fread(&n, 1, 4, f) != 4 || n > z - p - 12) break;
+        m[k] = {p + 12, n};
+        p += 12 + n;
+    }
+    fclose(f);
+    fin = p;
+    return ok;
+}
+bool read_index(FILE* f, std::vector<Entrada>& v, uint32_t& scratch) {
+    char h[16];
+    uint32_t n;
+    if (fread(h, 1, 16, f) != 16 || memcmp(h, "O2NSHPK1", 8)) return false;
+    memcpy(&n, h + 8, 4);
+    memcpy(&scratch, h + 12, 4);
+    if (n > 200000) return false;
+    v.resize(n);
+    return !n || fread(v.data(), sizeof(Entrada), n, f) == n;
+}
+uint32_t dksh_at(const uint8_t* b, size_t n) { // cabecera del pack antes del módulo
+    if (n < 8) return n;
+    size_t p = 8 + 2 * ((size_t)b[1] + b[2] + b[3] + b[4]) + 6 * (size_t)b[6];
+    return std::min(n, (p + 7) & ~(size_t)7);
+}
+bool igual(const Receta& r, const Fila& f, const Bytes& b) { // ¿este trozo del pack es el que pide la receta?
+    auto [pre, a] = r.s[f.prefix];
+    uint8_t h[32];
+    if (b.size() <= a || memcmp(b.data(), pre, a)) return false;
+    title::sha256(b.data() + a, b.size() - a, h);
+    return !memcmp(h, f.sha, 8);
+}
+// Compara uno por uno el shaders.fix.pack de ahora con la receta.
+struct Mirada { uint32_t faltan = 0, distintos = 0; std::unordered_set<uint64_t> bien; };
+std::string pack_id(const std::string& pack) { // de su índice: cambia si cambia cualquier tamaño o lugar
+    std::vector<Entrada> v;
+    uint32_t sc = 0;
+    FILE* f = fopen(pack.c_str(), "rb");
+    bool ok = f && read_index(f, v, sc);
+    if (f) { fseek(f, 0, SEEK_END); sc = ftell(f); fclose(f); }
+    return ok ? core::sha_hex(v.data(), v.size() * sizeof(Entrada)).substr(0, 24) + "-" + std::to_string(sc) : "nada";
+}
+Mirada mira(const Receta& r, const std::string& pack) {
+    Mirada m;
+    std::vector<Entrada> v;
+    uint32_t sc;
+    FILE* f = fopen(pack.c_str(), "rb");
+    if (f && !read_index(f, v, sc)) v.clear();
+    std::unordered_map<uint64_t, const Fila*> q;
+    for (uint32_t i = 0; i < r.n; i++) q[r.f[i].key] = &r.f[i];
+    std::sort(v.begin(), v.end(), [](const Entrada& a, const Entrada& b) { return a.off < b.off; }); // la SD lee mejor seguido
+    if (f) setvbuf(f, nullptr, _IOFBF, 1u << 20);
+    Bytes b;
+    for (auto& e : v) {
+        auto i = q.find(e.key);
+        if (i == q.end() || e.size > (8u << 20)) continue;
+        b.resize(e.size);
+        if (fseek(f, e.off, SEEK_SET) || fread(b.data(), 1, b.size(), f) != b.size()) continue;
+        if (igual(r, *i->second, b)) m.bien.insert(e.key);
+        else m.distintos++;
+    }
+    if (f) fclose(f);
+    m.faltan = r.n - m.bien.size() - m.distintos;
+    return m;
+}
+// Un avance de antes de actualizar GonDog: se queda lo que la receta de ahora pide igual.
+void rescata(const Receta& r) {
+    FILE* f = fopen(kHecho.c_str(), "rb");
+    if (!f) return;
+    const std::string tmp = kHecho + ".tmp";
+    char id[16];
+    bool ok = fread(id, 1, 16, f) == 16;
+    if (!ok || receta_id() == std::string(id, 16)) { fclose(f); return; }
+    std::unordered_map<uint64_t, const Fila*> q;
+    for (uint32_t i = 0; i < r.n; i++) q[r.f[i].key] = &r.f[i];
+    FILE* o = fopen(tmp.c_str(), "wb");
+    ok = o && fwrite(receta_id().data(), 1, 16, o) == 16;
+    Bytes b;
+    uint64_t k;
+    uint32_t n;
+    while (ok && fread(&k, 1, 8, f) == 8 && fread(&n, 1, 4, f) == 4 && n <= (8u << 20)) {
+        b.resize(n);
+        if (n && fread(b.data(), 1, n, f) != n) break;
+        auto i = q.find(k);
+        if (n && i != q.end() && igual(r, *i->second, b)) ok = fwrite(&k, 1, 8, o) == 8 && fwrite(&n, 1, 4, o) == 4 && fwrite(b.data(), 1, n, o) == n;
+    }
+    fclose(f);
+    if (o) ok = !fclose(o) && ok;
+    if (ok) { unlink(kHecho.c_str()); rename(tmp.c_str(), kHecho.c_str()); }
+    else unlink(tmp.c_str());
+}
+void anota(const std::string& pack, uint32_t faltan, uint32_t distintos) {
+    std::string t = receta_id() + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos);
+    core::write_file(kVisto, Bytes(t.begin(), t.end()));
+}
+bool copy(FILE* in, uint64_t off, uint32_t n, FILE* out, Bytes& b) {
+    b.resize(n);
+    return !fseek(in, off, SEEK_SET) && fread(b.data(), 1, n, in) == n && fwrite(b.data(), 1, n, out) == n;
+}
+bool assemble(const std::string& game, const std::unordered_map<uint64_t, Hecho>& hecho, bool ajenos, uint32_t& made, std::string& err) {
+    const std::string fix = game + "/shaders.fix.pack", tmp = game + "/shaders.fix.pack.tmp";
+    struct It { Entrada e; bool nuevo; uint64_t off; };
+    std::vector<It> all;
+    std::vector<Entrada> v;
+    uint32_t scratch = 0;
+    FILE* a = fopen(kHecho.c_str(), "rb");
+    FILE* b = fopen(fix.c_str(), "rb");
+    if (b && !read_index(b, v, scratch)) { fclose(b); b = nullptr; v.clear(); scratch = 0; } // de otro formato: se guarda aparte
+    for (auto& [k, h] : hecho) if (h.size) all.push_back({{k, 0, h.size}, true, h.off});
+    made = all.size();
+    for (auto& e : v) { auto i = hecho.find(e.key); if (i == hecho.end() || !i->second.size) all.push_back({e, false, e.off}); }
+    std::sort(all.begin(), all.end(), [](const It& x, const It& y) { return x.e.key < y.e.key; });
+    uint64_t off = 16 + sizeof(Entrada) * all.size();
+    for (auto& x : all) { off = (off + 7) & ~7ull; x.e.off = off; off += x.e.size; }
+    FILE* o = a && off < (4ull << 30) ? fopen(tmp.c_str(), "wb") : nullptr;
+    bool ok = o != nullptr;
+    uint32_t need = 0;
+    if (ok) {
+        setvbuf(o, nullptr, _IOFBF, 4u << 20);
+        uint32_t h[2] = {(uint32_t)all.size(), 0};
+        ok = fwrite("O2NSHPK1", 1, 8, o) == 8 && fwrite(h, 1, 8, o) == 8;
+        for (auto& x : all) ok = ok && fwrite(&x.e, 1, sizeof(Entrada), o) == sizeof(Entrada);
+        uint64_t at = 16 + sizeof(Entrada) * all.size();
+        Bytes buf;
+        for (auto& x : all) {
+            static const char z[8] = {};
+            ok = ok && fwrite(z, 1, x.e.off - at, o) == x.e.off - at && copy(x.nuevo ? a : b, x.off, x.e.size, o, buf);
+            if (!ok) break;
+            at = x.e.off + x.e.size;
+            uint32_t d = dksh_at(buf.data(), buf.size()), po = 0, s = 0;
+            if (buf[0] != 5 && d + 24 <= buf.size()) { // los de cómputo no cuentan
+                memcpy(&po, &buf[d + 16], 4);
+                if ((uint64_t)d + po + 24 <= buf.size()) memcpy(&s, &buf[d + po + 20], 4);
+                need = std::max(need, s);
+            }
+        }
+        uint32_t w = kScratchSet | need;
+        ok = ok && !fseek(o, 12, SEEK_SET) && fwrite(&w, 1, 4, o) == 4;
+        ok = !fclose(o) && ok;
+    }
+    if (a) fclose(a);
+    if (b) fclose(b);
+    if (!ok) { unlink(tmp.c_str()); err = "No se pudo armar el archivo final. Revisa el espacio de la SD."; return false; }
+    // Desde aquí el nuevo está entero: si se apaga, check() termina el cambio.
+    const std::string listo = game + kListo;
+    unlink(listo.c_str());
+    ok = !rename(tmp.c_str(), listo.c_str());
+    // Los de la persona se guardan solo la primera vez: así «volver» siempre da los suyos.
+    if (ok && ajenos && !core::exists(kPropio) && !core::exists(kSinPropio)) {
+        if (core::exists(fix)) ok = !rename(fix.c_str(), kPropio.c_str());
+        else ok = core::write_file(kSinPropio, Bytes{'1'});
+    }
+    if (ok) { unlink(fix.c_str()); ok = !rename(listo.c_str(), fix.c_str()); }
+    if (!ok) {
+        if (!core::exists(fix) && core::exists(kPropio)) rename(kPropio.c_str(), fix.c_str());
+        unlink(tmp.c_str());
+        unlink(listo.c_str());
+        err = "No se pudo cambiar el archivo de shaders. Quedaron los de antes.";
+    }
+    return ok;
+}
+uint64_t free_memory() {
+#ifdef __SWITCH__
+    u64 t = 0, u = 0;
+    svcGetInfo(&t, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&u, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+    return t; // en homebrew el montón ya cuenta como usado: vale el total
+#else
+    return getenv("GONDOG_POCA") ? 400u << 20 : 4000u << 20;
+#endif
+}
+} // namespace
+
+Info check(const std::string& game) {
+    Info i;
+    if (game.empty()) { i.state = NoGame; return i; }
+    Receta r;
+    if (!r.load()) return i;
+    const std::string fix = game + "/shaders.fix.pack", listo = game + kListo;
+    // Se apagó en medio del cambio.
+    if (core::exists(listo)) { unlink(fix.c_str()); rename(listo.c_str(), fix.c_str()); }
+    else if (!core::exists(fix) && core::exists(kPropio)) rename(kPropio.c_str(), fix.c_str());
+    i.own = core::exists(kPropio) || core::exists(kSinPropio);
+    // Mirar los 12 mil es leer 200 MB: se hace una vez y se anota mientras el archivo y la receta sean los mismos.
+    core::Bytes b;
+    char id[32] = "", pk[64] = "";
+    uint32_t falta = 0, dist = 0;
+    bool sabido = core::read_file(kVisto, b);
+    b.push_back(0);
+    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u", id, pk, &falta, &dist) == 4 && receta_id() == id && pack_id(fix) == pk;
+    if (!sabido) {
+        core::trace("comparar shaders");
+        Mirada m = mira(r, fix);
+        falta = m.faltan;
+        dist = m.distintos;
+        core::make_dirs(core::kData);
+        anota(fix, falta, dist);
+    }
+    i.total = r.n;
+    i.need = falta + dist;
+    // Para probar el botón en una consola que ya los tiene: se crea este archivo a mano.
+    const bool probar = core::exists(std::string(core::kData) + "/probar-rapidos");
+    if (!i.need) { i.state = Done; return i; }
+    // Un juego completo de otros shaders (los de una prueba, o hechos por la persona) no se pisa.
+    if (!probar && falta < r.n / 10 && dist > r.n / 10) { i.state = Other; return i; }
+    if (core::game_copy(game).state != core::GameCopy::Good) { i.state = NoGame; return i; }
+    std::unordered_map<uint64_t, Hecho> m;
+    uint64_t fin;
+    i.state = free_memory() < (1700u << 20) ? LowMemory : read_progress(m, fin) && !m.empty() ? Halfway : Ready;
+    if (i.state == Halfway) i.need -= std::min<uint32_t>(i.need, m.size());
+    return i;
+}
+
+Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop) {
+    Result res;
+    if (title::running() == title::Game) { res.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return res; }
+    Receta r;
+    if (!r.load()) { res.err = "La receta de shaders está dañada. Actualiza GonDog."; return res; }
+    const std::string fix = game + "/shaders.fix.pack";
+    core::make_dirs(core::kData);
+    Mirada tiene = mira(r, fix);
+    if (core::exists(std::string(core::kData) + "/probar-rapidos")) tiene = {}; // hacerlos todos
+    const uint32_t pide = r.n - tiene.bien.size();
+    total = pide;
+    struct statvfs sv;
+    if (!statvfs(game.c_str(), &sv) && (uint64_t)sv.f_bavail * sv.f_frsize < ((uint64_t)pide * 60000 + (300ull << 20)))
+        { res.err = "Falta espacio en la SD: libera " + std::to_string((pide * 60000ull >> 20) + 300) + " MB."; return res; }
+    std::unordered_map<uint64_t, Hecho> hecho;
+    uint64_t fin = 16;
+    rescata(r);
+    bool sigue = read_progress(hecho, fin);
+    if (sigue) { if (truncate(kHecho.c_str(), fin)) { sigue = false; hecho.clear(); } }
+    FILE* out = fopen(kHecho.c_str(), sigue ? "ab" : "wb");
+    if (!out) { res.err = "No se pudo escribir en la SD."; return res; }
+    setvbuf(out, nullptr, _IOFBF, 1u << 20);
+    if (!sigue) { hecho.clear(); fwrite(receta_id().data(), 1, 16, out); }
+    done = hecho.size();
+    Juego j;
+    Dict dic;
+    if (!j.open(game, r) || !load_dicts(j, dic)) { fclose(out); res.err = "No encuentro los archivos del juego en la SD."; return res; }
+    title::begin_work();
+#ifdef __SWITCH__
+    appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
+#endif
+    static bool listo = false;
+    if (!listo) {
+        traductor_prepara();
+        listo = true;
+    }
+    Obra o{r, done, stop};
+    o.out = out;
+    // Una vuelta con hilos hilos sobre los que faltan.
+    auto vuelta = [&](int hilos, auto&& falta) {
+        std::vector<std::unique_ptr<Obrero>> w;
+        Hilo h[kHilos];
+        int vivos = 0;
+        o.fin = false;
+        for (int i = 0; i < hilos; i++) { w.push_back(std::make_unique<Obrero>(Obrero{o, i, nullptr, {}})); vivos += h[i].start(w[i].get()); }
+        if (!vivos) o.mal("No se pudo empezar: falta memoria.");
+        for (uint32_t i = 0; i < r.n && !o.parar();) {
+            uint16_t file = r.f[i].file;
+            std::vector<const Fila*> fs;
+            for (; i < r.n && r.f[i].file == file; i++) if (falta(&r.f[i])) fs.push_back(&r.f[i]);
+            if (fs.empty()) continue;
+            if (file == 0xffff) {
+                for (auto f : fs) { auto p = std::make_unique<Pieza>(); p->f = f; if (!o.pon(std::move(p))) break; }
+            } else reparte(o, j, dic, r.files[file].first, fs);
+        }
+        { std::lock_guard<std::mutex> l(o.mu); o.fin = true; }
+        o.hay.notify_all();
+        for (auto& x : h) x.join();
+    };
+    if (!motor_inicia(kHilos, kArena)) o.mal("No alcanza la memoria. Abre GonDog con toda la memoria.");
+    else vuelta(kHilos, [&](const Fila* f) { return !hecho.count(f->key) && !tiene.bien.count(f->key); });
+    motor_cierra();
+    if (!o.parar() && !o.grandes.empty()) {
+        bool cabe = false;
+        for (size_t mb : {2200, 1800, 1400, 900}) if ((cabe = motor_inicia(1, mb << 20))) break;
+        std::unordered_set<const Fila*> g(o.grandes.begin(), o.grandes.end());
+        o.ultima = true;
+        if (cabe) vuelta(1, [&](const Fila* f) { return g.count(f) != 0; });
+        else o.mal("No alcanza la memoria.");
+    }
+    motor_cierra();
+    bool ok = !fclose(out);
+    if (o.fail) res.err = o.err;
+    else if (!ok) res.err = "No se pudo escribir en la SD.";
+    else if (stop && done < pide) res.rc = 1;
+    else {
+        hecho.clear();
+        read_progress(hecho, fin);
+        uint32_t made = 0;
+        for (auto& x : hecho) made += x.second.size != 0;
+        res.skipped = pide - std::min(pide, made);
+        const bool ajenos = tiene.bien.size() < r.n * 9ull / 10; // los que había no eran estos: se guardan
+        // Si casi nada salió, algo está mal en esta copia: mejor no tocar lo que ya funciona.
+        if (made < pide * 9ull / 10) { res.err = "Solo salieron " + std::to_string(made) + " de " + std::to_string(pide) + ". No cambié nada."; unlink(kHecho.c_str()); }
+        else if (assemble(game, hecho, ajenos, res.made, res.err)) {
+            res.rc = 0;
+            unlink(kHecho.c_str());
+            anota(fix, 0, 0); // los que no salieron no se vuelven a pedir hasta que cambie la receta
+        }
+    }
+#ifdef __SWITCH__
+    appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+#endif
+    title::end_work();
+    return res;
+}
+
+bool undo(const std::string& game, std::string& err) {
+    std::string fix = game + "/shaders.fix.pack";
+    if (title::running() == title::Game) { err = "Zelda está abierto. Ciérralo desde el menú HOME."; return false; }
+    if (core::exists(kPropio)) {
+        unlink(fix.c_str());
+        if (rename(kPropio.c_str(), fix.c_str())) { err = "No se pudieron poner los de antes."; return false; }
+        return true;
+    }
+    if (!core::exists(kSinPropio)) { err = "No hay shaders guardados."; return false; }
+    unlink(fix.c_str());
+    unlink(kSinPropio.c_str());
+    return true;
+}
+} // namespace rapidos

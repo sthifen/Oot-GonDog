@@ -28,6 +28,7 @@ int main(int c, char** v) {
         printf("  rc %d cut %u luces %u (sin sitio %u) %lu -> %lu MiB; estado %d\n", r.rc, r.cut, r.lights, r.lights_left, r.before >> 20, r.after >> 20, diet::check(g));
     }
     auto s = core::status();
+    printf("juego: estado %d, actualización %u, %s\n", s.game.state, s.game.update, s.game.id.c_str());
     printf("%s %s | %s [%s] edited=%d pending=%s\n", ok ? "OK" : "FALLO", err.c_str(), s.label.c_str(), s.tag.c_str(), s.edited, s.pending.c_str());
     for (auto& b : core::backups()) printf("   respaldo %s: %s\n", b.id.c_str(), b.label.c_str());
     return !ok;

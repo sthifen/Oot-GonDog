@@ -206,6 +206,8 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
     s += std::string("GonDog: ") + core::kVersion + "\n";
     s += std::string("Texturas: ") + tex[textures] + "\n";
     if (!st.folder.empty()) {
+        const char* gs[] = {"falta exefs/main", "compatible", "OTRA VERSIÓN", "exefs/main dañado"};
+        s += std::string("Juego: ") + gs[st.game.state] + ", actualización " + std::to_string(st.game.update) + ", id " + (st.game.id.empty() ? "?" : st.game.id) + "\n";
         s += "shaders.pack: " + pack_info(st.folder + "/shaders.pack") + "\n";
         s += "shaders.fix.pack: " + pack_info(st.folder + "/shaders.fix.pack") + "\n";
     }

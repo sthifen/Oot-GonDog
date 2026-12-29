@@ -5,6 +5,7 @@
 #include <string>
 
 #include "core.hpp"
+#include "files.hpp"
 
 namespace lan {
 struct Source : diet::Opened {
@@ -13,4 +14,13 @@ struct Source : diet::Opened {
     virtual void finish(const std::string& msg) = 0; // lo que dirá la página al terminar
 };
 std::shared_ptr<Source> open(const std::string& game, const std::atomic<bool>& stop, std::string& url, std::string& err); // nullptr y err si no se pudo
+
+// Los archivos del juego que faltan, desde el navegador de una PC: cada uno queda en su carpeta de la SD.
+struct Inbox {
+    std::atomic<uint64_t> got{0}; // lo recibido en esta visita
+    virtual ~Inbox() {}
+    virtual std::string now() = 0; // el que está llegando
+    virtual std::vector<files::Piece> pieces() = 0;
+};
+std::shared_ptr<Inbox> receive(const std::string& game, std::string& url, std::string& err);
 } // namespace lan

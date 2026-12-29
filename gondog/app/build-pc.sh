@@ -5,8 +5,12 @@ date -u +'"%Y-%m-%dT%H:%M:%SZ"' > source/built.inc
 echo "\"$(cat VERSION)\"" > source/version.inc
 gcc -O2 -Iinclude -c source/texdiet.c -o build-pc/texdiet.o || exit 1
 gcc -O2 -Iinclude -c source/qrcodegen.c -o build-pc/qrcodegen.o || exit 1
-F="-std=gnu++20 -O1 -g -Wall -Iinclude -Isource"
-g++ $F source/*.cpp build-pc/texdiet.o build-pc/qrcodegen.o $(pkg-config --cflags --libs sdl2 SDL2_ttf libzstd libcrypto zlib) -lGL -lpthread -o build-pc/gondog || exit 1
+gcc -Wa,-Idata -c source/receta.s -o build-pc/receta.o || exit 1
+F="-std=gnu++20 -O1 -g -Wall -Iinclude -Isource -Imotor"
+M="build-pc/receta.o $(echo motor/pc/*.o) motor/pc/libtraductor.a -lm"
+g++ $F source/*.cpp build-pc/texdiet.o build-pc/qrcodegen.o $M $(pkg-config --cflags --libs sdl2 SDL2_ttf libzstd libcrypto zlib) -lGL -lpthread -o build-pc/gondog || exit 1
+g++ $F test/rapidos_check.cpp source/files.cpp source/core.cpp source/title_pc.cpp source/diet.cpp source/mods.cpp source/fres.cpp source/net.cpp source/rapidos.cpp build-pc/texdiet.o $M \
+  $(pkg-config --cflags --libs libzstd libcrypto zlib) -lpthread -o build-pc/rapidos_check || exit 1
 g++ $F test/core_test.cpp source/core.cpp source/title_pc.cpp source/diet.cpp source/mods.cpp source/fres.cpp source/net.cpp build-pc/texdiet.o \
   $(pkg-config --cflags --libs libzstd libcrypto zlib) -lpthread -o build-pc/core_test || exit 1
 g++ $F test/diet_check.cpp source/core.cpp source/title_pc.cpp source/diet.cpp source/mods.cpp source/fres.cpp source/net.cpp build-pc/texdiet.o \

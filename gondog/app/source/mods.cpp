@@ -151,7 +151,7 @@ struct Game {
         if (n == ZSTD_CONTENTSIZE_ERROR || n == ZSTD_CONTENTSIZE_UNKNOWN || n > (256u << 20)) fail("Un archivo del juego no se entiende.");
         Bytes b(n);
         auto d = dict(ZSTD_getDictID_fromFrame(z.data(), z.size()));
-        if (ZSTD_decompress_usingDict(dc, b.data(), n, z.data(), z.size(), d.first, d.second) != n) fail("Un archivo del juego está dañado.");
+        if (ZSTD_decompress_usingDict(dc, b.data(), n, z.data(), z.size(), d.first, d.second) != n) fail("Un archivo del juego está dañado. Copia otra vez desde tu PC los cinco de romfs.o2n-image: 0, 1, 2, 3 y 4.");
         return b;
     }
     // Lo que ocupa descomprimido, sin descomprimirlo. 0 si no está.
@@ -581,7 +581,7 @@ Bytes ini(const Bytes& b, unsigned h) {
 Info check(const std::string& game, diet::State d) {
     Info r;
     if (game.empty()) return r;
-    r.image = d != diet::Unknown && d != diet::NoImage && d != diet::Halfway;
+    r.image = d != diet::Unknown && d != diet::NoImage && d != diet::Halfway && d != diet::Mixed;
     Bytes b;
     r.version = core::read_file(game + "/game.ini", b) && ini_ok(b);
     r.have = have(game);

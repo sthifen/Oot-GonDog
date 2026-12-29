@@ -169,10 +169,11 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
     Working w;
     Status st = status();
     if (st.only_title && st.pending.empty()) { err = kNeedsNsp; return false; }
-    if (st.folder.empty()) { err = "No encuentro el juego en la SD."; return false; }
+    const bool fresh = st.folder.empty(); // la primera vez: todavía no hay ajustes que guardar
+    if (fresh && !make_dirs(st.folder = std::string(kGames) + "/oot-test")) { err = "No se pudo escribir en la SD."; return false; }
     if (title::running() == title::Game) { err = "Zelda está abierto. Ciérralo desde el menú HOME."; return false; }
     std::string pend = data("pendiente.json"), id = st.pending;
-    if (id.empty()) {
+    if (id.empty() && !fresh) {
         say("Guardando lo que tienes…");
         if (!make_backup(st, id, err)) return false;
         if (!save_json(pend, {{"backup", id}})) { err = "No se pudo escribir en la SD."; return false; }
@@ -184,6 +185,7 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
         ok = false;
         err = "No se pudieron escribir los ajustes.";
     }
+    if (!ok && fresh) return false;
     if (!ok) {
         Backup b;
         std::vector<File> of;
@@ -440,6 +442,38 @@ bool update_ini(const std::string& folder) {
     return true;
 }
 
+// La misma regla que el NSP (src/common/dump.c): la actualización de número más alto que tenga exefs/main; si no, la base.
+const uint8_t kGameMain[16] = {0xe0, 0xf3, 0xcc, 0xfa, 0xf5, 0x00, 0x65, 0xae, 0x4e, 0xa0, 0x1e, 0xb5, 0xae, 0xb1, 0x3b, 0x1a};
+GameCopy game_copy(const std::string& folder) {
+    GameCopy g;
+    if (folder.empty()) return g;
+    std::string path;
+    if (DIR* d = opendir((folder + "/updates").c_str())) {
+        while (dirent* e = readdir(d)) {
+            std::string n = e->d_name;
+            if (n.empty() || n.size() > 10 || n.find_first_not_of("0123456789") != std::string::npos) continue;
+            unsigned long long v = strtoull(n.c_str(), nullptr, 10);
+            std::string p = folder + "/updates/" + n + "/exefs/main";
+            if (v > 0xffffffffull || (!path.empty() && v <= g.update) || !exists(p)) continue;
+            path = p;
+            g.update = (unsigned)v;
+        }
+        closedir(d);
+    }
+    for (const char* p : {"/base/exefs/main", "/exefs/main"})
+        if (path.empty() && exists(folder + p)) path = folder + p;
+    if (path.empty()) return g;
+    uint8_t h[0x50] = {0};
+    FILE* f = fopen(path.c_str(), "rb");
+    bool ok = f && fread(h, 1, sizeof(h), f) == sizeof(h) && !memcmp(h, "NSO0", 4);
+    if (f) fclose(f);
+    if (!ok) { g.state = GameCopy::Broken; return g; }
+    char t[3];
+    for (int i = 0; i < 16; i++) { snprintf(t, sizeof(t), "%02x", h[0x40 + i]); g.id += t; }
+    g.state = memcmp(h + 0x40, kGameMain, 16) ? GameCopy::Other : GameCopy::Good;
+    return g;
+}
+
 void accept_change() {
     std::string dir = find_folder();
     save_json(data("estado.json"), {{"tag", ""}, {"label", status().label}, {"cnmt", title::installed_cnmt()}, {"edited", false},
@@ -450,6 +484,7 @@ Status status() {
     Status s;
     s.folder = find_folder();
     s.new_packs = !s.folder.empty() && has_new_packs(s.folder);
+    s.game = game_copy(s.folder);
     std::string cnmt = title::installed_cnmt();
     s.installed = !cnmt.empty();
     json j;

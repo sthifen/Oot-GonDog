@@ -1,0 +1,104 @@
+#include "files.hpp"
+
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <cstring>
+
+namespace files {
+namespace {
+const std::string kUp = "updates/" + std::to_string(core::kGameUpdate) + "/";
+constexpr uint64_t kPart = 0xFFFF0000; // cada trozo de romfs.o2n-image, menos el último
+uint64_t size_of(const std::string& p) {
+    struct stat st;
+    return stat(p.c_str(), &st) ? 0 : (uint64_t)st.st_size;
+}
+bool head(const std::string& p, uint64_t at, void* b, size_t n) {
+    FILE* f = fopen(p.c_str(), "rb");
+    bool ok = f && !fseek(f, (long)at, SEEK_SET) && fread(b, 1, n, f) == n;
+    if (f) fclose(f);
+    return ok;
+}
+} // namespace
+
+std::string home(const std::string& game) { return game.empty() ? std::string(core::kGames) + "/oot-test" : game; }
+
+std::string refuse(const std::string& path, const uint8_t* b, size_t n) {
+    const std::string name = path.substr(path.rfind('/') + 1);
+    auto is = [&](const char* m, size_t l) { return n >= l && !memcmp(b, m, l); };
+    if (name == "main") {
+        if (!is("NSO0", 4) || n < 0x50) return "Ese main está dañado o no es del juego.";
+        if (memcmp(b + 0x40, core::kGameMain, 16)) return "Ese main es de otra versión del juego. Hace falta la actualización " + std::to_string(core::kGameUpdate) + ".";
+    } else if (name == "rtld" || !name.compare(0, 3, "sdk") || !name.compare(0, 6, "subsdk")) {
+        if (!is("NSO0", 4)) return "Ese " + name + " está dañado o no es del juego.";
+    } else if (name == "main.npdm") {
+        if (!is("META", 4)) return "Ese main.npdm está dañado o no es del juego.";
+    } else if (name == "0") {
+        if (!is("\x50\0\0\0\0\0\0\0", 8)) return "Ese archivo 0 no es de romfs.o2n-image.";
+    } else if (name == "shaders.pack") {
+        if (is("O2NSHPK", 7) && b[7] != '1') return "Esos shaders son del Ounce2NX normal. Hacen falta los de la versión para Zelda.";
+        if (!is("O2NSHPK1", 8)) return "Ese shaders.pack está dañado.";
+    }
+    return "";
+}
+
+std::vector<Piece> check(const std::string& game) {
+    std::vector<Piece> v;
+    const std::string dir = home(game) + "/";
+    auto add = [&](const std::string& path, uint64_t want = 0) {
+        Piece p{path, Missing, ""};
+        uint8_t b[0x50] = {0};
+        if (uint64_t z = size_of(dir + path)) {
+            head(dir + path, 0, b, std::min<uint64_t>(z, sizeof(b)));
+            p.why = refuse(path, b, std::min<uint64_t>(z, sizeof(b)));
+            if (p.why.empty() && z < want) p.why = "El archivo " + p.name() + " está incompleto. Cópialo otra vez.";
+            p.state = p.why.empty() ? Ok : Bad;
+        }
+        v.push_back(p);
+    };
+    // La copia que arrancaría puede estar en otra carpeta válida: si sirve, no se pide nada.
+    const bool good = core::game_copy(game).state == core::GameCopy::Good;
+    for (const char* n : {"main", "main.npdm", "rtld", "sdk", "subsdk0"}) {
+        add(kUp + "exefs/" + n);
+        if (good && v.back().name() == "main") v.back() = {v.back().path, Ok, ""};
+    }
+    if (!diet::open_image(game) && (core::exists(dir + kUp + "romfs/Pack/ZsDic.pack.zs") || core::exists(dir + "romfs/Pack/ZsDic.pack.zs"))) {
+        // el juego en archivos sueltos: también arranca
+    } else {
+        const std::string img = kUp + "romfs.o2n-image/";
+        // Cuánto debe medir en total: donde termina el último archivo del juego.
+        uint64_t h[10] = {0}, need = 0;
+        if (head(dir + img + "0", 0, h, sizeof(h)) && h[0] == 0x50 && h[8] < (64u << 20)) {
+            core::Bytes t(h[8]);
+            uint64_t at = h[7];
+            size_t got = 0;
+            for (int i = 0; i < 8 && got < t.size(); i++) {
+                const uint64_t z = size_of(dir + img + std::to_string(i));
+                if (!z) break;
+                if (at < z) {
+                    size_t m = std::min<uint64_t>(t.size() - got, z - at);
+                    if (!head(dir + img + std::to_string(i), at, &t[got], m)) break;
+                    got += m;
+                    at = 0;
+                } else at -= z;
+            }
+            for (size_t e = 0; got == t.size() && e + 0x20 <= t.size();) {
+                uint64_t o, z;
+                uint32_t l;
+                memcpy(&o, &t[e + 8], 8);
+                memcpy(&z, &t[e + 16], 8);
+                memcpy(&l, &t[e + 28], 4);
+                need = std::max(need, h[9] + o + z);
+                e += 0x20 + ((l + 3ull) & ~3ull);
+            }
+        }
+        const int n = need ? (int)((need + kPart - 1) / kPart) : 5;
+        for (int i = 0; i < n; i++) add(img + std::to_string(i), i + 1 < n ? kPart : need ? need - (uint64_t)(n - 1) * kPart : 1);
+    }
+    add("shaders.pack", 1u << 20);
+    return v;
+}
+size_t left(const std::vector<Piece>& v) {
+    return std::count_if(v.begin(), v.end(), [](const Piece& p) { return p.state != Ok; });
+}
+} // namespace files

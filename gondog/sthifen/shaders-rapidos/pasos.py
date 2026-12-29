@@ -109,6 +109,27 @@ def sonda_vertice(g):
     return rf.flat_text(t)[0] or t
 
 
+RELOJ = "vp_c3.data[20].y"
+
+
+CAMPO = re.compile(r"( = textureLod\(vp_t_tcb_\w+, [^;]*vp_c6\.data\[36\][^;]*, 0\.0\)\.xy);")
+
+
+def tela(g):
+    """Telas, banderas, cuerdas y faroles quietos: el vertice se corre segun un campo de viento centrado en la camara y una
+    textura o un seno que avanzan con el reloj; a pocos cuadros por segundo eso brinca. Se quitan los dos (sin viento el
+    shader ya da reposo). None si el reloj mueve otra cosa (carne que late, algo que flota)."""
+    if CAMPO.search(g): return CAMPO.sub(r"\1 * vec2(0.0);", g).replace(RELOJ, "0.0")
+    if RELOJ not in g: return None
+    dep = set()
+    for a, b in re.findall(r"(\S+) = ([^;]*);", g[g.index("void main"):]):
+        if "textureLod(vp_t" in b: continue
+        if RELOJ in b or any(t in dep for t in re.findall(r"temp_\d+", b)):
+            dep.add(a)
+            if not a.startswith("temp_"): return None
+    return g.replace(RELOJ, "0.0") if "textureLod(vp_t" in g else None
+
+
 def tope(d, vueltas):
     """Los bucles que suman en un numero compartido (compare-swap) paran a las `vueltas` y no a 1048576: uno que no
     terminaba paraba la GPU 365 ms en la Caverna de los Dodongos (prueba130). Solo cambia ese numero en el modulo."""
@@ -126,6 +147,9 @@ def tope(d, vueltas):
 def fuente(paso, g):
     if paso.startswith("tope"): return plano(g)
     if paso == "hojas": return limpio(hojas(g))
+    if paso.startswith("tela"):
+        t = tela(g); assert t, "no es una tela"
+        return sonda_vertice(t) if paso == "telavertice" else plano(t)
     if paso == "vertice": return sonda_vertice(g)
     if paso == "igual": return g
     return una_sonda(g) if paso == "sonda" else limpio(g) if paso == "limpio" else plano(g)

@@ -1,9 +1,11 @@
 // Compresión de texturas dentro de la imagen del juego (partes 0..63 de romfs.o2n-image).
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <zstd.h>
 
 #include <algorithm>
+#include <map>
 
 #include <cstdio>
 #include <cstdlib>
@@ -195,6 +197,68 @@ bool already_cut(Image& img, const std::string& game, uint32_t size) {
     core::write_file(kSeen, core::Bytes(now.begin(), now.end()));
     return true;
 }
+// Comprimir cambia tamaños en la tabla (última parte), texturas (3 y 4), la tabla de memoria (2) y las luces (0). Quien
+// después copia encima solo algunas de las partes originales deja datos de una clase con tamaños de la otra, y el juego
+// ya no abre. Los datos están enteros y en su sitio: basta con anotar lo que de verdad ocupa cada uno.
+struct Zs { uint64_t off, room, fe; uint32_t size; bool tex; };
+bool table_of(Image& img, core::Bytes& t, uint64_t& at, std::vector<Zs>& v) {
+    uint8_t h[0x50];
+    if (img.io.size < sizeof(h) || img.move(0, h, sizeof(h), false) || u64(h) != 0x50) return false;
+    at = u64(h + 0x38);
+    const uint64_t n = u64(h + 0x40), data = u64(h + 0x48);
+    if (n < 0x20 || n > (64u << 20) || at > img.io.size || n > img.io.size - at || data > img.io.size) return false;
+    t.resize(n);
+    if (img.move(at, t.data(), n, false)) return false;
+    std::vector<uint64_t> all;
+    for (uint64_t e = 0; e + 0x20 <= n;) {
+        const uint64_t len = u32(&t[e + 0x1C]), off = u64(&t[e + 8]), sz = u64(&t[e + 0x10]);
+        if (len > n - e - 0x20) return false;
+        auto is = [&](const char* s) { size_t k = strlen(s); return len >= k && !memcmp(&t[e + 0x20 + len - k], s, k); };
+        const bool tex = is(".bntx.zs");
+        if (off > img.io.size - data) return false;
+        all.push_back(data + off);
+        if (sz >= 16 && sz <= (16u << 20) && (tex || is("meta.bkprmb.zs") || is(".rsizetable.zs"))) v.push_back({data + off, 0, e, (uint32_t)sz, tex});
+        e += 0x20 + ((len + 3) & ~3ull);
+    }
+    std::sort(all.begin(), all.end());
+    std::sort(v.begin(), v.end(), [](const Zs& a, const Zs& b) { return a.off < b.off; });
+    for (Zs& z : v) {
+        auto next = std::upper_bound(all.begin(), all.end(), z.off);
+        z.room = std::min<uint64_t>((next == all.end() ? at : *next) - z.off, 16u << 20);
+    }
+    return !v.empty();
+}
+// Lo que ocupa de verdad. 0: ahí no hay un archivo entero. img_err: no se pudo leer.
+uint32_t true_size(const uint8_t* b, uint64_t n) {
+    size_t r = ZSTD_findFrameCompressedSize(b, n);
+    return ZSTD_isError(r) ? 0 : (uint32_t)r;
+}
+bool mixed(Image& img) {
+    core::Bytes t, b;
+    uint64_t at;
+    std::vector<Zs> v;
+    if (!table_of(img, t, at, v)) return false;
+    // Todo lo que no es textura, y unas cuantas texturas de cada parte.
+    std::map<int, std::vector<const Zs*>> part;
+    std::vector<const Zs*> look;
+    for (const Zs& z : v) {
+        if (!z.tex) { look.push_back(&z); continue; }
+        uint64_t o = z.off;
+        int k = 0;
+        while (k < img.n && o >= img.size[k]) o -= img.size[k++];
+        part[k].push_back(&z);
+    }
+    for (auto& [k, p] : part)
+        for (size_t i = 0; i < p.size(); i += p.size() / 24 + 1) look.push_back(p[i]);
+    std::sort(look.begin(), look.end(), [](const Zs* a, const Zs* b) { return a->off < b->off; });
+    for (const Zs* z : look) {
+        b.resize(std::min<uint64_t>(z->size, z->room));
+        if (img.move(z->off, b.data(), b.size(), false)) return false;
+        if (true_size(b.data(), b.size()) != z->size) return true;
+    }
+    return false;
+}
+
 struct Prog {
     std::atomic<uint64_t>&done, &total;
     const std::atomic<bool>& stop;
@@ -206,6 +270,17 @@ bool progress(void* c, uint64_t d, uint64_t t) {
     return !p->stop;
 }
 } // namespace
+
+void* image_open(const std::string& game) {
+    std::string dir = image_dir(game);
+    if (dir.empty()) return nullptr;
+    Image* i = new Image(dir, true);
+    if (i->n) return i;
+    delete i;
+    return nullptr;
+}
+bool image_read(void* i, uint64_t off, void* b, size_t n) { return !((Image*)i)->move(off, (uint8_t*)b, n, false); }
+void image_close(void* i) { delete (Image*)i; }
 
 bool found() { return g_found; }
 
@@ -236,11 +311,66 @@ State check(const std::string& game) {
     if (t != 128 && t != 256) return NotNeeded;
     Image img(dir, true); // solo leer: la consola no deja abrir para escribir lo que otro tiene abierto
     if (!img.n) return NoImage;
+    if (mixed(img)) return Mixed;
     if (!o2n_diet_is_done(&img.io, game.c_str(), t)) {
         if (!already_cut(img, game, t)) return Ready;
         g_found = true;
     }
     return applied() < recipe() ? Outdated : Done;
+}
+
+Result repair(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop) {
+    Result r;
+    if (title::running() == title::Game) { r.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return r; }
+    std::string dir = image_dir(game);
+    if (dir.empty()) { r.err = "No encuentro la imagen del juego."; return r; }
+    title::begin_work();
+#ifdef __SWITCH__
+    appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
+#endif
+    [&] {
+        Image img(dir);
+        core::Bytes t, win;
+        uint64_t at, win_at = 0;
+        std::vector<Zs> v;
+        if (!img.n || !table_of(img, t, at, v)) { r.err = "La imagen del juego no se entiende. Copia otra vez los archivos de romfs.o2n-image desde tu PC."; return; }
+        total = v.size();
+        uint64_t lo = t.size(), hi = 0;
+        int bad = -1;
+        for (const Zs& z : v) {
+            if (stop) { r.rc = 1; return; } // todavía no se escribió nada
+            if (z.off < win_at || z.off + z.room > win_at + win.size()) {
+                win_at = z.off;
+                win.resize(std::min<uint64_t>(std::max<uint64_t>(z.room, 4u << 20), img.io.size - z.off));
+                if (img.move(win_at, win.data(), win.size(), false)) { r.err = "No se pudo leer el juego de la SD."; return; }
+            }
+            const uint32_t n = true_size(&win[z.off - win_at], z.room);
+            if (!n) {
+                uint64_t o = z.off;
+                for (bad = 0; bad < img.n && o >= img.size[bad];) o -= img.size[bad++];
+                break;
+            }
+            if (n != z.size) {
+                const uint64_t w = n;
+                memcpy(&t[z.fe + 0x10], &w, 8);
+                lo = std::min(lo, z.fe);
+                hi = std::max(hi, z.fe + 0x20);
+                r.cut++;
+            }
+            done++;
+        }
+        if (bad >= 0) { r.err = "El archivo " + std::to_string(bad) + " de romfs.o2n-image está dañado de verdad. Cópialo otra vez desde tu PC."; return; }
+        // Si se corta aquí no pasa nada: al volver se calcula igual, desde los datos.
+        if (lo < hi && (img.move(at + lo, &t[lo], hi - lo, true) || Image::fl(&img))) { r.err = "No se pudo escribir en la SD."; return; }
+        unlink((game + "/texture-diet.done").c_str()); // que se vuelva a mirar qué está comprimido y qué no
+        unlink(kSeen.c_str());
+        r.rc = 0;
+    }();
+#ifdef __SWITCH__
+    appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+#endif
+    title::end_work();
+    return r;
 }
 
 Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total,

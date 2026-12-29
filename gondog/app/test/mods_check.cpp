@@ -14,6 +14,10 @@ int main(int c, char** v) {
     if (w == "crear") {
         auto r = mods::run(f, diet::check(f), done, total, stop);
         printf("crear rc %d tiene %u %s; %llu de %llu\n", r.rc, r.have, r.err.c_str(), (unsigned long long)done, (unsigned long long)total);
+    } else if (w == "reparar") {
+        printf("estado antes %d\n", diet::check(f));
+        auto r = diet::repair(f, done, total, stop);
+        printf("reparar rc %d arreglados %u %s; estado %d\n", r.rc, r.cut, r.err.c_str(), diet::check(f));
     } else if (w == "comprimir") {
         auto r = diet::run(f, done, total, stop);
         printf("comprimir rc %d recortadas %u %s\n", r.rc, r.cut, r.err.c_str());

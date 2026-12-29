@@ -65,7 +65,18 @@ struct Backup {
     std::string id, label, tag, cnmt, game_sha, settings_sha;
     std::vector<std::string> files; // del título
 };
+// La copia del juego que arrancaría el NSP. Los parches son para una sola versión (kGameUpdate).
+constexpr unsigned kGameUpdate = 131072;
+struct GameCopy {
+    enum State { Missing, Good, Other, Broken } state = Missing;
+    unsigned update = 0;      // 0: el juego sin actualizar
+    std::string id;           // de su exefs/main
+};
+extern const uint8_t kGameMain[16]; // id de exefs/main de esa versión
+GameCopy game_copy(const std::string& game_folder);
+
 struct Status {
+    GameCopy game;
     std::string folder;       // carpeta del juego; "" si no está
     std::string label, tag;   // versión instalada
     bool installed = false;   // el título está en el HOME
@@ -120,8 +131,12 @@ namespace diet {
 // Sube este número cuando cambie lo que hace la compresión: quien ya comprimió verá «Actualizar».
 // 1 texturas; 2 además la luz precalculada de los exteriores.
 constexpr int kRecipe = 2;
+// La imagen del juego, solo para leer (rapidos.cpp).
+void* image_open(const std::string& game_folder); // nullptr si no hay imagen
+bool image_read(void* image, uint64_t off, void* b, size_t n);
+void image_close(void* image);
 bool found(); // ya venían recortadas de otra herramienta: se reconoció por las texturas mismas
-enum State { Unknown, NoImage, NotNeeded, Ready, Halfway, Done, Outdated, InTitle };
+enum State { Unknown, NoImage, NotNeeded, Ready, Halfway, Done, Outdated, InTitle, Mixed }; // Mixed: partes de antes y de después de comprimir, revueltas
 State check(const std::string& game_folder);
 struct Opened { const O2nDietIo* io = nullptr; std::vector<uint64_t> parts; virtual ~Opened() {} };
 std::shared_ptr<Opened> open_image(const std::string& game_folder); // nullptr si no está
@@ -133,6 +148,8 @@ struct Result {
     uint64_t before = 0, after = 0;
     std::string err;
 };
+// Mixed: anota otra vez lo que ocupa cada archivo, leído de los datos mismos. No toca los datos. rc como run().
+Result repair(const std::string& game_folder, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop);
 Result run(const std::string& game_folder, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total,
            const std::atomic<bool>& stop);
 } // namespace diet
