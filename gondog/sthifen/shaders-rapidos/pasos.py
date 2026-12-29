@@ -118,10 +118,18 @@ RELOJES = re.compile(r"vp_c6\.data\[42\]\.[xyz]|vp_c6\.data\[38\]\.x|vp_c3\.data
 CAMPO = re.compile(r"( = textureLod\(vp_t_tcb_\w+, [^;]*vp_c6\.data\[36\][^;]*, 0\.0\)\.xy);")
 
 
+# Hojas de enredadera: cada una aletea cinco veces por segundo (reloj * 31.4159279) con su propia fase. Es otra formula,
+# sin textura; otras 19 usan el segundo reloj y la velocidad del viento. El peso de la hoja es in_attr12.z.
+ALETEO = re.compile(r"^(\s*temp_\d+ = )[^;]*vp_c5\.data\[19\]\.y \* in_attr12\.z;", re.M)
+
+
 def tela(g):
     """Telas, banderas, cuerdas y faroles quietos: el vertice se corre segun un campo de viento centrado en la camara y una
     textura o un seno que avanzan con el reloj; a pocos cuadros por segundo eso brinca. Se quitan los dos (sin viento el
     shader ya da reposo). None si el reloj mueve otra cosa (carne que late, algo que flota)."""
+    if ("31.4159279" in g and "7.85398197" in g) or ("ceil(vp_c5.data[18].w)" in g and "vp_c6.data[42].z" in g):
+        g, n = ALETEO.subn(r"\g<1>0.0;", g); assert n == 1, "el aleteo no esta como se espera"
+        return RELOJES.sub("0.0", CAMPO.sub(r"\1 * vec2(0.0);", g))
     if CAMPO.search(g): return RELOJES.sub("0.0", CAMPO.sub(r"\1 * vec2(0.0);", g))
     if RELOJ not in g: return None
     dep = set()
