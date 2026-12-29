@@ -77,6 +77,31 @@ def real(how, name):
     return name if how == "floatBitsToUint" else "intBitsToFloat(%s)" % name
 
 
+# Some of these shaders take their leaves from a list the GPU fills in parallel (atomicAdd): 4 or 8 invocations
+# an entry of two words, the plant and the leaf's number in it. The entries' order changes from frame to frame.
+LISTED = re.compile(r"(temp_\d+) = \(\(int\(gl_WorkGroupID\.x\) << 1\) \+ \(int\(floatBitsToUint\((temp_\d+)\) >> 5\)\) << (\d)\)"
+                    r" \+ \(int\(\(uint\(floatBitsToInt\(\2\) & 31\)\) >> (\d)\)\);")
+
+
+def leaf_number(glsl):
+    """What a leaf is chosen by: the same number in every frame, or far leaves come and go."""
+    m = LISTED.search(glsl)
+    one = re.search(r"\n *(temp_\d+) = [^\n]*\(int\(gl_WorkGroupID\.x\) << 5\)[^\n]*;", glsl)
+    if not m and one:  # an invocation a plant, from a list of one word each
+        plant = re.search(r"(temp_\d+) = uintBitsToFloat\(cp_s\d+\.data\[int\(uint\(\(temp_\d+ << 2\) \+ (?:64|0x[0-9A-F]+)\) >> 2\)\]\);"
+                          r"\n *temp_\d+ = floatBitsToInt\(\1\) > -1;", glsl[one.start():])
+        if not plant:
+            raise ValueError("the plants' list is not read as expected")
+        return "floatBitsToUint(%s) & 1023u" % plant.group(1)
+    if not m:
+        return "gl_LocalInvocationID.x & 31u"  # a whole subgroup is one plant: the invocation is the leaf
+    at = re.search(r"(temp_\d+) = %s << 3;" % m.group(1), glsl)
+    leaf = at and re.search(r"(temp_\d+) = uintBitsToFloat\(cp_s\d+\.data\[int\(uint\(%s \+ 20\) >> 2\)\]\);" % at.group(1), glsl)
+    if not leaf or int(m.group(3)) + int(m.group(4)) != 5:
+        raise ValueError("the leaves' list is not read as expected")
+    return "(floatBitsToUint(%s) << %s | gl_LocalInvocationID.x & %du) & 1023u" % (leaf.group(1), m.group(4), (1 << int(m.group(4))) - 1)
+
+
 def fewer_leaves(glsl, part):
     """(the shader with fewer and larger leaf clusters far away, whether it writes their records)."""
     slots = list(SLOT.finditer(glsl))
@@ -95,12 +120,12 @@ def fewer_leaves(glsl, part):
     mine = """
     float o2n_far = distance(vec3(%s, %s, %s), cp_c3.data[4].xyz);
     float o2n_part = mix(mix(1.17, %r, clamp((o2n_far - 8.0) / 27.0, 0.0, 1.0)), %r, clamp((o2n_far - 35.0) / 85.0, 0.0, 1.0));
-    float o2n_stay = (o2n_part - fract(float(gl_LocalInvocationID.x & 31u) * 0.618034)) * 6.0;
+    float o2n_stay = (o2n_part - fract(float(%s) * 0.618034)) * 6.0;
     if (o2n_stay <= 0.0)
     {
         return;
     }
-    float o2n_size = min(o2n_stay, 1.0) * inversesqrt(min(o2n_part, 1.0));""" % (*at, part, part / 2)
+    float o2n_size = min(o2n_stay, 1.0) * inversesqrt(min(o2n_part, 1.0));""" % (*at, part, part / 2, leaf_number(glsl))
     tail = SIZES.sub(lambda m: "%sfloatBitsToUint(%s * o2n_size);" % (m.group(1), real(m.group(2), m.group(3))), tail)
     return glsl[:slots[-1].start()] + mine + tail, True
 
