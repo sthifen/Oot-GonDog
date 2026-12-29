@@ -57,7 +57,7 @@ static int progress_cb(void* ud, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
 }
 
 static HttpResult http_req(const std::string& url, const std::string* post, const std::atomic<bool>* cancel,
-                           long timeout_s) {
+                           long timeout_s, long first = 0) {
     HttpResult r;
     CURL* c = curl_easy_init();
     if (!c) { r.error = "No se pudo iniciar la conexión."; return r; }
@@ -80,7 +80,9 @@ static HttpResult http_req(const std::string& url, const std::string* post, cons
     curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L); // conectado pero sin recibir nada
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 15L);
-    curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
+    const std::string range = "0-" + std::to_string(first - 1);
+    if (first) curl_easy_setopt(c, CURLOPT_RANGE, range.c_str());
+    else curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, write_body);
     curl_easy_setopt(c, CURLOPT_WRITEDATA, &r.body);
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
@@ -115,7 +117,7 @@ static std::atomic<unsigned> g_beat{0};
 void net_init() {}
 void net_exit() {}
 std::string local_ip() { const char* e = getenv("GONDOG_IP"); return e ? e : "192.168.1.50"; }
-static HttpResult http_req(const std::string& url, const std::string* post, long timeout_s) {
+static HttpResult http_req(const std::string& url, const std::string* post, long timeout_s, long first) {
     HttpResult r;
     std::string extra;
     if (post) {
@@ -123,6 +125,7 @@ static HttpResult http_req(const std::string& url, const std::string* post, long
         if (t) { fwrite(post->data(), 1, post->size(), t); fclose(t); }
         extra = " -X POST -H 'Content-Type: application/json' --data-binary @/tmp/gondog_post.json";
     }
+    if (first) extra += " -r 0-" + std::to_string(first - 1);
     std::string cmd = "curl -sL --max-time " + std::to_string(timeout_s) + extra + " -o - -w '\\n%{http_code} %{content_type}' '" + url + "'";
     FILE* f = popen(cmd.c_str(), "r");
     if (!f) { r.error = "sin curl"; return r; }
@@ -144,8 +147,8 @@ static HttpResult http_req(const std::string& url, const std::string* post, long
     r.ok = true;
     return r;
 }
-static HttpResult http_req(const std::string& url, const std::string* post, const std::atomic<bool>*, long timeout_s) {
-    return http_req(url, post, timeout_s);
+static HttpResult http_req(const std::string& url, const std::string* post, const std::atomic<bool>*, long timeout_s, long first = 0) {
+    return http_req(url, post, timeout_s, first);
 }
 #endif
 
@@ -155,7 +158,7 @@ static HttpResult http_req(const std::string& url, const std::string* post, cons
 static std::atomic<int> g_abandoned{0};
 bool net_stuck() { return g_abandoned > 0; }
 
-HttpResult http_get(const std::string& url, const std::atomic<bool>* cancel, long timeout_s) {
+HttpResult http_get(const std::string& url, const std::atomic<bool>* cancel, long timeout_s, long first) {
     struct Job {
         std::string url;
         std::atomic<bool> cancel{false};
@@ -164,8 +167,8 @@ HttpResult http_get(const std::string& url, const std::atomic<bool>* cancel, lon
     };
     auto j = std::make_shared<Job>();
     j->url = url;
-    std::thread th([j, timeout_s] {
-        HttpResult r = http_req(j->url, nullptr, &j->cancel, timeout_s);
+    std::thread th([j, timeout_s, first] {
+        HttpResult r = http_req(j->url, nullptr, &j->cancel, timeout_s, first);
         int running = 0;
         j->r = std::move(r);
         if (!j->state.compare_exchange_strong(running, 1)) g_abandoned--; // ya nadie la espera

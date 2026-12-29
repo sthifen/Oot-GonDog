@@ -110,6 +110,9 @@ def sonda_vertice(g):
 
 
 RELOJ = "vp_c3.data[20].y"
+# Los otros tres relojes de la escena (fases que dan vueltas) y el segundo de la vista: 117 de las 171 telas los usan ademas.
+# c6.data[38].x es la velocidad del viento, que tambien cambia sola.
+RELOJES = re.compile(r"vp_c6\.data\[42\]\.[xyz]|vp_c6\.data\[38\]\.x|vp_c3\.data\[20\]\.[yz]")
 
 
 CAMPO = re.compile(r"( = textureLod\(vp_t_tcb_\w+, [^;]*vp_c6\.data\[36\][^;]*, 0\.0\)\.xy);")
@@ -119,7 +122,7 @@ def tela(g):
     """Telas, banderas, cuerdas y faroles quietos: el vertice se corre segun un campo de viento centrado en la camara y una
     textura o un seno que avanzan con el reloj; a pocos cuadros por segundo eso brinca. Se quitan los dos (sin viento el
     shader ya da reposo). None si el reloj mueve otra cosa (carne que late, algo que flota)."""
-    if CAMPO.search(g): return CAMPO.sub(r"\1 * vec2(0.0);", g).replace(RELOJ, "0.0")
+    if CAMPO.search(g): return RELOJES.sub("0.0", CAMPO.sub(r"\1 * vec2(0.0);", g))
     if RELOJ not in g: return None
     dep = set()
     for a, b in re.findall(r"(\S+) = ([^;]*);", g[g.index("void main"):]):
@@ -127,7 +130,7 @@ def tela(g):
         if RELOJ in b or any(t in dep for t in re.findall(r"temp_\d+", b)):
             dep.add(a)
             if not a.startswith("temp_"): return None
-    return g.replace(RELOJ, "0.0") if "textureLod(vp_t" in g else None
+    return RELOJES.sub("0.0", g) if "textureLod(vp_t" in g else None
 
 
 ONDAS = re.compile(r"(cp_c\d+)\.data\[7\]\.y, 403\.677948"); EMPUJE = re.compile(r"( = textureLod\(cp_t_tcb_8, [^;]*?data\[36\][^;]*, 0\.0\)\.xy);")

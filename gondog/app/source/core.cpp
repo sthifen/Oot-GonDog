@@ -412,7 +412,7 @@ bool parse_nsp(const Bytes& d, std::vector<File>& out, std::string& err) {
 }
 
 // Los packs comprimidos (O2NSHPK2) llegaron con Ounce2NX 0.1.7; nuestro runtime parte de la 0.1.6.1.
-bool has_new_packs(const std::string& folder) {
+std::string new_pack(const std::string& folder) {
     std::vector<std::string> names = {"shaders.pack", "shaders.fix.pack"};
     for (int i = 1; i < 8; i++) names.push_back("shaders." + std::to_string(i) + ".pack");
     for (auto& n : names) {
@@ -421,9 +421,9 @@ bool has_new_packs(const std::string& folder) {
         if (!f) continue;
         bool newer = fread(m, 1, 8, f) == 8 && !memcmp(m, "O2NSHPK", 7) && m[7] > '1';
         fclose(f);
-        if (newer) return true;
+        if (newer) return n;
     }
-    return false;
+    return "";
 }
 
 bool update_ini(const std::string& folder) {
@@ -480,10 +480,45 @@ void accept_change() {
                                     {"game_sha", file_sha(dir + "/game.ini")}, {"settings_sha", file_sha(dir + "/settings.ini")}});
 }
 
+const char* const kUnknown = "Versión sin reconocer";
+static const Known* known(const std::string& cnmt) {
+    for (auto& k : kKnown)
+        if (cnmt == k.cnmt) return &k;
+    return nullptr;
+}
+// El nombre del .cnmt.nca está en la cabecera del NSP: bastan sus primeros bytes.
+static std::string nsp_cnmt(const Bytes& d) {
+    if (d.size() < 16 || memcmp(d.data(), "PFS0", 4)) return "";
+    uint32_t n, len;
+    memcpy(&n, &d[4], 4);
+    memcpy(&len, &d[8], 4);
+    if (n > 64 || len > 8192 || 16 + 24ull * n + len > d.size()) return "";
+    std::string t((const char*)&d[16 + 24 * n], len);
+    size_t p = t.find(".cnmt.nca");
+    return p == std::string::npos || p < 32 ? "" : t.substr(p - 32, 32);
+}
+void recognize(const std::vector<Release>& rel, const std::atomic<bool>& cancel) {
+    const std::string cnmt = title::installed_cnmt();
+    json seen;
+    load_json(data("vistas.json"), seen);
+    if (cnmt.empty() || known(cnmt) || seen.contains(cnmt)) return;
+    trace("buscar la version entre las publicadas");
+    for (auto& r : rel) {
+        if (cancel) return;
+        HttpResult h = http_get(r.nsp.url, &cancel, 20, 4096);
+        if (!h.ok || nsp_cnmt(h.body) != cnmt) continue;
+        if (!seen.is_object()) seen = json::object();
+        seen[cnmt] = {{"tag", r.tag}, {"label", r.name}};
+        save_json(data("vistas.json"), seen);
+        return;
+    }
+}
+
 Status status() {
     Status s;
     s.folder = find_folder();
-    s.new_packs = !s.folder.empty() && has_new_packs(s.folder);
+    if (!s.folder.empty()) s.new_pack = new_pack(s.folder);
+    s.new_packs = !s.new_pack.empty();
     s.game = game_copy(s.folder);
     std::string cnmt = title::installed_cnmt();
     s.installed = !cnmt.empty();
@@ -498,21 +533,25 @@ Status status() {
         s.only_title = reads && (s.folder.empty() || !diet::open_image(s.folder));
     }
     json e;
-    if (load_json(data("estado.json"), e) && str(e, "cnmt") == cnmt) {
+    // Lo que quedó anotado sin reconocer se vuelve a mirar: puede que ahora sí esté en la lista.
+    const bool same = load_json(data("estado.json"), e) && str(e, "cnmt") == cnmt;
+    const bool vague = str(e, "label") == kUnknown || str(e, "label") == "Otra versión";
+    if (same && !vague) {
         s.label = str(e, "label");
         s.tag = str(e, "tag");
         s.edited = e.value("edited", false) || file_sha(s.folder + "/game.ini") != str(e, "game_sha") ||
                    file_sha(s.folder + "/settings.ini") != str(e, "settings_sha");
         return s;
     }
-    s.label = "Otra versión";
-    for (auto& k : kKnown)
-        if (cnmt == k.cnmt) { s.label = k.name; s.tag = k.tag; }
+    s.label = kUnknown;
+    json seen;
+    if (const Known* k = known(cnmt)) { s.label = k->name; s.tag = k->tag; }
+    else if (load_json(data("vistas.json"), seen) && seen.contains(cnmt)) { s.label = str(seen[cnmt], "label"); s.tag = str(seen[cnmt], "tag"); }
     if (s.title_data) { // no es un cambio de otro programa: así se instala
-        if (s.label == "Otra versión") s.label = "Zelda en un NSP";
+        if (s.label == kUnknown) s.label = "Zelda en un NSP";
         return s;
     }
-    if (!s.tag.empty()) return s;
+    if (!s.tag.empty() || same || vague) return s; // «vague»: antes tampoco se sabía cuál era
     s.was = str(e, "label");
     s.was_tag = str(e, "tag");
     return s;

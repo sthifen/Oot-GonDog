@@ -292,7 +292,7 @@ struct Home : Screen {
                 }
                 app::set_cancelable(false);
                 if (!r.ok) m->net_err = r.error;
-                else core::parse_releases(r.body, m->rel, m->net_err);
+                else if (core::parse_releases(r.body, m->rel, m->net_err)) core::recognize(m->rel, cancel);
                 load_local(*m);
             },
             [=, this] {
@@ -305,11 +305,12 @@ struct Home : Screen {
                 else if (g.diet == diet::Halfway)
                     app::dialog("Se cortó a la mitad", "No abras el juego todavía: hay que terminarla.", {"Luego", "Terminar"},
                                 [this](int b) { if (b == 1) prepare(); });
-                else if (!g.st.was.empty()) changed_outside();
                 else if (g.st.new_packs) warn_packs(nullptr);
                 else if (new_app())
                     app::dialog("Hay una versión nueva de GonDog", "Se descarga, se cierra y se vuelve a abrir sola.",
                                 {"Luego", "Actualizar"}, [this](int b) { if (b == 1) update_app(); });
+                // Sin red o con una app vieja no se puede saber si es otra: no se dice nada.
+                else if (!g.st.was.empty() && (g.st.label != core::kUnknown || g.net_err.empty())) changed_outside();
                 else if (g.diet == diet::Mixed && g.mods.version)
                     app::dialog("El juego no va a abrir así", "Hay archivos de antes y de después de comprimir revueltos, y así el juego no abre. Se arregla aquí, sin PC.", {"Luego", "Reparar"},
                                 [this](int b) { if (b == 1) prepare(); });
@@ -325,8 +326,9 @@ struct Home : Screen {
         const core::Release* old = nullptr;
         for (auto& r : g.rel)
             if (!g.st.was_tag.empty() && r.tag == g.st.was_tag) old = &r;
-        app::dialog("Otro programa cambió Zelda",
-                    "Tenías " + g.st.was + " y ahora hay " + (g.st.label == "Otra versión" ? "otra versión, quizás una de Ounce2NX." : g.st.label + ".") +
+        const bool unknown = g.st.label == core::kUnknown;
+        app::dialog(unknown ? "No reconozco esta versión" : "Cambió la versión de Zelda",
+                    "Tenías " + g.st.was + (unknown ? " y la de ahora no está entre las publicadas. Si el juego abre bien, déjala." : " y ahora hay " + g.st.label + ".") +
                         (old ? " ¿La pongo otra vez? La actual se guarda." : ""),
                     {"Dejar la actual", old ? "Volver a " + old->name : "Ver versiones"}, [this, r = old ? *old : core::Release{}](int b) {
                         if (b == 0) { core::accept_change(); g.st.was.clear(); }
@@ -335,8 +337,8 @@ struct Home : Screen {
                     });
     }
     void warn_packs(std::function<void()> go) {
-        app::dialog("Tus shaders son de otra versión",
-                    "El Ounce2NX normal no sabe hacer los de Zelda. Hazlos con la versión para Zelda (arthur-moebios).",
+        app::dialog("Este archivo de shaders no sirve",
+                    "Tu " + g.st.new_pack + " se hizo con el Ounce2NX normal y Zelda no lo puede leer. Hazlo con la versión para Zelda (arthur-moebios). Tu NSP está bien.",
                     go ? std::vector<std::string>{"Cancelar", "Instalar igual"} : std::vector<std::string>{"Entendido"},
                     [go](int b) { if (go && b == 1) go(); }, 0);
     }
