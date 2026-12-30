@@ -978,7 +978,7 @@ struct Home : Screen {
                 {"Suelo nítido", have(mods::Floor), lost && !(m.have & mods::Floor) ? "Con tu PC" : ""},
                 {"Juego más ligero", g.diet == diet::Done || g.diet == diet::InTitle || g.diet == diet::NotNeeded ? 2 : 1, g.diet == diet::Outdated ? "Hay una mejora" : ""},
                 {"Shaders rápidos", g.fast.state == rapidos::Done || g.fast.state == rapidos::Other ? 2 : 1,
-                 g.fast.state == rapidos::Other ? "Tienes otros" : low ? "Falta memoria" : g.fast.state == rapidos::Halfway ? "Faltan " + std::to_string(n) : n && n < g.fast.total ? "Actualizar " + std::to_string(n) : g.fast.failed ? std::to_string(g.fast.failed) + " no salieron" : ""},
+                 g.fast.state == rapidos::Other ? "Tienes otros" : low ? "Falta memoria" : g.fast.state == rapidos::Halfway ? "Faltan " + std::to_string(n) : n && n < g.fast.total ? "Actualizar " + std::to_string(n) : g.fast.failed ? std::to_string(g.fast.failed) + (g.fast.failed == 1 ? " usa el original" : " usan el original") : ""},
             };
             for (int i = 0; i < 7; i++) {
                 const float ly = y + 106 + i * 38;

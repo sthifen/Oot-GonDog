@@ -443,6 +443,7 @@ bool reparte(Obra& o, Juego& j, const Dict& dic, const std::string& path, std::v
 }
 
 // ───────── Avance y paquete final ─────────
+const char* const kMotor = "-2"; // cambia cuando el motor puede hacer alguno que antes no salía: se intenta otra vez
 std::string receta_id() { return core::sha_hex(kReceta, kRecetaSize).substr(0, 16); }
 struct Hecho { uint64_t off; uint32_t size; };
 // Lee el avance; si la última anotación quedó cortada, se ignora desde ahí. fin: hasta dónde vale.
@@ -545,7 +546,7 @@ void rescata(const Receta& r) {
     else unlink(tmp.c_str());
 }
 void anota(const std::string& pack, uint32_t faltan, uint32_t distintos, uint32_t fallaron) {
-    std::string t = receta_id() + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron);
+    std::string t = receta_id() + kMotor + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron);
     core::write_file(kVisto, Bytes(t.begin(), t.end()));
 }
 bool copy(FILE* in, uint64_t off, uint32_t n, FILE* out, Bytes& b) {
@@ -642,7 +643,7 @@ Info check(const std::string& game) {
     uint32_t falta = 0, dist = 0, mal = 0;
     bool sabido = core::read_file(kVisto, b);
     b.push_back(0);
-    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u %u", id, pk, &falta, &dist, &mal) == 5 && receta_id() == id && pack_id(fix) == pk;
+    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u %u", id, pk, &falta, &dist, &mal) == 5 && receta_id() + kMotor == id && pack_id(fix) == pk;
     if (!sabido) {
         core::trace("comparar shaders");
         Mirada m = mira(r, fix);
@@ -732,7 +733,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
     auto grande = [&](const Fila* f) { return kGrandes.count(f->key) && !hecho.count(f->key) && !tiene.bien.count(f->key); };
     bool primero = false;
     if (std::any_of(r.f, r.f + r.n, [&](const Fila& f) { return grande(&f); }))
-        for (size_t mb : {2200, 2050, 1800, 1650}) if ((primero = motor_inicia(1, mb << 20))) { core::trace(("shaders grandes: " + std::to_string(mb) + " MB").c_str()); break; }
+        for (size_t mb : {2200, 2100, 2040, 2000, 1970, 1800, 1650}) if ((primero = motor_inicia(1, mb << 20))) { core::trace(("shaders grandes: " + std::to_string(mb) + " MB de " + std::to_string(free_memory() >> 20)).c_str()); break; }
     if (primero) {
         o.ultima = true;
         vuelta(1, grande);
