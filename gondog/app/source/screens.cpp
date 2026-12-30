@@ -914,10 +914,12 @@ struct Home : Screen {
             float px = ix;
             if (path.size()) { trail(ix, ry, path); ry += 35; px += 8; }
             for (auto& p : v) if (p.path.find(part) != std::string::npos) paper(px, ry, p);
+            return px;
         };
         row(y + 52, {"updates", up.c_str(), "exefs"}, "/exefs/");
         row(y + 134, {"updates", up.c_str(), "romfs.o2n-image"}, "/romfs.o2n-image/");
-        row(y + 212, {}, "shaders.pack");
+        const float after = row(y + 212, {}, "shaders.pack");
+        for (auto& p : v) if (p.path == "movies.pack" && p.state != files::Ok) { float px = after; paper(px, y + 212, p); }
     }
     void files_screen(float x, float y, float w) {
         const auto& v = box ? box_has : g.files;

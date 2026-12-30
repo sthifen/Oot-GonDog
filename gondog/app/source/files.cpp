@@ -19,6 +19,37 @@ bool head(const std::string& p, uint64_t at, void* b, size_t n) {
     if (f) fclose(f);
     return ok;
 }
+// Cuánto debe medir según su propia cabecera; 0 si no lo dice. Así se nota una copia cortada.
+uint64_t says(const std::string& p, const std::string& name) {
+    uint8_t h[0x80] = {0};
+    if (!head(p, 0, h, sizeof(h))) return 0;
+    auto u = [&](size_t o) { uint32_t v; memcpy(&v, h + o, 4); return (uint64_t)v; };
+    uint64_t z = 0;
+    if (!memcmp(h, "NSO0", 4)) {
+        for (int i = 0; i < 3; i++) z = std::max(z, u(0x10 + 16 * i) + u(0x60 + 4 * i));
+    } else if (name == "main.npdm") z = std::max(u(0x70) + u(0x74), u(0x78) + u(0x7c));
+    else if (!memcmp(h, "O2NSHPK1", 8) && u(8) <= 400000) {
+        core::Bytes t(u(8) * 16);
+        if (!t.empty() && !head(p, 16, t.data(), t.size())) return ~0ull; // ni el índice está entero
+        for (size_t e = 0; e < t.size(); e += 16) {
+            uint32_t o, n;
+            memcpy(&o, &t[e + 8], 4);
+            memcpy(&n, &t[e + 12], 4);
+            z = std::max(z, (uint64_t)o + n);
+        }
+    }
+    else if (!memcmp(h, "O2NROVL1", 8) && u(8) <= 4096) { // los videos
+        core::Bytes t(u(8) * 0x140);
+        if (!t.empty() && !head(p, 16, t.data(), t.size())) return ~0ull;
+        for (size_t e = 0; e < t.size(); e += 0x140) {
+            uint64_t n, o;
+            memcpy(&n, &t[e + 0x110], 8);
+            memcpy(&o, &t[e + 0x118], 8);
+            z = std::max(z, o + n);
+        }
+    }
+    return z;
+}
 } // namespace
 
 std::string home(const std::string& game) { return game.empty() ? std::string(core::kGames) + "/oot-test" : game; }
@@ -51,7 +82,7 @@ std::vector<Piece> check(const std::string& game) {
         if (uint64_t z = size_of(dir + path)) {
             head(dir + path, 0, b, std::min<uint64_t>(z, sizeof(b)));
             p.why = refuse(path, b, std::min<uint64_t>(z, sizeof(b)));
-            if (p.why.empty() && z < want) p.why = "El archivo " + p.name() + " está incompleto. Cópialo otra vez.";
+            if (p.why.empty() && z < std::max(want, path.find("romfs.") == std::string::npos ? says(dir + path, p.name()) : 0)) p.why = "El archivo " + p.name() + " está incompleto. Cópialo otra vez.";
             p.state = p.why.empty() ? Ok : Bad;
         }
         v.push_back(p);
@@ -60,16 +91,17 @@ std::vector<Piece> check(const std::string& game) {
     const bool good = core::game_copy(game).state == core::GameCopy::Good;
     for (const char* n : {"main", "main.npdm", "rtld", "sdk", "subsdk0"}) {
         add(kUp + "exefs/" + n);
-        if (good && v.back().name() == "main") v.back() = {v.back().path, Ok, ""};
+        if (good && v.back().name() == "main" && v.back().why.find("incompleto") == std::string::npos) v.back() = {v.back().path, Ok, ""};
     }
     if (!diet::open_image(game) && (core::exists(dir + kUp + "romfs/Pack/ZsDic.pack.zs") || core::exists(dir + "romfs/Pack/ZsDic.pack.zs"))) {
         // el juego en archivos sueltos: también arranca
     } else {
         const std::string img = kUp + "romfs.o2n-image/";
         // Cuánto debe medir en total: donde termina el último archivo del juego.
-        uint64_t h[10] = {0}, need = 0;
+        uint64_t h[10] = {0}, need = 0, least = 0; // least: hasta donde llega la lista de archivos, si no se pudo leer entera
         if (head(dir + img + "0", 0, h, sizeof(h)) && h[0] == 0x50 && h[8] < (64u << 20)) {
             core::Bytes t(h[8]);
+            least = h[7] + h[8];
             uint64_t at = h[7];
             size_t got = 0;
             for (int i = 0; i < 8 && got < t.size(); i++) {
@@ -92,10 +124,13 @@ std::vector<Piece> check(const std::string& game) {
                 e += 0x20 + ((l + 3ull) & ~3ull);
             }
         }
+        const uint64_t before = 4 * kPart;
         const int n = need ? (int)((need + kPart - 1) / kPart) : 5;
-        for (int i = 0; i < n; i++) add(img + std::to_string(i), i + 1 < n ? kPart : need ? need - (uint64_t)(n - 1) * kPart : 1);
+        for (int i = 0; i < n; i++) add(img + std::to_string(i), i + 1 < n ? kPart : need ? need - (uint64_t)(n - 1) * kPart : least > before ? least - before : 1);
     }
     add("shaders.pack", 1u << 20);
+    // Los videos son opcionales: solo se avisa si están a medias.
+    if (size_of(dir + "movies.pack")) add("movies.pack");
     return v;
 }
 size_t left(const std::vector<Piece>& v) {
