@@ -19,5 +19,6 @@ struct Result {
     std::string err;
 };
 Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop);
+void fit(const std::string& game, bool newer); // los aparta si la versión instalada es anterior a la 130
 bool undo(const std::string& game, std::string& err); // vuelve a los shaders de antes
 } // namespace rapidos

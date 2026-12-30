@@ -120,7 +120,10 @@ void look(Model& m) {
     else m.mods = mods::check(m.st.folder, m.diet);
     core::trace("revisar shaders");
     if (m.st.title_data) m.fast.state = rapidos::Done;
-    else m.fast = rapidos::check(m.st.folder);
+    else {
+        if (m.st.installed) rapidos::fit(m.st.folder, m.mods.version);
+        m.fast = rapidos::check(m.st.folder);
+    }
 }
 void load_local(Model& m) {
     core::trace("leer version instalada");

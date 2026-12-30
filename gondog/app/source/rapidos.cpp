@@ -42,6 +42,7 @@ constexpr uint32_t kScratchSet = 0x80000000;
 const std::string kHecho = std::string(core::kData) + "/rapidos-avance.bin";
 const std::string kPropio = std::string(core::kData) + "/shaders-propios.pack";
 const std::string kVisto = std::string(core::kData) + "/rapidos-vistos.txt"; // qué faltaba la última vez que se miró
+const std::string kGuardado = std::string(core::kData) + "/shaders-de-gondog.pack"; // apartados mientras hay una versión vieja
 const std::string kSinPropio = std::string(core::kData) + "/shaders-propios.no"; // antes no había shaders.fix.pack
 
 constexpr const char* kListo = "/shaders.fix.pack.listo";
@@ -278,6 +279,7 @@ struct Obrero {
             for (; m.env[e]; e++) env[e] = m.env[e];
             if (f.maxreg) { snprintf(reg, sizeof(reg), "%u", f.maxreg); env[e++] = "O2N_UAM_MAXREG"; env[e++] = reg; }
             k = motor_compila(id, m.lib, f.stage, m.opt, env, txt.c_str(), &d);
+            if (o.ultima) { char t[64]; snprintf(t, sizeof(t), "grande %016llx: %u MB%s", (unsigned long long)f.key, (unsigned)(motor_pico(id) >> 20), k > 0 ? "" : " NO SALIO"); core::trace(t); }
         }
         if (k <= 0 && !o.ultima && motor_falto(id)) {
             std::lock_guard<std::mutex> l(o.wm);
@@ -488,7 +490,21 @@ bool igual(const Receta& r, const Fila& f, const Bytes& b) { // ¿este trozo del
     return !memcmp(h, f.sha, 8);
 }
 // Compara uno por uno el shaders.fix.pack de ahora con la receta.
-struct Mirada { uint32_t faltan = 0, distintos = 0; std::unordered_set<uint64_t> bien; };
+// nuestros: lo que hay lo hizo la receta de una versión anterior de GonDog (o su comando de PC). No es de la persona: se actualiza.
+struct Mirada { uint32_t faltan = 0, distintos = 0; bool nuestros = false; std::unordered_set<uint64_t> bien; };
+constexpr struct { uint64_t key, sha; } kAnteriores[] = {
+#include "anteriores.inc"
+};
+bool de_antes(uint64_t key, const Bytes& b) {
+    for (auto& a : kAnteriores) {
+        if (a.key != key) continue;
+        const uint32_t d = dksh_at(b.data(), b.size());
+        uint8_t h[32];
+        title::sha256(b.data() + d, b.size() - d, h);
+        return !memcmp(h, &a.sha, 8);
+    }
+    return false;
+}
 std::string pack_id(const std::string& pack) { // de su índice: cambia si cambia cualquier tamaño o lugar
     std::vector<Entrada> v;
     uint32_t sc = 0;
@@ -508,15 +524,17 @@ Mirada mira(const Receta& r, const std::string& pack) {
     std::sort(v.begin(), v.end(), [](const Entrada& a, const Entrada& b) { return a.off < b.off; }); // la SD lee mejor seguido
     if (f) setvbuf(f, nullptr, _IOFBF, 1u << 20);
     Bytes b;
+    size_t antes = 0;
     for (auto& e : v) {
         auto i = q.find(e.key);
         if (i == q.end() || e.size > (8u << 20)) continue;
         b.resize(e.size);
         if (fseek(f, e.off, SEEK_SET) || fread(b.data(), 1, b.size(), f) != b.size()) continue;
         if (igual(r, *i->second, b)) m.bien.insert(e.key);
-        else m.distintos++;
+        else { m.distintos++; antes += de_antes(e.key, b); }
     }
     if (f) fclose(f);
+    m.nuestros = antes * 10 >= std::size(kAnteriores) * 9;
     m.faltan = r.n - m.bien.size() - m.distintos;
     return m;
 }
@@ -546,8 +564,8 @@ void rescata(const Receta& r) {
     if (ok) { unlink(kHecho.c_str()); rename(tmp.c_str(), kHecho.c_str()); }
     else unlink(tmp.c_str());
 }
-void anota(const std::string& pack, uint32_t faltan, uint32_t distintos, uint32_t fallaron) {
-    std::string t = receta_id() + kMotor + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron);
+void anota(const std::string& pack, uint32_t faltan, uint32_t distintos, uint32_t fallaron, bool nuestros) {
+    std::string t = receta_id() + kMotor + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron) + (nuestros ? " 1" : " 0");
     core::write_file(kVisto, Bytes(t.begin(), t.end()));
 }
 bool copy(FILE* in, uint64_t off, uint32_t n, FILE* out, Bytes& b) {
@@ -641,18 +659,19 @@ Info check(const std::string& game) {
     // Mirar los 12 mil es leer 200 MB: se hace una vez y se anota mientras el archivo y la receta sean los mismos.
     core::Bytes b;
     char id[32] = "", pk[64] = "";
-    uint32_t falta = 0, dist = 0, mal = 0;
+    uint32_t falta = 0, dist = 0, mal = 0, nuestros = 0;
     bool sabido = core::read_file(kVisto, b);
     b.push_back(0);
-    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u %u", id, pk, &falta, &dist, &mal) == 5 && receta_id() + kMotor == id && pack_id(fix) == pk;
+    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u %u %u", id, pk, &falta, &dist, &mal, &nuestros) == 6 && receta_id() + kMotor == id && pack_id(fix) == pk;
     if (!sabido) {
         core::trace("comparar shaders");
         Mirada m = mira(r, fix);
         falta = m.faltan;
         dist = m.distintos;
+        nuestros = m.nuestros;
         mal = 0;
         core::make_dirs(core::kData);
-        anota(fix, falta, dist, 0);
+        anota(fix, falta, dist, 0, nuestros);
     }
     i.total = r.n;
     i.need = falta + dist;
@@ -661,7 +680,7 @@ Info check(const std::string& game) {
     const bool probar = core::exists(std::string(core::kData) + "/probar-rapidos");
     if (!i.need) { i.state = Done; return i; }
     // Un juego completo de otros shaders (los de una prueba, o hechos por la persona) no se pisa.
-    if (!probar && falta < r.n / 10 && dist > r.n / 10) { i.state = Other; return i; }
+    if (!probar && !nuestros && falta < r.n / 10 && dist > r.n / 10) { i.state = Other; return i; }
     if (core::game_copy(game).state != core::GameCopy::Good) { i.state = NoGame; return i; }
     std::unordered_map<uint64_t, Hecho> m;
     uint64_t fin;
@@ -747,6 +766,9 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
     motor_cierra();
     if (!o.parar() && !o.grandes.empty()) {
         bool cabe = false;
+        std::string cuales = "shaders que piden mas memoria: " + std::to_string(o.grandes.size());
+        for (size_t i = 0; i < o.grandes.size() && i < 12; i++) { char t[20]; snprintf(t, sizeof(t), " %016llx", (unsigned long long)o.grandes[i]->key); cuales += t; }
+        core::trace(cuales.c_str());
         for (size_t mb : {2200, 1800, 1400, 900}) if ((cabe = motor_inicia(1, mb << 20))) break;
         std::unordered_set<const Fila*> g(o.grandes.begin(), o.grandes.end());
         o.ultima = true;
@@ -764,13 +786,13 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         uint32_t made = 0;
         for (auto& x : hecho) made += x.second.size != 0;
         res.skipped = pide - std::min(pide, made);
-        const bool ajenos = tiene.bien.size() < r.n * 9ull / 10; // los que había no eran estos: se guardan
+        const bool ajenos = !tiene.nuestros && tiene.bien.size() < r.n * 9ull / 10; // los que había no eran estos: se guardan
         // Si casi nada salió, algo está mal en esta copia: mejor no tocar lo que ya funciona.
         if (made < pide * 9ull / 10) { res.err = tr_ui("Solo salieron ", "Only ") + std::to_string(made) + tr_ui(" de ", " of ") + std::to_string(pide) + tr_ui(". No cambié nada.", " could be made. Nothing was changed."); unlink(kHecho.c_str()); }
         else if (assemble(game, hecho, ajenos, res.made, res.err)) {
             res.rc = 0;
             unlink(kHecho.c_str());
-            anota(fix, 0, 0, res.skipped); // los que no salieron no se vuelven a pedir hasta que cambie la receta
+            anota(fix, 0, 0, res.skipped, true); // los que no salieron no se vuelven a pedir hasta que cambie la receta
         }
     }
 #ifdef __SWITCH__
@@ -778,6 +800,24 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
 #endif
     title::end_work();
     return res;
+}
+
+// Estos shaders leen las direcciones con la tabla que trae el juego desde la Prueba 130: con una más vieja no se ve bien.
+// Al volver a una vieja se guardan aparte, y al actualizar regresan, sin hacerlos otra vez.
+void fit(const std::string& game, bool newer) {
+    if (game.empty() || title::running() == title::Game) return;
+    const std::string fix = game + "/shaders.fix.pack";
+    if (!newer) {
+        if (!core::exists(fix) || check(game).state != Done) return;
+        unlink(kGuardado.c_str());
+        core::trace(rename(fix.c_str(), kGuardado.c_str()) ? "shaders: no se pudieron apartar" : "shaders: apartados, la version es vieja");
+    } else if (core::exists(kGuardado)) {
+        if (core::exists(fix)) {
+            if (!core::exists(kPropio) && !core::exists(kSinPropio)) rename(fix.c_str(), kPropio.c_str());
+            else unlink(fix.c_str());
+        }
+        core::trace(rename(kGuardado.c_str(), fix.c_str()) ? "shaders: no regresaron" : "shaders: de vuelta");
+    }
 }
 
 bool undo(const std::string& game, std::string& err) {
