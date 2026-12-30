@@ -9,6 +9,7 @@ enum State { Unknown, NoGame, LowMemory, Ready, Halfway, Done, Other }; // Done:
 struct Info {
     State state = Unknown;
     uint32_t need = 0, total = 0; // cuántos hay que hacer, y cuántos son
+    uint32_t failed = 0; // no salieron la última vez: el juego usa los suyos
     bool own = false; // hay shaders de antes guardados: se puede volver
 };
 Info check(const std::string& game);

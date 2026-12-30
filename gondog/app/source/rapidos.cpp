@@ -227,6 +227,21 @@ bool pon_tope(uint8_t* d, size_t n, uint32_t vueltas) {
     }
     return true;
 }
+// Una cuenta sin resultado (NaN) sale con signo en el procesador de una PC y sin signo en el de la consola. Da igual
+// al dibujar, pero cambia la huella: se escribe como en la PC. Devuelve cuántos cambió.
+int nan_como_pc(uint8_t* d, size_t n) {
+    int c = 0;
+    for (size_t i = 0; i + 8 <= n; i += 8) {
+        if (i % 32 == 0) continue; // palabra de control
+        uint64_t w;
+        memcpy(&w, d + i, 8);
+        if (w >> 52 != 0x385 || (w >> 20 & 0x7ffff) != 0x7fc00) continue;
+        w |= 1ull << 56;
+        memcpy(d + i, &w, 8);
+        c++;
+    }
+    return c;
+}
 struct Obrero {
     Obra& o;
     int id;
@@ -272,7 +287,10 @@ struct Obrero {
         static const uint8_t zero[8] = {};
         if (k > 0 && f.tope && !pon_tope(d, k, f.tope)) k = 0;
         if (k > 0) title::sha256(d, k, h);
-        if (k > 0 && memcmp(f.sha, zero, 8) && memcmp(f.sha, h, 8)) k = 0; // no salió como el probado: no se usa
+        if (k > 0 && memcmp(f.sha, zero, 8) && memcmp(f.sha, h, 8)) {
+            if (nan_como_pc(d, k)) title::sha256(d, k, h);
+            if (memcmp(f.sha, h, 8)) k = 0; // no salió como el probado: no se usa
+        }
         o.guarda(f, d, k > 0 ? k : 0);
     }
     int pide(void* t, unsigned char* b, int cap) {
@@ -526,8 +544,8 @@ void rescata(const Receta& r) {
     if (ok) { unlink(kHecho.c_str()); rename(tmp.c_str(), kHecho.c_str()); }
     else unlink(tmp.c_str());
 }
-void anota(const std::string& pack, uint32_t faltan, uint32_t distintos) {
-    std::string t = receta_id() + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos);
+void anota(const std::string& pack, uint32_t faltan, uint32_t distintos, uint32_t fallaron) {
+    std::string t = receta_id() + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron);
     core::write_file(kVisto, Bytes(t.begin(), t.end()));
 }
 bool copy(FILE* in, uint64_t off, uint32_t n, FILE* out, Bytes& b) {
@@ -621,20 +639,22 @@ Info check(const std::string& game) {
     // Mirar los 12 mil es leer 200 MB: se hace una vez y se anota mientras el archivo y la receta sean los mismos.
     core::Bytes b;
     char id[32] = "", pk[64] = "";
-    uint32_t falta = 0, dist = 0;
+    uint32_t falta = 0, dist = 0, mal = 0;
     bool sabido = core::read_file(kVisto, b);
     b.push_back(0);
-    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u", id, pk, &falta, &dist) == 4 && receta_id() == id && pack_id(fix) == pk;
+    sabido = sabido && sscanf((const char*)b.data(), "%31s %63s %u %u %u", id, pk, &falta, &dist, &mal) == 5 && receta_id() == id && pack_id(fix) == pk;
     if (!sabido) {
         core::trace("comparar shaders");
         Mirada m = mira(r, fix);
         falta = m.faltan;
         dist = m.distintos;
+        mal = 0;
         core::make_dirs(core::kData);
-        anota(fix, falta, dist);
+        anota(fix, falta, dist, 0);
     }
     i.total = r.n;
     i.need = falta + dist;
+    i.failed = mal;
     // Para probar el botón en una consola que ya los tiene: se crea este archivo a mano.
     const bool probar = core::exists(std::string(core::kData) + "/probar-rapidos");
     if (!i.need) { i.state = Done; return i; }
@@ -707,8 +727,21 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         o.hay.notify_all();
         for (auto& x : h) x.join();
     };
-    if (!motor_inicia(kHilos, kArena)) o.mal("No alcanza la memoria. Abre GonDog con toda la memoria.");
-    else vuelta(kHilos, [&](const Fila* f) { return !hecho.count(f->key) && !tiene.bien.count(f->key); });
+    // Los más grandes piden hasta 2 GB: van primero, con la memoria todavía entera. Al final ya no cabían.
+    static const std::unordered_set<uint64_t> kGrandes{0xe30678db92cf66ff, 0xaec4dfce7ab3cefa, 0xf0c1f33f84b619dc, 0xe4b49569547e3d47, 0x976d6a27ba1e8925, 0xe9db800a4acc9aec};
+    auto grande = [&](const Fila* f) { return kGrandes.count(f->key) && !hecho.count(f->key) && !tiene.bien.count(f->key); };
+    bool primero = false;
+    if (std::any_of(r.f, r.f + r.n, [&](const Fila& f) { return grande(&f); }))
+        for (size_t mb : {2200, 2050, 1800, 1650}) if ((primero = motor_inicia(1, mb << 20))) { core::trace(("shaders grandes: " + std::to_string(mb) + " MB").c_str()); break; }
+    if (primero) {
+        o.ultima = true;
+        vuelta(1, grande);
+        o.ultima = false;
+        motor_cierra();
+    }
+    if (o.parar()) {}
+    else if (!motor_inicia(kHilos, kArena)) o.mal("No alcanza la memoria. Abre GonDog con toda la memoria.");
+    else vuelta(kHilos, [&](const Fila* f) { return !hecho.count(f->key) && !tiene.bien.count(f->key) && !(primero && kGrandes.count(f->key)); });
     motor_cierra();
     if (!o.parar() && !o.grandes.empty()) {
         bool cabe = false;
@@ -735,7 +768,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         else if (assemble(game, hecho, ajenos, res.made, res.err)) {
             res.rc = 0;
             unlink(kHecho.c_str());
-            anota(fix, 0, 0); // los que no salieron no se vuelven a pedir hasta que cambie la receta
+            anota(fix, 0, 0, res.skipped); // los que no salieron no se vuelven a pedir hasta que cambie la receta
         }
     }
 #ifdef __SWITCH__
