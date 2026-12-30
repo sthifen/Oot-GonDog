@@ -1,3 +1,4 @@
+#include "language.hpp"
 // Compresión de texturas dentro de la imagen del juego (partes 0..63 de romfs.o2n-image).
 #include <dirent.h>
 #include <sys/stat.h>
@@ -301,6 +302,31 @@ std::shared_ptr<Opened> open_image(const std::string& game) {
 }
 uint32_t limit(const std::string& game) { return texture_size(game); }
 
+// texdiet.c es C y siempre habla inglés.
+static std::string diet_error(const char* e) {
+    if (gd_en) return e;
+    static const char* const t[][2] = {
+        {"The recovery file belongs to a different game image.", "El archivo de recuperación es de otra copia del juego."},
+        {"Could not save the game files.", "No se pudieron guardar los archivos del juego."},
+        {"Could not save the file table for this game.", "No se pudo guardar la tabla de archivos del juego."},
+        {"Could not save the texture list.", "No se pudo guardar la lista de texturas."},
+        {"Could not remove the recovery file.", "No se pudo borrar el archivo de recuperación."},
+        {"Could not save the recovery file.", "No se pudo guardar el archivo de recuperación."},
+        {"Could not save the recovery file. Check the free space on the SD card.", "No se pudo guardar el archivo de recuperación. Mira si queda espacio en la SD."},
+        {"Could not remove the damaged recovery file.", "No se pudo borrar el archivo de recuperación dañado."},
+        {"A texture file is too large to process.", "Un archivo de texturas es demasiado grande."},
+        {"Could not save the compression status.", "No se pudo anotar que ya está comprimido."},
+        {"The game files do not form a valid RomFS image.", "Los archivos del juego no son correctos o falta alguno."},
+        {"Could not load the game files. Check the files and available memory.", "No se pudieron leer los archivos del juego, o falta memoria."},
+        {"The file table for this game is damaged.", "La tabla de archivos del juego está dañada."},
+        {"There is not enough memory to continue.", "No hay memoria suficiente para seguir."},
+        {"No textures were found in the game files.", "No hay texturas en los archivos del juego."},
+        {"Could not read the game files.", "No se pudieron leer los archivos del juego."},
+    };
+    for (auto& p : t)
+        if (!strcmp(e, p[0])) return p[1];
+    return e;
+}
 State check(const std::string& game) {
     g_found = false;
     if (game.empty()) return Unknown;
@@ -321,9 +347,9 @@ State check(const std::string& game) {
 
 Result repair(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop) {
     Result r;
-    if (title::running() == title::Game) { r.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return r; }
+    if (title::running() == title::Game) { r.err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return r; }
     std::string dir = image_dir(game);
-    if (dir.empty()) { r.err = "No encuentro la imagen del juego."; return r; }
+    if (dir.empty()) { r.err = tr_ui("No encuentro la imagen del juego.", "GonDog couldn’t find the game image."); return r; }
     title::begin_work();
 #ifdef __SWITCH__
     appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
@@ -333,7 +359,7 @@ Result repair(const std::string& game, std::atomic<uint64_t>& done, std::atomic<
         core::Bytes t, win;
         uint64_t at, win_at = 0;
         std::vector<Zs> v;
-        if (!img.n || !table_of(img, t, at, v)) { r.err = "La imagen del juego no se entiende. Copia otra vez los archivos de romfs.o2n-image desde tu PC."; return; }
+        if (!img.n || !table_of(img, t, at, v)) { r.err = tr_ui("La imagen del juego no se entiende. Copia otra vez los archivos de romfs.o2n-image desde tu PC.", "GonDog can’t read the game image. Restore the original romfs.o2n-image folder from your computer."); return; }
         total = v.size();
         uint64_t lo = t.size(), hi = 0;
         int bad = -1;
@@ -342,7 +368,7 @@ Result repair(const std::string& game, std::atomic<uint64_t>& done, std::atomic<
             if (z.off < win_at || z.off + z.room > win_at + win.size()) {
                 win_at = z.off;
                 win.resize(std::min<uint64_t>(std::max<uint64_t>(z.room, 4u << 20), img.io.size - z.off));
-                if (img.move(win_at, win.data(), win.size(), false)) { r.err = "No se pudo leer el juego de la SD."; return; }
+                if (img.move(win_at, win.data(), win.size(), false)) { r.err = tr_ui("No se pudo leer el juego de la SD.", "Could not read the game from the SD card."); return; }
             }
             const uint32_t n = true_size(&win[z.off - win_at], z.room);
             if (!n) {
@@ -359,9 +385,9 @@ Result repair(const std::string& game, std::atomic<uint64_t>& done, std::atomic<
             }
             done++;
         }
-        if (bad >= 0) { r.err = "El archivo " + std::to_string(bad) + " de romfs.o2n-image está dañado de verdad. Cópialo otra vez desde tu PC."; return; }
+        if (bad >= 0) { r.err = tr_ui("El archivo ", "File ") + std::to_string(bad) + tr_ui(" de romfs.o2n-image está dañado de verdad. Cópialo otra vez desde tu PC.", " in romfs.o2n-image is damaged. Replace it with the original from your computer."); return; }
         // Si se corta aquí no pasa nada: al volver se calcula igual, desde los datos.
-        if (lo < hi && (img.move(at + lo, &t[lo], hi - lo, true) || Image::fl(&img))) { r.err = "No se pudo escribir en la SD."; return; }
+        if (lo < hi && (img.move(at + lo, &t[lo], hi - lo, true) || Image::fl(&img))) { r.err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card."); return; }
         unlink((game + "/texture-diet.done").c_str()); // que se vuelva a mirar qué está comprimido y qué no
         unlink(kSeen.c_str());
         r.rc = 0;
@@ -376,10 +402,10 @@ Result repair(const std::string& game, std::atomic<uint64_t>& done, std::atomic<
 Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total,
            const std::atomic<bool>& stop) {
     Result r;
-    if (title::running() == title::Game) { r.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return r; }
+    if (title::running() == title::Game) { r.err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return r; }
     std::string dir = image_dir(game);
     uint32_t t = texture_size(game);
-    if (dir.empty() || (t != 128 && t != 256)) { r.err = "No encuentro la imagen del juego."; return r; }
+    if (dir.empty() || (t != 128 && t != 256)) { r.err = tr_ui("No encuentro la imagen del juego.", "GonDog couldn’t find the game image."); return r; }
     title::begin_work();
 #ifdef __SWITCH__
     appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
@@ -398,7 +424,9 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         core::trace(r.rc == 0 ? "comprimir: texturas listas, sigue la luz" : r.rc == 1 ? "comprimir: en pausa" : "comprimir: error");
         if (r.rc == 0 && recipe() >= 2) r.rc = o2n_diet_lights(&img.io, game.c_str(), &r.lights, &r.lights_left, e, sizeof(e));
         core::trace("comprimir: luz lista");
-        r.err = e;
+        r.err = diet_error(e);
+        if (r.rc < 0 && r.err.empty())
+            r.err = tr_ui("No se pudo leer el juego de la SD.", "Could not read the game from the SD card.");
         r.cut = st.cut;
         if (r.rc == 0) {
             std::string v = std::to_string(recipe());

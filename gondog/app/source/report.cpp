@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "report.hpp"
 
 #include <arpa/inet.h>
@@ -23,7 +24,10 @@
 #include "net.hpp"
 
 namespace report {
-const char* const kWhat[] = {"Se cerró solo", "Se quedó cargando", "Se congeló", "Se ve mal", "Va muy lento", "Otra cosa"};
+const char* issue_name(int index) {
+    const char* const names[] = {tr_ui("Se cerró solo", "Game crashed"), tr_ui("Se quedó cargando", "Stuck on loading screen"), tr_ui("Se congeló", "Game froze"), tr_ui("Se ve mal", "Visual glitch"), tr_ui("Va muy lento", "Poor performance"), tr_ui("Otra cosa", "Other")};
+    return names[index];
+}
 
 namespace {
 using core::Bytes;
@@ -92,7 +96,7 @@ bool read_log(const std::string& p, Bytes& b) {
     };
     if (n <= kHead + kTail) part(0, std::max(0l, n));
     else {
-        const char* cut = "\n[... GonDog quito la parte del medio ...]\n";
+        const char* cut = tr_ui("\n[... GonDog quito la parte del medio ...]\n", "\n[Middle of log omitted by GonDog]\n");
         part(0, kHead);
         b.insert(b.end(), cut, cut + strlen(cut));
         part(n - kTail, kTail);
@@ -113,15 +117,15 @@ std::string mb(uint64_t n) { return std::to_string(n >> 20) + " MB"; }
 std::string pack_info(const std::string& p) {
     struct stat st;
     FILE* f = fopen(p.c_str(), "rb");
-    if (!f) return "no está";
+    if (!f) return tr_ui("no está", "missing");
     uint8_t h[16];
-    std::string r = "dañado o de otro formato";
+    std::string r = tr_ui("dañado o de otro formato", "damaged or unrecognized format");
     if (fread(h, 1, 16, f) == 16 && !memcmp(h, "O2NSHPK1", 8)) {
         uint32_t n;
         memcpy(&n, h + 8, 4);
         Bytes b(n <= (1u << 20) ? n * 16ull : 0);
         if (!b.empty() && fread(b.data(), 1, b.size(), f) == b.size() && !stat(p.c_str(), &st))
-            r = std::to_string(n) + " shaders, " + mb(st.st_size) + ", lista " + core::sha_hex(b.data(), b.size()).substr(0, 16);
+            r = std::to_string(n) + " shaders, " + mb(st.st_size) + tr_ui(", lista ", ", list hash ") + core::sha_hex(b.data(), b.size()).substr(0, 16);
     }
     fclose(f);
     return r;
@@ -144,16 +148,16 @@ std::string console_info() {
     }
     if (R_SUCCEEDED(setsysInitialize())) {
         SetSysProductModel m = SetSysProductModel_Invalid;
-        const char* names[] = {"?", "Switch (primer modelo)", "Switch (Copper)", "Switch (modelo 2019)", "Switch Lite", "Switch (Calcio)", "Switch OLED"};
-        if (R_SUCCEEDED(setsysGetProductModel(&m)) && (unsigned)m < 7) s += std::string("Consola: ") + names[m] + "\n";
+        const char* names[] = {"?", tr_ui("Switch (primer modelo)", "Switch (original)"), "Switch (Copper)", tr_ui("Switch (modelo 2019)", "Switch (2019)"), "Switch Lite", "Switch (Calcio)", "Switch OLED"};
+        if (R_SUCCEEDED(setsysGetProductModel(&m)) && (unsigned)m < 7) s += std::string(tr_ui("Consola: ", "Console model — ")) + names[m] + "\n";
         setsysExit();
     }
     s64 free = 0;
     FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc");
-    if (sd && R_SUCCEEDED(fsFsGetFreeSpace(sd, "/", &free))) s += "Libre en la SD: " + mb(free) + "\n";
+    if (sd && R_SUCCEEDED(fsFsGetFreeSpace(sd, "/", &free))) s += tr_ui("Libre en la SD: ", "Free space on SD card — ") + mb(free) + "\n";
     return s;
 #else
-    return "Consola: PC (prueba)\n";
+    return tr_ui("Consola: PC (prueba)\n", "Console — PC test build\n");
 #endif
 }
 
@@ -188,7 +192,9 @@ void trim(const std::string& dir) {
 } // namespace
 
 bool make(const Answers& a, const core::Status& st, diet::State textures, Report& r, std::string& err) {
-    const char* tex[] = {"sin saber", "no encuentra la imagen", "no hace falta", "sin comprimir", "a medias", "comprimidas", "comprimidas, hay mejora", "en un solo NSP"};
+    const char* tex[] = {tr_ui("sin saber", "unknown"), tr_ui("no encuentra la imagen", "game image missing"), tr_ui("no hace falta", "compression not needed"), tr_ui("sin comprimir", "uncompressed"), tr_ui("a medias", "compression interrupted"), tr_ui("comprimidas", "compressed"), tr_ui("comprimidas, hay mejora", "compressed, further optimization available"), tr_ui("en un solo NSP", "included in the NSP"),
+        tr_ui("archivos revueltos", "mix of original and compressed files")};
+    static_assert(sizeof(tex) / sizeof(tex[0]) == diet::Mixed + 1);
     char when[32];
     time_t now = time(nullptr);
     strftime(when, sizeof(when), "%Y-%m-%d %H:%M", localtime(&now));
@@ -197,29 +203,29 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
     if (!st.folder.empty())
         for (auto& l : log) read_log(logs + l.name, l.b);
 
-    const char* what = kWhat[std::clamp(a.what, 0, kWhats - 1)];
-    std::string s = std::string("Qué pasó: ") + what + "\n";
-    s += std::string("Cuándo: ") + (a.before ? "en la partida anterior (prev.log)" : "en la última partida (last.log)") + "\n";
-    s += "Dónde o qué hacía: " + (a.where.empty() ? "(no lo escribió)" : a.where) + "\n\n";
-    s += "Versión instalada: " + st.label + (st.edited ? " (con ajustes propios)" : "") + "\n";
-    if (!st.pending.empty()) s += "OJO: hay un cambio de versión a medias\n";
+    const char* what = issue_name(std::clamp(a.what, 0, kWhats - 1));
+    std::string s = std::string(tr_ui("Qué pasó: ", "Issue — ")) + what + "\n";
+    s += std::string(tr_ui("Cuándo: ", "Session — ")) + (a.before ? tr_ui("en la partida anterior (prev.log)", "previous play session (prev.log)") : tr_ui("en la última partida (last.log)", "most recent play session (last.log)")) + "\n";
+    s += tr_ui("Dónde o qué hacía: ", "Location or activity — ") + (a.where.empty() ? tr_ui("(no lo escribió)", "not specified") : a.where) + "\n\n";
+    s += tr_ui("Versión instalada: ", "Installed version — ") + gd_label(st.label) + (st.edited ? tr_ui(" (con ajustes propios)", " (custom settings)") : "") + "\n";
+    if (!st.pending.empty()) s += tr_ui("OJO: hay un cambio de versión a medias\n", "GonDog was interrupted while switching versions.\n");
     s += std::string("GonDog: ") + core::kVersion + "\n";
-    s += std::string("Texturas: ") + tex[textures] + "\n";
+    s += std::string(tr_ui("Texturas: ", "Texture status — ")) + tex[textures] + "\n";
     if (!st.folder.empty()) {
-        const char* gs[] = {"falta exefs/main", "compatible", "OTRA VERSIÓN", "exefs/main dañado"};
-        s += std::string("Juego: ") + gs[st.game.state] + ", actualización " + std::to_string(st.game.update) + ", id " + (st.game.id.empty() ? "?" : st.game.id) + "\n";
+        const char* gs[] = {tr_ui("falta exefs/main", "exefs/main is missing"), "compatible", "OTRA VERSIÓN", tr_ui("exefs/main dañado", "exefs/main is damaged")};
+        s += std::string(tr_ui("Juego: ", "Game — ")) + gs[st.game.state] + tr_ui(", actualización ", ", update ") + std::to_string(st.game.update) + ", id " + (st.game.id.empty() ? "?" : st.game.id) + "\n";
         s += "shaders.pack: " + pack_info(st.folder + "/shaders.pack") + "\n";
         s += "shaders.fix.pack: " + pack_info(st.folder + "/shaders.fix.pack") + "\n";
     }
-    s += console_info() + "Fecha: " + when + "\n";
+    s += console_info() + tr_ui("Fecha: ", "Date — ") + when + "\n";
     r.summary = s;
 
-    std::string full = "REPORTE DE GONDOG\n\n" + s;
-    if (title::running() == title::Game) full += "OJO: Zelda estaba abierto al hacer el reporte\n";
-    full += "Id instalado: " + title::installed_cnmt() + "\n";
+    std::string full = tr_ui("REPORTE DE GONDOG\n\n", "GonDog diagnostic report\n\n") + s;
+    if (title::running() == title::Game) full += tr_ui("OJO: Zelda estaba abierto al hacer el reporte\n", "Zelda was running when GonDog created this report.\n");
+    full += tr_ui("Id instalado: ", "Installed content ID — ") + title::installed_cnmt() + "\n";
     for (auto& l : log) {
         std::string t(l.b.begin(), l.b.end());
-        full += std::string("\n== ") + l.name + (l.b.empty() ? ": no está\n" : "\n");
+        full += std::string("\n== ") + l.name + (l.b.empty() ? tr_ui(": no está\n", " — missing\n") : "\n");
         for (const char* k : {"runtime (build", "I settings: "})
             if (std::string x = line_with(t, k, false); !x.empty()) full += x + "\n";
         for (const char* k : {" ended at uptime", "GPU page fault", "0 missing", "clocks now:"})
@@ -228,7 +234,7 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
 
     Bytes miss; // objetos invisibles: casi siempre son shaders que faltan
     if (read_log(logs + "shaders-missing.txt", miss))
-        full += "\nShaders que faltaron en la última partida: " + std::to_string(std::count(miss.begin(), miss.end(), '\n')) + "\n";
+        full += tr_ui("\nShaders que faltaron en la última partida: ", "\nShaders missing in the last session: ") + std::to_string(std::count(miss.begin(), miss.end(), '\n')) + "\n";
 
     Zip z;
     bool ok = z.add("reporte.txt", full);
@@ -242,11 +248,11 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
         Bytes b;
         if (!m.second.empty() && read_log(m.second, b)) ok = ok && z.add(m.first, b.data(), b.size());
     }
-    if (!ok) { err = "No se pudo armar el reporte."; return false; }
+    if (!ok) { err = tr_ui("No se pudo armar el reporte.", "Could not create the report."); return false; }
     r.zip = z.finish();
     strftime(when, sizeof(when), "%Y-%m-%d-%H%M%S", localtime(&now));
     r.name = std::string("GonDog-") + when + ".zip";
-    r.title = "[" + st.label + "] " + what + (a.where.empty() ? "" : ": " + a.where);
+    r.title = "[" + gd_label(st.label) + "] " + what + (a.where.empty() ? "" : ": " + a.where);
     std::string dir = std::string(core::kData) + "/reportes";
     r.saved = core::make_dirs(dir) && core::write_file(dir + "/" + r.name, r.zip) ? "/switch/gondog/reportes/" + r.name : "";
     trim(dir);
@@ -292,6 +298,15 @@ a{display:block;text-align:center;text-decoration:none;font-weight:600;border-ra
 a.b{background:none;color:#f7cd60}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#dfc48f;color:#3a2110;border-radius:8px;padding:14px}
 </style></head><body>)HTML";
+const char* const kHeadEn = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>GonDog report</title><style>
+:root{color-scheme:light}
+body{font:17px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:560px;padding:28px 20px;background:#2c1d11;color:#f3e2bb}
+h1{font:700 30px "Palatino Linotype",Palatino,Georgia,serif;margin:0 0 4px;color:#f7cd60}h2{font-size:18px;margin:26px 0 6px}p{margin:0 0 12px;color:#d3b987}
+a{display:block;text-align:center;text-decoration:none;font-weight:600;border-radius:9px;padding:16px;border:2px solid #86541a;background:linear-gradient(#fbdc86,#f3c550);color:#3a2110}
+a.b{background:none;color:#f7cd60}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#dfc48f;color:#3a2110;border-radius:8px;padding:14px}
+</style></head><body>)HTML";
 
 bool send_all(int s, const void* d, size_t n) {
     const char* p = (const char*)d;
@@ -321,8 +336,8 @@ void handle(int s) {
     size_t a = q.find(' ') + 1;
     std::string path = q.substr(a, q.find_first_of(" ?\r", a) - a);
     bool file = path == g_path + "/" + g_name, page = path == g_path;
-    const void* body = file ? (const void*)g_zip.data() : page ? g_page.data() : "No encontrado";
-    size_t n = file ? g_zip.size() : page ? g_page.size() : 13;
+    const void* body = file ? (const void*)g_zip.data() : page ? g_page.data() : tr_ui("No encontrado", "Not found");
+    size_t n = file ? g_zip.size() : page ? g_page.size() : strlen((const char*)body);
     std::string h = std::string("HTTP/1.1 ") + (file || page ? "200 OK" : "404 Not Found") + "\r\nContent-Type: " +
                     (file ? "application/zip" : page ? "text/html; charset=utf-8" : "text/plain") + "\r\nContent-Length: " + std::to_string(n) +
                     (file ? "\r\nContent-Disposition: attachment; filename=\"" + g_name + "\"" : "") +
@@ -349,7 +364,7 @@ void loop() {
 bool serve(const Report& r, std::string& url, std::string& err) {
     stop();
     std::string ip = local_ip();
-    if (ip.empty()) { err = "La consola no tiene Wi-Fi."; return false; }
+    if (ip.empty()) { err = tr_ui("La consola no tiene Wi-Fi.", "Your Switch isn’t connected to Wi-Fi."); return false; }
     uint64_t key;
 #ifdef __SWITCH__
     randomGet(&key, sizeof(key));
@@ -364,13 +379,13 @@ bool serve(const Report& r, std::string& url, std::string& err) {
     g_zip = r.zip;
     g_downloads = 0;
     std::string issue = std::string(core::kRepo) + "/issues/new?title=" + url_part(r.title) +
-                        "&body=" + url_part(r.summary + "\nAdjunta aquí el archivo " + r.name + "\n");
-    g_page = std::string(kHead) + "<h1>Reporte de GonDog</h1><p>" + html(r.title) + "</p><h2>1. Descarga el archivo</h2><a href=\"" + g_path + "/" +
-             g_name + "\" download>Descargar (" + std::to_string(std::max<size_t>(1, r.zip.size() >> 10)) +
-             " KB)</a><h2>2. Envíalo</h2><p>Mándalo a sthifen por donde hablen, o crea el reporte en GitHub y adjunta ahí el archivo. "
-             "En GitHub lo puede ver cualquiera.</p><a class=\"b\" href=\"" + html(issue) + "\" target=\"_blank\" rel=\"noreferrer\">Crear reporte en GitHub</a>"
-             "<h2>Qué lleva</h2><p>Los registros de las dos últimas partidas, los ajustes del juego y esto. No lleva partidas guardadas, "
-             "capturas, cuentas ni archivos del juego.</p><pre>" + html(r.summary) + "</pre></body></html>";
+                        "&body=" + url_part(r.summary + tr_ui("\nAdjunta aquí el archivo ", "\nPlease attach ") + r.name + tr_ui("\n", " to this issue.\n"));
+    g_page = std::string(gd_en ? kHeadEn : kHead) + tr_ui("<h1>Reporte de GonDog</h1><p>", "<h1>GonDog report</h1><p>") + html(r.title) + tr_ui("</p><h2>1. Descarga el archivo</h2><a href=\"", "</p><h2>1. Download the report</h2><a href=\"") + g_path + "/" +
+             g_name + tr_ui("\" download>Descargar (", "\" download>Download (") + std::to_string(std::max<size_t>(1, r.zip.size() >> 10)) +
+             tr_ui(" KB)</a><h2>2. Envíalo</h2><p>Mándalo a sthifen por donde hablen, o crea el reporte en GitHub y adjunta ahí el archivo. ", " KB)</a><h2>2. Share the report</h2><p>Send the ZIP file to sthifen or attach it to a new GitHub issue. ") +
+             tr_ui("En GitHub lo puede ver cualquiera.</p><a class=\"b\" href=\"", "Anyone can see reports posted on GitHub.</p><a class=\"b\" href=\"") + html(issue) + tr_ui("\" target=\"_blank\" rel=\"noreferrer\">Crear reporte en GitHub</a>", "\" target=\"_blank\" rel=\"noreferrer\">Open a GitHub issue</a>") +
+             tr_ui("<h2>Qué lleva</h2><p>Los registros de las dos últimas partidas, los ajustes del juego y esto. No lleva partidas guardadas, ", "<h2>What’s in the report?</h2><p>The ZIP includes logs from your last two play sessions, game settings and the details below. It excludes save data, ") +
+             tr_ui("capturas, cuentas ni archivos del juego.</p><pre>", "screenshots, account information and game files.</p><pre>") + html(r.summary) + "</pre></body></html>";
 
     g_listen = socket(AF_INET, SOCK_STREAM, 0);
     int one = 1;
@@ -382,7 +397,7 @@ bool serve(const Report& r, std::string& url, std::string& err) {
     if (g_listen < 0 || bind(g_listen, (sockaddr*)&a, sizeof(a)) || listen(g_listen, 4)) {
         if (g_listen >= 0) close(g_listen);
         g_listen = -1;
-        err = "No se pudo abrir la página en la red.";
+        err = tr_ui("No se pudo abrir la página en la red.", "GonDog couldn’t start the local web server.");
         return false;
     }
     fcntl(g_listen, F_SETFL, fcntl(g_listen, F_GETFL, 0) | O_NONBLOCK);

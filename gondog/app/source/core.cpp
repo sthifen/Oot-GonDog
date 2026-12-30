@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "core.hpp"
 
 #include <dirent.h>
@@ -102,7 +103,7 @@ void drop_backup(const Backup& b) {
 bool make_backup(const Status& st, std::string& id, std::string& err) {
     Backup b;
     Bytes game, settings;
-    if (!read_file(st.folder + "/game.ini", game)) { err = "No se pudo leer game.ini."; return false; }
+    if (!read_file(st.folder + "/game.ini", game)) { err = tr_ui("No se pudo leer game.ini.", "Could not read game.ini."); return false; }
     bool has_settings = read_file(st.folder + "/settings.ini", settings);
     b.label = st.label + (st.edited ? " (ajustes propios)" : "");
     b.tag = st.tag;
@@ -130,7 +131,7 @@ bool make_backup(const Status& st, std::string& id, std::string& err) {
     json j = {{"label", b.label}, {"tag", b.tag}, {"cnmt", b.cnmt}, {"game_sha", b.game_sha},
               {"settings_sha", b.settings_sha}, {"files", names}};
     if (!ok || !save_json(dir + "/info.json", j)) {
-        err = "No se pudo guardar el respaldo. Revisa el espacio de la SD.";
+        err = tr_ui("No se pudo guardar el respaldo. Revisa el espacio de la SD.", "Backup failed. Check how much space is available on the SD card.");
         return false;
     }
     // Quedan el primero (lo que había antes de usar la app) y los siete más nuevos.
@@ -144,7 +145,7 @@ bool put_ini(const std::string& folder, const Bytes& game, const Bytes& settings
 
 bool load_backup_files(const Backup& b, std::vector<File>& files, Bytes& game, Bytes& settings, std::string& err) {
     std::string dir = data("respaldos/" + b.id);
-    err = "El respaldo está dañado.";
+    err = tr_ui("El respaldo está dañado.", "The backup is damaged.");
     if (!read_file(dir + "/game.ini", game) || sha_hex(game.data(), game.size()) != b.game_sha) return false;
     if (!b.settings_sha.empty() &&
         (!read_file(dir + "/settings.ini", settings) || sha_hex(settings.data(), settings.size()) != b.settings_sha))
@@ -168,22 +169,22 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
            const std::string& label, const std::string& tag, bool edited, const Say& say, std::string& err) {
     Working w;
     Status st = status();
-    if (st.only_title && st.pending.empty()) { err = kNeedsNsp; return false; }
+    if (st.only_title && st.pending.empty()) { err = needs_nsp(); return false; }
     const bool fresh = st.folder.empty(); // la primera vez: todavía no hay ajustes que guardar
-    if (fresh && !make_dirs(st.folder = std::string(kGames) + "/oot-test")) { err = "No se pudo escribir en la SD."; return false; }
-    if (title::running() == title::Game) { err = "Zelda está abierto. Ciérralo desde el menú HOME."; return false; }
+    if (fresh && !make_dirs(st.folder = std::string(kGames) + "/oot-test")) { err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card."); return false; }
+    if (title::running() == title::Game) { err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return false; }
     std::string pend = data("pendiente.json"), id = st.pending;
     if (id.empty() && !fresh) {
-        say("Guardando lo que tienes…");
+        say(tr_ui("Guardando lo que tienes…", "Backing up your current version…"));
         if (!make_backup(st, id, err)) return false;
-        if (!save_json(pend, {{"backup", id}})) { err = "No se pudo escribir en la SD."; return false; }
+        if (!save_json(pend, {{"backup", id}})) { err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card."); return false; }
     }
-    say("Instalando…");
+    say(tr_ui("Instalando…", "Installing…"));
     bool ok = files.empty() || title::install(files, err);
     // Los Personajes hechos aquí siguen en el menú al cambiar de versión.
     if (ok && !put_ini(st.folder, mods::ini(game, mods::have(st.folder)), settings, has_settings)) {
         ok = false;
-        err = "No se pudieron escribir los ajustes.";
+        err = tr_ui("No se pudieron escribir los ajustes.", "Could not save your settings.");
     }
     if (!ok && fresh) return false;
     if (!ok) {
@@ -195,7 +196,7 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
                     (of.empty() || title::installed_cnmt() == b.cnmt || title::install(of, e2)) &&
                     put_ini(st.folder, og, os, !b.settings_sha.empty());
         if (back) unlink(pend.c_str());
-        err += back ? " Dejé todo como estaba." : " Quedó a medias: abre la app otra vez para restaurar.";
+        err += back ? tr_ui(" Dejé todo como estaba.", " GonDog restored your previous version.") : tr_ui(" Quedó a medias: abre la app otra vez para restaurar.", " Reopen GonDog to restore your previous version.");
         return false;
     }
     json j = {{"tag", tag}, {"label", label}, {"cnmt", title::installed_cnmt()}, {"edited", edited},
@@ -206,7 +207,7 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
 }
 } // namespace
 
-const char* const kNeedsNsp = "Tienes el juego en un solo NSP, y esa versión no sabe leerlo: Zelda dejaría de abrir. Actualízalo con otro NSP.";
+const char* needs_nsp() { return tr_ui("Tienes el juego en un solo NSP, y esa versión no sabe leerlo: Zelda dejaría de abrir. Actualízalo con otro NSP.", "Your copy of Zelda is packaged as a single NSP. This build can’t load it. Use an update that includes the full game."); }
 
 void trace(const char* step) {
     static bool first = true;
@@ -272,7 +273,7 @@ std::string sha_hex(const void* p, size_t n) {
 bool parse_releases(const Bytes& b, std::vector<Release>& out, std::string& err) {
     out.clear();
     json j = json::parse(b.begin(), b.end(), nullptr, false);
-    if (!j.is_array()) { err = "GitHub respondió algo inesperado."; return false; }
+    if (!j.is_array()) { err = tr_ui("GitHub respondió algo inesperado.", "GitHub returned an unexpected response."); return false; }
     for (auto& r : j) {
         if (!r.is_object() || r.value("draft", false)) continue;
         Release x;
@@ -301,7 +302,7 @@ bool parse_releases(const Bytes& b, std::vector<Release>& out, std::string& err)
         }
         if (nsps == 1 && x.game && x.settings) out.push_back(x);
     }
-    if (out.empty()) { err = "No hay versiones publicadas."; return false; }
+    if (out.empty()) { err = tr_ui("No hay versiones publicadas.", "No releases are available yet."); return false; }
     return true;
 }
 const char* const kVersion =
@@ -365,7 +366,7 @@ std::vector<Note> parse_notes(const std::string& tag, const std::string& body) {
         if (l[0] == '#' || bold_head) {
             std::string h = clean(l.substr(l.find_first_not_of("# ") == std::string::npos ? 0 : l.find_first_not_of("# ")));
             skip = false;
-            for (const char* w : {"Instalar", "Variantes", "Opcional"}) skip = skip || h.compare(0, strlen(w), w) == 0;
+            for (const char* w : {tr_ui("Instalar", "Install"), "Variantes", "Opcional"}) skip = skip || h.compare(0, strlen(w), w) == 0;
             if (!skip) v.push_back({'h', h});
             para = false;
             continue;
@@ -387,7 +388,7 @@ const Release* newest(const std::vector<Release>& v) {
 
 bool parse_nsp(const Bytes& d, std::vector<File>& out, std::string& err) {
     out.clear();
-    err = "El NSP descargado no es válido.";
+    err = tr_ui("El NSP descargado no es válido.", "The downloaded NSP is invalid.");
     auto u32 = [&](size_t o) { uint32_t v; memcpy(&v, &d[o], 4); return v; };
     auto u64 = [&](size_t o) { uint64_t v; memcpy(&v, &d[o], 8); return v; };
     if (d.size() < 16 || memcmp(d.data(), "PFS0", 4)) return false;
@@ -574,7 +575,7 @@ bool download(const Asset& a, Bytes& out, const std::atomic<bool>& cancel, std::
     HttpResult r = http_get(a.url, &cancel, 300);
     if (!r.ok) { err = r.error; return false; }
     if ((a.size && r.body.size() != a.size) || sha_hex(r.body.data(), r.body.size()) != a.sha) {
-        err = "La descarga llegó dañada. Intenta otra vez.";
+        err = tr_ui("La descarga llegó dañada. Intenta otra vez.", "The download is corrupted. Try downloading it again.");
         return false;
     }
     out = std::move(r.body);
@@ -584,11 +585,11 @@ bool download(const Asset& a, Bytes& out, const std::atomic<bool>& cancel, std::
 bool install_release(const Release& r, const std::atomic<bool>& cancel, const Say& say, std::string& err) {
     Bytes nsp, game, settings;
     std::vector<File> files;
-    say("Descargando " + r.name + "…");
+    say(tr_ui("Descargando ", "Downloading ") + gd_label(r.name) + "…");
     if (!download(r.game, game, cancel, err) || !download(r.settings, settings, cancel, err) ||
         !download(r.nsp, nsp, cancel, err) || !parse_nsp(nsp, files, err))
         return false;
-    if (cancel) { err = "Cancelado."; return false; }
+    if (cancel) { err = tr_ui("Cancelado.", "Canceled."); return false; }
     return apply(files, game, settings, true, r.name, r.tag, false, say, err);
 }
 
@@ -596,7 +597,7 @@ bool restore(const std::string& id, const Say& say, std::string& err) {
     Backup b;
     std::vector<File> files;
     Bytes game, settings;
-    if (!load_backup(id, b)) { err = "No encuentro ese respaldo."; return false; }
+    if (!load_backup(id, b)) { err = tr_ui("No encuentro ese respaldo.", "GonDog couldn’t find that backup."); return false; }
     if (!load_backup_files(b, files, game, settings, err)) return false;
     // La etiqueta ya dice si tenía ajustes propios: no repetirla.
     std::string label = b.label;

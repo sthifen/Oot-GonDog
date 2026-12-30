@@ -1,3 +1,4 @@
+#include "language.hpp"
 #pragma once
 // Estilo visual de GonDog: tokens, animaciones y componentes (vidrio, botones, foco).
 #include <cmath>
@@ -58,7 +59,7 @@ void button(float x, float y, float w, float h, const std::string& label, int gl
 void chip(float x, float y, float w, float h, const std::string& label, bool selected);
 void spinner(float cx, float cy, float r, Color c);
 void btn_badge(float x, float y, const char* b, float size = 26); // círculo con la letra del botón
-// Barra de ayudas abajo a la derecha: {"A","Aceptar"}...
+// Barra de ayudas abajo a la derecha: {"A",tr_ui("Aceptar", "OK")}...
 void hints(const std::vector<std::pair<std::string, std::string>>& h, float alpha = 1);
 float hints_width(const std::vector<std::pair<std::string, std::string>>& h);
 bool hit(const Input& in, float x, float y, float w, float h);

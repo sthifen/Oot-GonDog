@@ -1,3 +1,4 @@
+#include "language.hpp"
 // Shaders rápidos en la consola. Por cada shader de la receta: sacarlo del juego, traducirlo, aplicarle los
 // cambios de texto y compilarlo. Lo hecho se va guardando, así que se puede parar y seguir otro día.
 #include <pthread.h>
@@ -206,7 +207,7 @@ struct Obra {
         uint32_t pre = n ? r.s[f.prefix].second : 0, t = pre + n;
         std::lock_guard<std::mutex> l(wm);
         if (fwrite(&f.key, 1, 8, out) != 8 || fwrite(&t, 1, 4, out) != 4 || (pre && fwrite(r.s[f.prefix].first, 1, pre, out) != pre) ||
-            (n && fwrite(d, 1, n, out) != n)) { mal("No se pudo escribir en la SD. Revisa el espacio."); return; }
+            (n && fwrite(d, 1, n, out) != n)) { mal(tr_ui("No se pudo escribir en la SD. Revisa el espacio.", "Could not write to the SD card. Check the free space.")); return; }
         n ? made++ : skipped++;
         done++;
     }
@@ -319,7 +320,7 @@ struct Obrero {
         while (!o.parar()) {
             int rc = traductor_corre(&cb, this);
             if (p) { o.guarda(*p->f, nullptr, 0); p.reset(); } // falló con este en la mano
-            if (rc == -1) { o.mal("No alcanza la memoria."); break; }
+            if (rc == -1) { o.mal(tr_ui("No alcanza la memoria.", "There is not enough memory.")); break; }
             std::lock_guard<std::mutex> l(o.mu);
             if (o.fin && o.cola.empty()) break;
         }
@@ -596,7 +597,7 @@ bool assemble(const std::string& game, const std::unordered_map<uint64_t, Hecho>
     }
     if (a) fclose(a);
     if (b) fclose(b);
-    if (!ok) { unlink(tmp.c_str()); err = "No se pudo armar el archivo final. Revisa el espacio de la SD."; return false; }
+    if (!ok) { unlink(tmp.c_str()); err = tr_ui("No se pudo armar el archivo final. Revisa el espacio de la SD.", "Could not build the final file. Check the free space on the SD card."); return false; }
     // Desde aquí el nuevo está entero: si se apaga, check() termina el cambio.
     const std::string listo = game + kListo;
     unlink(listo.c_str());
@@ -611,7 +612,7 @@ bool assemble(const std::string& game, const std::unordered_map<uint64_t, Hecho>
         if (!core::exists(fix) && core::exists(kPropio)) rename(kPropio.c_str(), fix.c_str());
         unlink(tmp.c_str());
         unlink(listo.c_str());
-        err = "No se pudo cambiar el archivo de shaders. Quedaron los de antes.";
+        err = tr_ui("No se pudo cambiar el archivo de shaders. Quedaron los de antes.", "Could not replace the shader file. Your previous shaders were kept.");
     }
     return ok;
 }
@@ -671,9 +672,9 @@ Info check(const std::string& game) {
 
 Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop) {
     Result res;
-    if (title::running() == title::Game) { res.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return res; }
+    if (title::running() == title::Game) { res.err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return res; }
     Receta r;
-    if (!r.load()) { res.err = "La receta de shaders está dañada. Actualiza GonDog."; return res; }
+    if (!r.load()) { res.err = tr_ui("La receta de shaders está dañada. Actualiza GonDog.", "The shader recipe is damaged. Update GonDog."); return res; }
     const std::string fix = game + "/shaders.fix.pack";
     core::make_dirs(core::kData);
     Mirada tiene = mira(r, fix);
@@ -682,20 +683,20 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
     total = pide;
     struct statvfs sv;
     if (!statvfs(game.c_str(), &sv) && (uint64_t)sv.f_bavail * sv.f_frsize < ((uint64_t)pide * 60000 + (300ull << 20)))
-        { res.err = "Falta espacio en la SD: libera " + std::to_string((pide * 60000ull >> 20) + 300) + " MB."; return res; }
+        { res.err = tr_ui("Falta espacio en la SD: libera ", "Not enough space on the SD card. Free up ") + std::to_string((pide * 60000ull >> 20) + 300) + " MB."; return res; }
     std::unordered_map<uint64_t, Hecho> hecho;
     uint64_t fin = 16;
     rescata(r);
     bool sigue = read_progress(hecho, fin);
     if (sigue) { if (truncate(kHecho.c_str(), fin)) { sigue = false; hecho.clear(); } }
     FILE* out = fopen(kHecho.c_str(), sigue ? "ab" : "wb");
-    if (!out) { res.err = "No se pudo escribir en la SD."; return res; }
+    if (!out) { res.err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card."); return res; }
     setvbuf(out, nullptr, _IOFBF, 1u << 20);
     if (!sigue) { hecho.clear(); fwrite(receta_id().data(), 1, 16, out); }
     done = hecho.size();
     Juego j;
     Dict dic;
-    if (!j.open(game, r) || !load_dicts(j, dic)) { fclose(out); res.err = "No encuentro los archivos del juego en la SD."; return res; }
+    if (!j.open(game, r) || !load_dicts(j, dic)) { fclose(out); res.err = tr_ui("No encuentro los archivos del juego en la SD.", "GonDog couldn’t find the game files on the SD card."); return res; }
     title::begin_work();
 #ifdef __SWITCH__
     appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
@@ -714,7 +715,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         int vivos = 0;
         o.fin = false;
         for (int i = 0; i < hilos; i++) { w.push_back(std::make_unique<Obrero>(Obrero{o, i, nullptr, {}})); vivos += h[i].start(w[i].get()); }
-        if (!vivos) o.mal("No se pudo empezar: falta memoria.");
+        if (!vivos) o.mal(tr_ui("No se pudo empezar: falta memoria.", "Could not start: not enough memory."));
         for (uint32_t i = 0; i < r.n && !o.parar();) {
             uint16_t file = r.f[i].file;
             std::vector<const Fila*> fs;
@@ -741,7 +742,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         motor_cierra();
     }
     if (o.parar()) {}
-    else if (!motor_inicia(kHilos, kArena)) o.mal("No alcanza la memoria. Abre GonDog con toda la memoria.");
+    else if (!motor_inicia(kHilos, kArena)) o.mal(tr_ui("No alcanza la memoria. Abre GonDog con toda la memoria.", "There is not enough memory. Open GonDog with full memory access."));
     else vuelta(kHilos, [&](const Fila* f) { return !hecho.count(f->key) && !tiene.bien.count(f->key) && !(primero && kGrandes.count(f->key)); });
     motor_cierra();
     if (!o.parar() && !o.grandes.empty()) {
@@ -750,12 +751,12 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         std::unordered_set<const Fila*> g(o.grandes.begin(), o.grandes.end());
         o.ultima = true;
         if (cabe) vuelta(1, [&](const Fila* f) { return g.count(f) != 0; });
-        else o.mal("No alcanza la memoria.");
+        else o.mal(tr_ui("No alcanza la memoria.", "There is not enough memory."));
     }
     motor_cierra();
     bool ok = !fclose(out);
     if (o.fail) res.err = o.err;
-    else if (!ok) res.err = "No se pudo escribir en la SD.";
+    else if (!ok) res.err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card.");
     else if (stop && done < pide) res.rc = 1;
     else {
         hecho.clear();
@@ -765,7 +766,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         res.skipped = pide - std::min(pide, made);
         const bool ajenos = tiene.bien.size() < r.n * 9ull / 10; // los que había no eran estos: se guardan
         // Si casi nada salió, algo está mal en esta copia: mejor no tocar lo que ya funciona.
-        if (made < pide * 9ull / 10) { res.err = "Solo salieron " + std::to_string(made) + " de " + std::to_string(pide) + ". No cambié nada."; unlink(kHecho.c_str()); }
+        if (made < pide * 9ull / 10) { res.err = tr_ui("Solo salieron ", "Only ") + std::to_string(made) + tr_ui(" de ", " of ") + std::to_string(pide) + tr_ui(". No cambié nada.", " could be made. Nothing was changed."); unlink(kHecho.c_str()); }
         else if (assemble(game, hecho, ajenos, res.made, res.err)) {
             res.rc = 0;
             unlink(kHecho.c_str());
@@ -781,13 +782,13 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
 
 bool undo(const std::string& game, std::string& err) {
     std::string fix = game + "/shaders.fix.pack";
-    if (title::running() == title::Game) { err = "Zelda está abierto. Ciérralo desde el menú HOME."; return false; }
+    if (title::running() == title::Game) { err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return false; }
     if (core::exists(kPropio)) {
         unlink(fix.c_str());
-        if (rename(kPropio.c_str(), fix.c_str())) { err = "No se pudieron poner los de antes."; return false; }
+        if (rename(kPropio.c_str(), fix.c_str())) { err = tr_ui("No se pudieron poner los de antes.", "Could not restore your previous shaders."); return false; }
         return true;
     }
-    if (!core::exists(kSinPropio)) { err = "No hay shaders guardados."; return false; }
+    if (!core::exists(kSinPropio)) { err = tr_ui("No hay shaders guardados.", "There are no saved shaders."); return false; }
     unlink(fix.c_str());
     unlink(kSinPropio.c_str());
     return true;

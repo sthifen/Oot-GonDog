@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "lan.hpp"
 
 #include <arpa/inet.h>
@@ -81,6 +82,67 @@ if(typeof document!='undefined'){
   document.getElementById('q').innerHTML='Suelta aquí '+ask(NEED).replace(/\d+/g,'<b>$&</b>')
   addEventListener('dragover',e=>{e.preventDefault();z.className='on'});addEventListener('dragleave',()=>{z.className=''})
   addEventListener('drop',async e=>{e.preventDefault();z.className='';say('Buscando…');const l=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry()).filter(Boolean),out=[]
+    try{for(const x of l)await walk(x,out,0)}catch(x){}
+    go(out)})
+  document.getElementById('f').onchange=e=>{const l=[...e.target.files];e.target.value='';go(l)}
+}
+</script></body></html>)HTML";
+const char* const kPageEn = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>GonDog</title><style>
+:root{color-scheme:light}
+body{font:18px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:620px;padding:36px 20px;background:#2c1d11;color:#f3e2bb}
+h1{font:700 32px "Palatino Linotype",Palatino,Georgia,serif;margin:0 0 18px;color:#f7cd60}p{margin:14px 0;color:#d3b987}
+#z{border:3px double #62401f;border-radius:8px;padding:60px 20px;text-align:center;font-weight:600;font-size:21px;background:#dfc48f;color:#3a2110}
+#z.on{background:#f7dc8c}label{display:inline-block;margin-top:18px;padding:12px 24px;border-radius:9px;border:2px solid #86541a;background:linear-gradient(#fbdc86,#f3c550);color:#3a2110;font-size:17px;cursor:pointer}
+input{display:none}#m{font-size:21px;font-weight:600;color:#f3e2bb}
+</style></head><body><h1>Restore missing extras</h1>
+<div id="z"><span id="q"></span><br><label>Browse files<input type="file" id="f" multiple></label></div>
+<p id="m"></p><p>Choose the original files from the <b>romfs.o2n-image</b> folder on your computer. You can add them one at a time or together. This page only reads the files. <b>Do not copy them to your SD card.</b> Mixing original and compressed files will prevent Zelda from starting.</p>
+<script>
+const at=location.pathname.replace(/\/$/,'')
+const say=t=>{document.getElementById('m').textContent=t}
+const sleep=t=>new Promise(r=>setTimeout(r,t))
+const SIZES=[/*SIZES*/],NEED=[/*NEED*/],got={}
+const list=v=>v.length<2?v.join(''):v.slice(0,-1).join(', ')+' and '+v[v.length-1]
+const ask=v=>(v.length<2?'file ':'files ')+list(v)
+async function serve(){
+  const size=SIZES.reduce((a,b)=>a+b,0)
+  // la Switch solo pide de los que hacen falta, y nunca a caballo entre dos
+  const cut=(o,n)=>{let i=0;while(o>=SIZES[i])o-=SIZES[i++];return got[i].slice(o,o+n)}
+  let id=0,body='',miss=0
+  say('Sending files to your Switch… Keep this page open.')
+  for(;;){
+    let t
+    try{const r=await fetch(at+'/io?size='+size+'&id='+id,{method:'POST',body});if(!r.ok)throw 0;t=await r.text();miss=0}
+    catch(e){id=0;body='';if(++miss>20)return say('Connection lost. Open the address on your Switch again.');await sleep(500);continue}
+    if(t.startsWith('end '))return say(t.slice(4))
+    if(t=='wait'){id=0;body='';continue}
+    const[a,o,n]=t.split(' ').map(Number);id=a;body=cut(o,n)
+  }
+}
+let busy=false
+// files: File[]. Se pueden soltar juntos, de uno en uno, o la carpeta entera.
+async function go(files){
+  if(busy)return
+  let odd=''
+  for(const f of files){
+    if(!/^\d+$/.test(f.name)||!NEED.includes(+f.name))continue
+    if(f.size==SIZES[+f.name])got[+f.name]=f;else if(!got[+f.name])odd=f.name
+  }
+  const left=NEED.filter(n=>!got[n])
+  if(left.length)return say(odd?'File '+odd+' doesn’t match your copy of Zelda. Check the file size.':left.length<NEED.length?'Next, add '+ask(left)+'.':'Select '+ask(left)+'.')
+  busy=true;await serve();busy=false
+}
+async function walk(e,out,depth){
+  if(e.isFile){if(/^\d+$/.test(e.name))out.push(await new Promise((a,b)=>e.file(a,b)));return}
+  if(depth>7)return
+  const r=e.createReader();for(;;){const l=await new Promise((a,b)=>r.readEntries(a,b));if(!l.length)break;for(const c of l)await walk(c,out,depth+1)}
+}
+if(typeof document!='undefined'){
+  const z=document.getElementById('z')
+  document.getElementById('q').innerHTML='Drop '+ask(NEED).replace(/\d+/g,'<b>$&</b>')+' here'
+  addEventListener('dragover',e=>{e.preventDefault();z.className='on'});addEventListener('dragleave',()=>{z.className=''})
+  addEventListener('drop',async e=>{e.preventDefault();z.className='';say('Checking files…');const l=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry()).filter(Boolean),out=[]
     try{for(const x of l)await walk(x,out,0)}catch(x){}
     go(out)})
   document.getElementById('f').onchange=e=>{const l=[...e.target.files];e.target.value='';go(l)}
@@ -186,7 +248,7 @@ struct Web {
     }
     bool open_web(std::string& url, std::string& err) {
         std::string ip = local_ip();
-        if (ip.empty()) { err = "Conecta la Switch al Wi-Fi y prueba otra vez."; return false; }
+        if (ip.empty()) { err = tr_ui("Conecta la Switch al Wi-Fi y prueba otra vez.", "Connect your Switch to Wi-Fi and try again."); return false; }
         uint32_t key;
 #ifdef __SWITCH__
         randomGet(&key, sizeof(key));
@@ -202,7 +264,7 @@ struct Web {
         a.sin_port = htons(kPort);
         a.sin_addr.s_addr = INADDR_ANY;
         if (listener >= 0) setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-        if (listener < 0 || bind(listener, (sockaddr*)&a, sizeof(a)) || listen(listener, 4)) { err = "No se pudo abrir la página en la red."; return false; }
+        if (listener < 0 || bind(listener, (sockaddr*)&a, sizeof(a)) || listen(listener, 4)) { err = tr_ui("No se pudo abrir la página en la red.", "GonDog couldn’t start the local web server."); return false; }
         fcntl(listener, F_SETFL, fcntl(listener, F_GETFL, 0) | O_NONBLOCK);
         th = std::thread([this] { loop(); });
         url = ip + ":" + std::to_string(kPort) + path;
@@ -308,7 +370,7 @@ struct Lan : Source, Web {
         if (!request(s, head, low, url, rest)) return;
         if (!head.compare(0, 4, "GET ")) {
             if (url == path || url == path + "/") reply(s, page, "text/html; charset=utf-8");
-            else reply(s, "No encontrado", "text/plain", "404 Not Found");
+            else reply(s, tr_ui("No encontrado", "Not found"), "text/plain", "404 Not Found");
             return;
         }
         if (head.compare(0, 5, "POST ") || url.compare(0, path.size() + 4, path + "/io?")) { reply(s, "No", "text/plain", "404 Not Found"); return; }
@@ -326,7 +388,7 @@ struct Lan : Source, Web {
             to = nullptr;
             cv.notify_all();
         }
-        if (total != own.size) { l.unlock(); reply(s, "end Esta página es de antes. Ábrela otra vez."); return; }
+        if (total != own.size) { l.unlock(); reply(s, tr_ui("end Esta página es de antes. Ábrela otra vez.", "end This link has expired. Open the address shown on your Switch.")); return; }
         size = total;
         const uint64_t last = to ? 0 : id;
         cv.wait_for(l, 1000ms, [&] { return !run || !end.empty() || (to && id != last); });
@@ -402,6 +464,73 @@ if(typeof document!='undefined'){
   state().catch(()=>{})
 }
 </script></body></html>)HTML";
+const char* const kInboxEn = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>GonDog</title><style>
+:root{color-scheme:light}
+body{font:18px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:760px;padding:30px 20px;background:#2c1d11;color:#f3e2bb}
+h1{font:700 32px "Palatino Linotype",Palatino,Georgia,serif;margin:0 0 14px;color:#f7cd60}p{margin:12px 0;color:#d3b987}
+#z{border:3px double #62401f;border-radius:8px;padding:40px 20px;text-align:center;font-weight:600;font-size:21px;background:#dfc48f;color:#3a2110}
+#z.on{background:#f7dc8c}label{display:inline-block;margin-top:14px;padding:12px 24px;border-radius:9px;border:2px solid #86541a;background:linear-gradient(#fbdc86,#f3c550);font-size:17px;cursor:pointer}
+input{display:none}#m{font-size:21px;font-weight:600;color:#f3e2bb;min-height:30px}
+#b{height:14px;border-radius:7px;background:#523319;overflow:hidden}#b i{display:block;height:100%;width:0;background:#f3c550}
+.t{background:#dfc48f;color:#3a2110;border-radius:8px;padding:16px 20px;margin-top:20px}.d{font-weight:600;margin-top:10px}.d:before{content:"\1F4C1  "}
+.f{display:inline-block;margin:6px 8px 0 0;padding:5px 12px;border-radius:5px;border:2px dashed #8c1d12;color:#8c1d12;background:#f6e6c2;font-weight:600}
+.f.ok{border:2px solid #3f6b22;color:#3f6b22}.f.ok:after{content:" \2713"}
+</style></head><body><h1>Your game files</h1>
+<div id="z">Drop your game folder here, or the missing files<br><label>Or choose them<input type="file" id="f" multiple></label></div>
+<p id="m"></p><div id="b"><i></i></div><div class="t" id="t"></div>
+<p>Each file goes to the right folder on the Switch. They come from your own copy of the game: nothing is downloaded here. If it stops, drop them again and it continues where it left off.</p>
+<script>
+const at=location.pathname.replace(/\/$/,''),$=i=>document.getElementById(i)
+const say=t=>{$('m').textContent=t},sleep=t=>new Promise(r=>setTimeout(r,t))
+let need=[],busy=false
+const base=p=>p.slice(p.lastIndexOf('/')+1),dir=p=>p.slice(0,p.lastIndexOf('/'))
+function show(){const g={};need.forEach(x=>(g[dir(x.p)]=g[dir(x.p)]||[]).push(x));$('t').replaceChildren(...Object.keys(g).flatMap(k=>{
+  const d=document.createElement('div');d.className='d';d.textContent=k
+  return[d,...g[k].map(x=>{const s=document.createElement('span');s.className='f'+(x.s==2?' ok':'');s.textContent=base(x.p);return s})]}))}
+async function state(){need=await(await fetch(at+'/st')).json();show();return need.filter(x=>x.s!=2)}
+async function send(x,f,tell){
+  const k=f.size+'-'+f.lastModified;let o=-1,miss=0
+  for(;;){
+    const body=o<0?'':f.slice(o,o+4194304);let t
+    try{const r=await fetch(at+'/put?i='+x.i+'&o='+(o<0?0:o)+'&t='+f.size+'&k='+k+(o<0?'&ask=1':''),{method:'POST',body});if(!r.ok)throw 0;t=await r.text();miss=0}
+    catch(e){if(++miss>40)throw'The connection to the Switch was lost. Drop the files again and it continues where it left off.';o=-1;await sleep(500);continue}
+    if(t=='done')return
+    if(t.startsWith('no '))throw t.slice(3)
+    o=+t.slice(3);tell(o)
+  }
+}
+async function go(files){
+  if(busy)return;busy=true
+  try{
+    const left=await state(),got=[]
+    for(const x of left){const f=files.filter(f=>f.name==base(x.p)).sort((a,b)=>b.size-a.size)[0];if(f)got.push([x,f])}
+    if(!got.length)return say(left.length?'None of the missing files are there. See the ones marked in red below.':'All files are already there.')
+    const all=got.reduce((a,[,f])=>a+f.size,0),t0=Date.now();let base0=0,first=-1
+    for(const[x,f]of got){
+      await send(x,f,o=>{const v=base0+o;if(first<0)first=v;$('b').firstChild.style.width=100*v/all+'%'
+        const s=(Date.now()-t0)/1000,q=v-first,m=q>3e7?Math.ceil((all-v)*s/q/60):0
+        say('Sending '+base(x.p)+'… '+Math.floor(100*v/all)+' %'+(m?', about '+m+' min left':'')+'. Keep this page open.')})
+      base0+=f.size;await state()
+    }
+    const rest=need.filter(x=>x.s!=2)
+    say(rest.length?'Good. The files marked in red are still missing.':'Done, that’s everything. Look at your Switch.')
+  }catch(e){say(typeof e=='string'?e:'Something went wrong. Try again.')}finally{busy=false}
+}
+async function walk(e,out,n){
+  if(e.isFile){if(/^(\d+|main|main\.npdm|rtld|sdk|subsdk\d|shaders\.pack)$/.test(e.name))out.push(await new Promise((a,b)=>e.file(a,b)));return}
+  if(n>8||e.name=='romfs')return
+  const r=e.createReader();for(;;){const l=await new Promise((a,b)=>r.readEntries(a,b));if(!l.length)break;for(const c of l)await walk(c,out,n+1)}
+}
+if(typeof document!='undefined'){
+  addEventListener('dragover',e=>{e.preventDefault();$('z').className='on'});addEventListener('dragleave',()=>{$('z').className=''})
+  addEventListener('drop',async e=>{e.preventDefault();$('z').className='';say('Searching…');const l=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry()).filter(Boolean),out=[]
+    try{for(const x of l)await walk(x,out,0)}catch(x){}
+    go(out)})
+  $('f').onchange=e=>{const l=[...e.target.files];e.target.value='';go(l)}
+  state().catch(()=>{})
+}
+</script></body></html>)HTML";
 
 struct Box : Inbox, Web {
     const std::string dir, tmp = std::string(core::kData) + "/recibido/";
@@ -434,7 +563,7 @@ struct Box : Inbox, Web {
         core::Bytes b;
         if (len > (8u << 20) || !body(s, rest, b, len)) return "";
         files::Piece p;
-        { std::lock_guard<std::mutex> l(mu); if (i >= v.size()) return "no Vuelve a abrir la página."; p = v[i]; }
+        { std::lock_guard<std::mutex> l(mu); if (i >= v.size()) return tr_ui("no Vuelve a abrir la página.", "no Open the page again."); p = v[i]; }
         if (p.state == files::Ok) return "done";
         std::string part = p.path;
         for (char& c : part) if (c == '/') c = '_';
@@ -445,7 +574,7 @@ struct Box : Inbox, Web {
             core::Bytes was;
             const bool same = core::read_file(part + ".id", was) && std::string(was.begin(), was.end()) == id;
             f = fopen(part.c_str(), same ? "ab" : "wb");
-            if (!f || (!same && !core::write_file(part + ".id", core::Bytes(id.begin(), id.end())))) { drop(); return "no No se pudo escribir en la SD."; }
+            if (!f || (!same && !core::write_file(part + ".id", core::Bytes(id.begin(), id.end())))) { drop(); return tr_ui("no No se pudo escribir en la SD.", "no Could not write to the SD card."); }
             setvbuf(f, nullptr, _IONBF, 0);
             fseek(f, 0, SEEK_END);
             have = ftell(f);
@@ -454,18 +583,18 @@ struct Box : Inbox, Web {
             struct statvfs sv;
             if (!statvfs(core::kData, &sv) && (uint64_t)sv.f_bavail * sv.f_frsize < t - have + (64u << 20)) {
                 drop();
-                return "no No cabe en la SD: el archivo " + p.name() + " pesa " + std::to_string(t >> 20) + " MB y quedan " + std::to_string((uint64_t)sv.f_bavail * sv.f_frsize >> 20) + ".";
+                return tr_ui("no No cabe en la SD: el archivo ", "no Not enough space on the SD card: file ") + p.name() + tr_ui(" pesa ", " is ") + std::to_string(t >> 20) + tr_ui(" MB y quedan ", " MB and the free space in MB is ") + std::to_string((uint64_t)sv.f_bavail * sv.f_frsize >> 20) + ".";
             }
         }
         { std::lock_guard<std::mutex> l(mu); name = p.name(); }
         if (url.find("&ask=1") != std::string::npos || o != have) { if (have < t || !t) return "at " + std::to_string(have); }
         else {
-            if (b.empty() || have + b.size() > t) return "no Ese archivo cambió mientras se enviaba.";
+            if (b.empty() || have + b.size() > t) return tr_ui("no Ese archivo cambió mientras se enviaba.", "no That file changed while it was being sent.");
             if (!have) {
                 std::string no = files::refuse(p.path, b.data(), b.size());
                 if (!no.empty()) { drop(); unlink((part + ".id").c_str()); return "no " + no; }
             }
-            if (fwrite(b.data(), 1, b.size(), f) != b.size()) { drop(); unlink((part + ".id").c_str()); return "no No se pudo escribir en la SD."; }
+            if (fwrite(b.data(), 1, b.size(), f) != b.size()) { drop(); unlink((part + ".id").c_str()); return tr_ui("no No se pudo escribir en la SD.", "no Could not write to the SD card."); }
             have += b.size();
             got += b.size();
             if (have < t) return "at " + std::to_string(have);
@@ -477,7 +606,7 @@ struct Box : Inbox, Web {
         core::make_dirs(to.substr(0, to.rfind('/')));
         unlink(to.c_str());
         unlink((part + ".id").c_str());
-        if (!ok || rename(part.c_str(), to.c_str())) return "no No se pudo guardar " + p.name() + " en la SD.";
+        if (!ok || rename(part.c_str(), to.c_str())) return tr_ui("no No se pudo guardar ", "no Could not save ") + p.name() + tr_ui(" en la SD.", " to the SD card.");
         auto now = files::check(game_);
         std::string bad;
         for (auto& x : now) if (x.path == p.path && x.state == files::Bad) bad = x.why;
@@ -487,7 +616,7 @@ struct Box : Inbox, Web {
     void handle(int s) override {
         std::string head, low, url, rest;
         if (!request(s, head, low, url, rest)) return;
-        if (!head.compare(0, 4, "GET ") && (url == path || url == path + "/")) reply(s, kInbox, "text/html; charset=utf-8");
+        if (!head.compare(0, 4, "GET ") && (url == path || url == path + "/")) reply(s, gd_en ? kInboxEn : kInbox, "text/html; charset=utf-8");
         else if (!head.compare(0, 4, "GET ") && url == path + "/st") {
             std::string j = "[";
             auto p = pieces();
@@ -497,7 +626,7 @@ struct Box : Inbox, Web {
         } else if (!head.compare(0, 5, "POST ") && !url.compare(0, path.size() + 5, path + "/put?")) {
             std::string r = put(url, s, rest, number(low, "\r\ncontent-length:"));
             if (!r.empty()) reply(s, r);
-        } else reply(s, "No encontrado", "text/plain", "404 Not Found");
+        } else reply(s, tr_ui("No encontrado", "Not found"), "text/plain", "404 Not Found");
     }
 };
 } // namespace
@@ -511,7 +640,7 @@ std::shared_ptr<Source> open(const std::string& game, const std::atomic<bool>& s
     auto s = std::make_shared<Lan>(stop);
     s->sd = diet::open_image(game);
     if (s->sd) s->need = needed(*s->sd);
-    if (s->need.empty()) { err = "No se pudo leer el juego de la SD."; return nullptr; }
+    if (s->need.empty()) { err = tr_ui("No se pudo leer el juego de la SD.", "Could not read the game from the SD card."); return nullptr; }
     s->own.size = s->sd->io->size;
     std::string sizes, need;
     std::vector<std::string> v;
@@ -521,9 +650,9 @@ std::shared_ptr<Source> open(const std::string& game, const std::atomic<bool>& s
     }
     for (size_t i = 0; i < v.size(); i++) {
         need += (i ? "," : "") + v[i];
-        s->names += (!i ? "" : i + 1 < v.size() ? ", " : " y ") + v[i];
+        s->names += (!i ? "" : i + 1 < v.size() ? ", " : tr_ui(" y ", " and ")) + v[i];
     }
-    s->page = fill_in(fill_in(kPage, "/*SIZES*/", sizes), "/*NEED*/", need);
+    s->page = fill_in(fill_in(gd_en ? kPageEn : kPage, "/*SIZES*/", sizes), "/*NEED*/", need);
     if (!s->open_web(url, err)) return nullptr;
     return s;
 }

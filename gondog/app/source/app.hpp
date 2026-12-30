@@ -1,3 +1,4 @@
+#include "language.hpp"
 #pragma once
 // Infraestructura de la app: pila de pantallas con transiciones, diálogos, tareas en segundo plano y avisos.
 #include <atomic>
@@ -31,7 +32,7 @@ void quit();
 bool quitting();
 float time();
 
-void dialog(const std::string& title, const std::string& msg, std::vector<std::string> buttons = {"Aceptar"},
+void dialog(const std::string& title, const std::string& msg, std::vector<std::string> buttons = {tr_ui("Aceptar", "OK")},
             std::function<void(int)> cb = nullptr, int primary = -1);
 void run_busy(const std::string& msg, std::function<void(const std::atomic<bool>&)> work, std::function<void()> finish);
 bool busy();

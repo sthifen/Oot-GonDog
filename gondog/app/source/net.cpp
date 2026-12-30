@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "net.hpp"
 
 #include "platform.hpp"
@@ -60,7 +61,7 @@ static HttpResult http_req(const std::string& url, const std::string* post, cons
                            long timeout_s, long first = 0) {
     HttpResult r;
     CURL* c = curl_easy_init();
-    if (!c) { r.error = "No se pudo iniciar la conexión."; return r; }
+    if (!c) { r.error = tr_ui("No se pudo iniciar la conexión.", "Could not connect to the server."); return r; }
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
     struct curl_slist* hdr = nullptr;
     if (post) {
@@ -98,13 +99,13 @@ static HttpResult http_req(const std::string& url, const std::string* post, cons
     if (eu) r.final_url = eu;
     curl_easy_cleanup(c);
     if (hdr) curl_slist_free_all(hdr);
-    if (rc == CURLE_ABORTED_BY_CALLBACK) { r.error = "Cancelado."; return r; }
+    if (rc == CURLE_ABORTED_BY_CALLBACK) { r.error = tr_ui("Cancelado.", "Canceled."); return r; }
     if (rc != CURLE_OK) {
-        r.error = std::string("Error de conexión: ") + curl_easy_strerror(rc);
+        r.error = std::string(tr_ui("Error de conexión: ", "Connection failed. ")) + curl_easy_strerror(rc);
         return r;
     }
     if (r.status >= 400) {
-        r.error = "El servidor respondió con el error " + std::to_string(r.status) + ".";
+        r.error = tr_ui("El servidor respondió con el error ", "The server returned error ") + std::to_string(r.status) + ".";
         return r;
     }
     r.ok = true;
@@ -128,14 +129,14 @@ static HttpResult http_req(const std::string& url, const std::string* post, long
     if (first) extra += " -r 0-" + std::to_string(first - 1);
     std::string cmd = "curl -sL --max-time " + std::to_string(timeout_s) + extra + " -o - -w '\\n%{http_code} %{content_type}' '" + url + "'";
     FILE* f = popen(cmd.c_str(), "r");
-    if (!f) { r.error = "sin curl"; return r; }
+    if (!f) { r.error = tr_ui("sin curl", "curl is unavailable"); return r; }
     char b[65536];
     size_t n;
     while ((n = fread(b, 1, sizeof(b), f)) > 0) r.body.insert(r.body.end(), b, b + n), g_beat++;
     pclose(f);
     // Última línea: código y tipo
     auto it = std::find(r.body.rbegin(), r.body.rend(), (uint8_t)'\n');
-    if (it == r.body.rend()) { r.error = "respuesta vacía"; return r; }
+    if (it == r.body.rend()) { r.error = tr_ui("respuesta vacía", "The server returned an empty response."); return r; }
     size_t pos = r.body.rend() - it - 1;
     std::string tail(r.body.begin() + pos + 1, r.body.end());
     r.body.resize(pos);
@@ -188,7 +189,7 @@ HttpResult http_get(const std::string& url, const std::atomic<bool>* cancel, lon
         g_abandoned++;
         if (!j->state.compare_exchange_strong(running, 2)) { g_abandoned--; break; } // terminó justo ahora
         th.detach();
-        out.error = give_up ? "Cancelado." : "La red de la consola no responde. Revisa el Wi-Fi.";
+        out.error = give_up ? tr_ui("Cancelado.", "Canceled.") : tr_ui("La red de la consola no responde. Revisa el Wi-Fi.", "Your Switch is offline. Check the Wi-Fi connection and try again.");
         return out;
     }
     th.join();

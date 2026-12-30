@@ -1,3 +1,4 @@
+#include "language.hpp"
 #ifndef __SWITCH__
 // Título de mentira para probar en la PC: sus archivos viven en la carpeta "titulo/".
 #include <dirent.h>
@@ -37,7 +38,7 @@ bool read(std::vector<core::File>& out, std::string&) {
     return true;
 }
 bool install(const std::vector<core::File>& files, std::string& err) {
-    if (getenv("GONDOG_FAIL")) { err = "No se pudo instalar (prueba)."; return false; }
+    if (getenv("GONDOG_FAIL")) { err = tr_ui("No se pudo instalar (prueba).", "Test installation failed."); return false; }
     mkdir(D.c_str(), 0777);
     for (auto& n : list()) unlink((D + "/" + n).c_str());
     for (auto& f : files) core::write_file(D + "/" + f.name, f.data);

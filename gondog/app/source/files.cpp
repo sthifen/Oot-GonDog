@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "files.hpp"
 
 #include <sys/stat.h>
@@ -58,17 +59,17 @@ std::string refuse(const std::string& path, const uint8_t* b, size_t n) {
     const std::string name = path.substr(path.rfind('/') + 1);
     auto is = [&](const char* m, size_t l) { return n >= l && !memcmp(b, m, l); };
     if (name == "main") {
-        if (!is("NSO0", 4) || n < 0x50) return "Ese main está dañado o no es del juego.";
-        if (memcmp(b + 0x40, core::kGameMain, 16)) return "Ese main es de otra versión del juego. Hace falta la actualización " + std::to_string(core::kGameUpdate) + ".";
+        if (!is("NSO0", 4) || n < 0x50) return tr_ui("Ese main está dañado o no es del juego.", "This main file is damaged or isn’t from the game.");
+        if (memcmp(b + 0x40, core::kGameMain, 16)) return tr_ui("Ese main es de otra versión del juego. Hace falta la actualización ", "This main file is from another version of the game. You need update ") + std::to_string(core::kGameUpdate) + ".";
     } else if (name == "rtld" || !name.compare(0, 3, "sdk") || !name.compare(0, 6, "subsdk")) {
-        if (!is("NSO0", 4)) return "Ese " + name + " está dañado o no es del juego.";
+        if (!is("NSO0", 4)) return tr_ui("Ese ", "This ") + name + tr_ui(" está dañado o no es del juego.", " file is damaged or isn’t from the game.");
     } else if (name == "main.npdm") {
-        if (!is("META", 4)) return "Ese main.npdm está dañado o no es del juego.";
+        if (!is("META", 4)) return tr_ui("Ese main.npdm está dañado o no es del juego.", "This main.npdm file is damaged or isn’t from the game.");
     } else if (name == "0") {
-        if (!is("\x50\0\0\0\0\0\0\0", 8)) return "Ese archivo 0 no es de romfs.o2n-image.";
+        if (!is("\x50\0\0\0\0\0\0\0", 8)) return tr_ui("Ese archivo 0 no es de romfs.o2n-image.", "This file 0 isn’t from romfs.o2n-image.");
     } else if (name == "shaders.pack") {
-        if (is("O2NSHPK", 7) && b[7] != '1') return "Esos shaders son del Ounce2NX normal. Hacen falta los de la versión para Zelda.";
-        if (!is("O2NSHPK1", 8)) return "Ese shaders.pack está dañado.";
+        if (is("O2NSHPK", 7) && b[7] != '1') return tr_ui("Esos shaders son del Ounce2NX normal. Hacen falta los de la versión para Zelda.", "These shaders were made with the regular Ounce2NX. You need the ones made with the Zelda version.");
+        if (!is("O2NSHPK1", 8)) return tr_ui("Ese shaders.pack está dañado.", "This shaders.pack file is damaged.");
     }
     return "";
 }
@@ -82,7 +83,7 @@ std::vector<Piece> check(const std::string& game) {
         if (uint64_t z = size_of(dir + path)) {
             head(dir + path, 0, b, std::min<uint64_t>(z, sizeof(b)));
             p.why = refuse(path, b, std::min<uint64_t>(z, sizeof(b)));
-            if (p.why.empty() && z < std::max(want, path.find("romfs.") == std::string::npos ? says(dir + path, p.name()) : 0)) p.why = "El archivo " + p.name() + " está incompleto. Cópialo otra vez.";
+            if (p.why.empty() && z < std::max(want, path.find("romfs.") == std::string::npos ? says(dir + path, p.name()) : 0)) p.why = tr_ui("El archivo ", "File ") + p.name() + tr_ui(" está incompleto. Cópialo otra vez.", " is incomplete. Copy it again.");
             p.state = p.why.empty() ? Ok : Bad;
         }
         v.push_back(p);

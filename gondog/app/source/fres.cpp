@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "fres.hpp"
 
 #include <algorithm>
@@ -11,16 +12,16 @@
 namespace fres {
 namespace {
 void need(bool ok, const char* what) {
-    if (!ok) throw std::runtime_error(std::string("El modelo no es como se esperaba: ") + what);
+    if (!ok) throw std::runtime_error(std::string(tr_ui("El modelo no es como se esperaba: ", "Unexpected model data in ")) + what);
 }
 template <class T> T rd(const Bytes& d, uint64_t a) {
-    need(a <= d.size() && d.size() - a >= sizeof(T), "lectura fuera");
+    need(a <= d.size() && d.size() - a >= sizeof(T), tr_ui("lectura fuera", "invalid read"));
     T v;
     memcpy(&v, &d[a], sizeof(T));
     return v;
 }
 template <class T> void wr(Bytes& d, uint64_t a, T v) {
-    need(a <= d.size() && d.size() - a >= sizeof(T), "escritura fuera");
+    need(a <= d.size() && d.size() - a >= sizeof(T), tr_ui("escritura fuera", "invalid write"));
     memcpy(&d[a], &v, sizeof(T));
 }
 uint64_t al(uint64_t n, uint64_t a) { return (n + a - 1) & ~(a - 1); }
@@ -45,7 +46,7 @@ Xf inv(const Xf& a) {
         return m[p][r] * m[q][s] - m[p][s] * m[q][r];
     };
     double det = m[0][0] * c(0, 0) + m[0][1] * c(0, 1) + m[0][2] * c(0, 2);
-    need(std::fabs(det) > 1e-12, "matriz");
+    need(std::fabs(det) > 1e-12, tr_ui("matriz", "matrix"));
     Xf r;
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) r.m[i][j] = c(j, i) / det;
@@ -78,7 +79,7 @@ struct Model {
     uint32_t u2(uint64_t a) const { return rd<uint16_t>(d, a); }
     std::string str(uint64_t a) const {
         uint32_t n = u2(a);
-        need(a + 2 + n <= d.size(), "texto");
+        need(a + 2 + n <= d.size(), tr_ui("texto", "text"));
         return std::string((const char*)&d[a + 2], n);
     }
     explicit Model(const Bytes& data) : d(data) {
@@ -93,7 +94,7 @@ struct Model {
             uint64_t a = b + 0x58 * i;
             names.push_back(str(q(a)));
             int p = rd<int16_t>(d, a + 0x22);
-            need(p < (int)i, "orden de huesos");
+            need(p < (int)i, tr_ui("orden de huesos", "bone order"));
             par.push_back(p);
             double f[10];
             for (int k = 0; k < 10; k++) f[k] = rd<float>(d, a + 0x30 + 4 * k);
@@ -112,7 +113,7 @@ struct Model {
         uint64_t mb = q(sk + 0x18);
         for (uint32_t i = 0; i < ns + nr; i++) {
             m2b.push_back(u2(mb + 2 * i));
-            need(m2b.back() < nb, "paleta");
+            need(m2b.back() < nb, tr_ui("paleta", "palette"));
         }
         rlt = u4(0x18);
         for (int k = 0; k < 6; k++) {
@@ -145,7 +146,7 @@ struct Model {
         if (it == s.at.end()) return 0;
         uint32_t f = it->second.first;
         int n = f == (weight ? 0x10Bu : 0x30Bu) ? 4 : f == (weight ? 0x109u : 0x309u) ? 2 : f == (weight ? 0x102u : 0x302u) ? 1 : 0;
-        need(n && it->second.second + n <= s.stride, "formato de los huesos");
+        need(n && it->second.second + n <= s.stride, tr_ui("formato de los huesos", "bone format"));
         return n;
     }
 };
@@ -155,7 +156,7 @@ struct BoneTo { std::string to, anchor; };
 int digit(const std::string& n) { // el primer _N
     for (size_t i = 0; i + 1 < n.size(); i++)
         if (n[i] == '_' && isdigit((unsigned char)n[i + 1])) return n[i + 1] - '0';
-    throw std::runtime_error("El modelo no es como se esperaba: hueso " + n);
+    throw std::runtime_error(tr_ui("El modelo no es como se esperaba: hueso ", "Unexpected bone data in ") + n);
 }
 int skirt_level(const std::string& n, const char* pre) { // pre N _
     size_t k = strlen(pre);
@@ -185,9 +186,9 @@ std::map<std::string, BoneTo> bone_map(const Model& L, const Model& O) {
         std::string side = !n.empty() && (n.back() == 'L' || n.back() == 'R') ? n.substr(n.size() - 1) : "", t, a;
         int g = skirt_level(n, "Ph_Skirt_");
         if (g >= 0) {
-            need(!skirt.empty(), "falda");
+            need(!skirt.empty(), tr_ui("falda", "skirt"));
             auto lv = skirt.find(std::min(g, skirt.rbegin()->first));
-            need(lv != skirt.end(), "falda");
+            need(lv != skirt.end(), tr_ui("falda", "skirt"));
             double best = 1e9, x = ang(O, n);
             for (auto& k : lv->second)
                 if (double e = dist(ang(L, k), x); e < best) { best = e; t = k; }
@@ -212,7 +213,7 @@ std::map<std::string, BoneTo> bone_map(const Model& L, const Model& O) {
             a = "Head";
         } else if (has(n)) t = a = n;
         if (t.empty()) {
-            need(O.par[i] >= 0, "hueso raíz");
+            need(O.par[i] >= 0, tr_ui("hueso raíz", "root bone"));
             BoneTo& p = out[O.names[O.par[i]]];
             t = p.to;
             a = p.anchor;
@@ -220,7 +221,7 @@ std::map<std::string, BoneTo> bone_map(const Model& L, const Model& O) {
         int p = i;
         while (p >= 0 && O.names[p] != "Head") p = O.par[p];
         if (p >= 0) a = "Head";
-        need(has(t), "hueso del jugador");
+        need(has(t), tr_ui("hueso del jugador", "player bone"));
         out[n] = {t, a};
     }
     return out;
@@ -267,7 +268,7 @@ struct Pool {
 };
 uint64_t copy_dict(const Model& L, uint64_t at, Pool& po) {
     uint32_t n = L.u4(at + 4);
-    need(at + 8 + 16 * (n + 1ull) <= L.d.size(), "diccionario");
+    need(at + 8 + 16 * (n + 1ull) <= L.d.size(), tr_ui("diccionario", "dictionary"));
     uint64_t d = po.put(&L.d[at], 8 + 16 * (n + 1));
     for (uint32_t k = 0; k <= n; k++) {
         uint64_t o = 8 + 16 * k + 8;
@@ -304,7 +305,7 @@ std::vector<Node> trie(const std::vector<std::string>& names) {
         } else b = mism("", t);
         while (b < v[v[cur].par].bit) cur = v[cur].par;
         N n{t, b, 0, {me, me}};
-        need(b >= 0 && b != v[cur].bit, "nombres de materiales");
+        need(b >= 0 && b != v[cur].bit, tr_ui("nombres de materiales", "material names"));
         if (b < v[cur].bit) {
             int p = v[cur].par;
             n.par = p;
@@ -350,7 +351,7 @@ Bytes assemble(const Model& O, Bytes& d, Pool& po, const std::set<uint64_t>& min
                 if (mine.count(p)) seen++;
                 else if (v >= P && v < 1ull << 40) wr<uint64_t>(d, p, v + dl);
             }
-    need(seen == mine.size(), "punteros");
+    need(seen == mine.size(), tr_ui("punteros", "pointers"));
     auto mv = [&](uint64_t p) { return (uint32_t)(p >= P ? p + dl : p); };
     for (auto& e : E) e.pos = mv(e.pos);
     std::vector<Ent> add;
@@ -366,7 +367,7 @@ Bytes assemble(const Model& O, Bytes& d, Pool& po, const std::set<uint64_t>& min
     }
     E.insert(E.begin() + O.sec[0].count, add.begin(), add.end());
     Bytes out(d.begin(), d.begin() + al(O.sec[0].pos + O.sec[0].size, 8));
-    need(out.size() == po.base && rl >= P && rl <= d.size(), "secciones");
+    need(out.size() == po.base && rl >= P && rl <= d.size(), tr_ui("secciones", "sections"));
     out.insert(out.end(), po.b.begin(), po.b.end());
     out.resize(newP);
     out.insert(out.end(), d.begin() + P, d.begin() + rl);
@@ -404,7 +405,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
         const BoneTo& b = bm.at(O.names[O.m2b[i]]);
         tgt[i] = L.idx.at(b.to);
         auto a = T.find(b.anchor);
-        need(a != T.end(), "ancla");
+        need(a != T.end(), tr_ui("ancla", "anchor"));
         anc[i] = a->second;
     }
     // Huesos y pesos de cada vértice; de paso, la paleta que hace falta.
@@ -413,17 +414,17 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
     std::set<int> smooth, rigid;
     for (auto& s : O.shapes) {
         Skin k;
-        need(s.stride && s.n && s.base + (uint64_t)s.stride * s.n <= d.size(), "vértices");
+        need(s.stride && s.n && s.base + (uint64_t)s.stride * s.n <= d.size(), tr_ui("vértices", "vertices"));
         int wi[2] = {O.width(s, "_i0", false), O.width(s, "_i1", false)}, ww[2] = {O.width(s, "_w0", true), O.width(s, "_w1", true)};
         int have = ww[0] + ww[1];
         k.n = have ? std::min<int>(std::max(1u, s.nsk), have) : 1;
-        need(wi[0] + wi[1] >= k.n, "pesos");
+        need(wi[0] + wi[1] >= k.n, tr_ui("pesos", "weights"));
         for (uint32_t v = 0; v < s.n; v++) {
             const uint8_t* p = &d[s.base + (uint64_t)v * s.stride];
             for (int c = 0; c < k.n; c++) {
                 uint8_t i = c < wi[0] ? p[s.at.at("_i0").second + c] : p[s.at.at("_i1").second + c - wi[0]];
                 double w = !have ? 1 : (c < ww[0] ? p[s.at.at("_w0").second + c] : p[s.at.at("_w1").second + c - ww[0]]) / 255.0;
-                need(i < np || w == 0, "índice de hueso");
+                need(i < np || w == 0, tr_ui("índice de hueso", "bone index"));
                 k.i.push_back(i);
                 k.w.push_back(w);
                 if (w > 0) (s.nsk == 1 ? rigid : smooth).insert(tgt[i]);
@@ -435,7 +436,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
     std::map<int, int> pal_s, pal_r;
     for (int b : smooth) { int k = pal_s.size(); pal_s[b] = k; }
     for (int b : rigid) { int k = pal_s.size() + pal_r.size(); pal_r[b] = k; pal.push_back(b); }
-    need(pal.size() < 256, "demasiados huesos");
+    need(pal.size() < 256, tr_ui("demasiados huesos", "too many bones"));
 
     std::vector<std::pair<uint64_t, std::vector<uint16_t>>> grow;
     for (size_t si = 0; si < O.shapes.size(); si++) {
@@ -451,7 +452,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
             J[i] = it == pl.end() ? 0 : it->second;
         }
         auto pos = s.at.find("_p0");
-        need(pos != s.at.end() && pos->second.first == 0x518 && pos->second.second + 12 <= s.stride, "posiciones");
+        need(pos != s.at.end() && pos->second.first == 0x518 && pos->second.second + 12 <= s.stride, tr_ui("posiciones", "positions"));
         std::set<int> used;
         for (uint32_t v = 0; v < s.n; v++) {
             uint8_t* p = &d[s.base + (uint64_t)v * s.stride];
@@ -465,7 +466,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
                 for (int r = 0; r < 3; r++)
                     for (int q = 0; q < 4; q++) A[r][q] += w * an[i].m[r][q];
             }
-            need(fabs(sum - 1) < 0.02, "suma de pesos");
+            need(fabs(sum - 1) < 0.02, tr_ui("suma de pesos", "total bone weight"));
             for (auto& r : A)
                 for (double& q : r) q /= sum;
             float x[3], y[3];
@@ -475,7 +476,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
             for (const char* nm : {"_n0", "_t0"}) {
                 auto it = s.at.find(nm);
                 if (it == s.at.end()) continue;
-                need(it->second.first == 0x20E && it->second.second + 4 <= s.stride, "normales");
+                need(it->second.first == 0x20E && it->second.second + 4 <= s.stride, tr_ui("normales", "normals"));
                 uint32_t u;
                 memcpy(&u, p + it->second.second, 4);
                 double n[3], o[3], len = 0;
@@ -507,7 +508,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
     const uint64_t bs = L.q(L.sk + 0x10), bones = po.put(&L.d[bs], 0x58 * L.nb);
     for (uint32_t i = 0; i < L.nb; i++) {
         uint64_t a = bones + 0x58 * i;
-        for (int k = 8; k < 0x20; k += 8) need(!L.q(bs + 0x58 * i + k), "datos de hueso");
+        for (int k = 8; k < 0x20; k += 8) need(!L.q(bs + 0x58 * i + k), tr_ui("datos de hueso", "bone data"));
         po.p(a, po.text(L.names[i]));
         auto s = pal_s.find(i), r = pal_r.find(i);
         wr<int16_t>(po.b, a - po.base + 0x24, s == pal_s.end() ? -1 : s->second);
@@ -526,13 +527,13 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
     point(O.sk + 0x10, bones);
     point(O.sk + 0x18, m2b);
     point(O.sk + 0x20, im);
-    for (int o = 0x28; o < 0x38; o += 8) need(!O.q(O.sk + o) && !L.q(L.sk + o), "esqueleto");
+    for (int o = 0x28; o < 0x38; o += 8) need(!O.q(O.sk + o) && !L.q(L.sk + o), tr_ui("esqueleto", "skeleton"));
     wr<uint16_t>(d, O.sk + 0x38, L.nb);
     wr<uint16_t>(d, O.sk + 0x3A, smooth.size());
     wr<uint16_t>(d, O.sk + 0x3C, rigid.size());
     wr<uint32_t>(d, O.sk + 4, L.u4(L.sk + 4));
     point(O.fm + 8, po.text(L.str(L.q(L.fm + 8))));
-    need(L.u4(0x10) == L.q(0x20) + 2 && O.u4(0x10) == O.q(0x20) + 2, "nombre");
+    need(L.u4(0x10) == L.q(0x20) + 2 && O.u4(0x10) == O.q(0x20) + 2, tr_ui("nombre", "name"));
     uint64_t nm = po.text(L.str(L.q(0x20)));
     point(0x20, nm);
     wr<uint32_t>(d, 0x10, nm + 2);
@@ -552,7 +553,7 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
     const uint64_t ma = O.q(O.fm + 0x38) + 0xB0 * hair;
     need(O.u4(ma) == 0x54414D46 && O.str(O.q(ma + 8)) == "Mt_Hair", "FMAT");
     point(ma + 8, po.text("Mt_Hairs"));
-    need(dm + 8 + 16 * (nmat + 1ull) <= O.d.size(), "materiales");
+    need(dm + 8 + 16 * (nmat + 1ull) <= O.d.size(), tr_ui("materiales", "materials"));
     uint64_t nd = po.put(&O.d[dm], 8 + 16 * (nmat + 1));
     auto nodes = trie(mats);
     for (uint32_t k = 0; k <= nmat; k++) {
@@ -561,13 +562,13 @@ Bytes transplant(const Bytes& player, const Bytes& other) {
         wr<uint16_t>(po.b, o - po.base + 4, nodes[k].l);
         wr<uint16_t>(po.b, o - po.base + 6, nodes[k].r);
         po.p(o + 8, po.text(k ? mats[k - 1] : ""));
-        if (k) need(find(nodes, mats, mats[k - 1]) == (int)k - 1, "índice de materiales");
+        if (k) need(find(nodes, mats, mats[k - 1]) == (int)k - 1, tr_ui("índice de materiales", "material index"));
     }
     point(O.fm + 0x40, nd);
 
     Bytes out = assemble(O, d, po, mine);
     const Model N(out); // que se pueda leer, y con los huesos del jugador
-    need(N.names == L.names && N.par == L.par && N.shapes.size() == O.shapes.size(), "resultado");
+    need(N.names == L.names && N.par == L.par && N.shapes.size() == O.shapes.size(), tr_ui("resultado", "result"));
     return out;
 }
 
@@ -579,7 +580,7 @@ Bytes hide(const Bytes& model) {
             uint64_t me = m.q(s.a + 0x18) + 0x38 * l;
             uint32_t f = m.u4(me + 0x28), w = f == 0 ? 1 : f == 1 ? 2 : 4;
             uint64_t p = m.P + m.u4(me + 0x20), n = (uint64_t)m.u4(me + 0x2C) * w;
-            need(p <= m.rlt && n <= m.rlt - p, "triángulos");
+            need(p <= m.rlt && n <= m.rlt - p, tr_ui("triángulos", "triangles"));
             memset(d.data() + p, 0, n);
         }
     return d;

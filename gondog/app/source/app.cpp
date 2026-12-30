@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "app.hpp"
 
 #include <cmath>
@@ -189,7 +190,7 @@ static void draw_busy(float dt) {
     ui::spinner(x + 46, y + h / 2, 14, ui::T.accent);
     bool can = g_busy.can_cancel;
     rd::text(g_busy.msg, x + 82, y + (can ? 18 : 28), 22, ui::T.text, rd::Left, 620);
-    if (can) rd::text("B para cancelar", x + 82, y + 48, 15, ui::T.sub);
+    if (can) rd::text(tr_ui("B para cancelar", "Press B to cancel"), x + 82, y + 48, 15, ui::T.sub);
     rd::pop();
 }
 
@@ -214,6 +215,11 @@ int main(int argc, char** argv) {
 #ifdef __SWITCH__
     romfsInit();
 #endif
+    gd_system_es = gd_system_spanish();
+    core::Bytes lang;
+    if (core::read_file(std::string(core::kData) + "/language.txt", lang))
+        gd_mode = gd_preference(reinterpret_cast<const char*>(lang.data()), lang.size());
+    gd_en = !gd_use_spanish(gd_mode, gd_system_es);
     core::trace("abrir pantalla");
     std::string err;
     if (!plat::init(err)) {

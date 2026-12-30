@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include "icons.hpp"
 
 #include <algorithm>
@@ -7,19 +8,19 @@
 #include "stb_image_write.h"
 
 const IconSlot kIconSlots[] = {
-    {"album", "Álbum", 64, 56},      {"news", "Noticias", 64, 56},     {"shop", "Tienda", 64, 56},
-    {"controller", "Mandos", 64, 56}, {"settings", "Configuración", 64, 56}, {"power", "Apagar", 64, 56},
-    {"nso", "En línea", 64, 56},     {"card", "Tarjeta de juego", 64, 56}, {"share", "Compartir", 64, 56},
-    {"lock", "Bloqueo (inicio)", 184, 168},
+    {"album", tr_ui("Álbum", "Album"), 64, 56},      {"news", tr_ui("Noticias", "News"), 64, 56},     {"shop", tr_ui("Tienda", "Nintendo eShop"), 64, 56},
+    {"controller", tr_ui("Mandos", "Controllers"), 64, 56}, {"settings", tr_ui("Configuración", "Settings"), 64, 56}, {"power", tr_ui("Apagar", "Power options"), 64, 56},
+    {"nso", tr_ui("En línea", "Nintendo Switch Online"), 64, 56},     {"card", tr_ui("Tarjeta de juego", "Game card"), 64, 56}, {"share", tr_ui("Compartir", "Share"), 64, 56},
+    {"lock", tr_ui("Bloqueo (inicio)", "Lock screen"), 184, 168},
 };
 const int kIconSlotCount = sizeof(kIconSlots) / sizeof(kIconSlots[0]);
 
-const char* kIconStyleNames[] = {"Original", "Línea", "Relleno", "Burbuja"};
+const char* kIconStyleNames[] = {"Original", tr_ui("Línea", "Outline"), tr_ui("Relleno", "Filled"), tr_ui("Burbuja", "Bubble")};
 
 const IconColor kIconColors[] = {
-    {"Blanco", 0xFFFFFF, 0xF1F1F1},    {"Grafito", 0x3A3A3C, 0x1C1C1E},  {"Turquesa", 0x5EEAD4, 0x0F766E},
-    {"Cielo", 0x7DD3FC, 0x2563EB},     {"Lila", 0xD8B4FE, 0x7C3AED},     {"Rosa", 0xF9A8D4, 0xDB2777},
-    {"Atardecer", 0xFDBA74, 0xE11D48}, {"Menta", 0xA7F3D0, 0x059669},    {"Oro", 0xFDE68A, 0xD97706},
+    {tr_ui("Blanco", "White"), 0xFFFFFF, 0xF1F1F1},    {tr_ui("Grafito", "Graphite"), 0x3A3A3C, 0x1C1C1E},  {tr_ui("Turquesa", "Turquoise"), 0x5EEAD4, 0x0F766E},
+    {tr_ui("Cielo", "Sky"), 0x7DD3FC, 0x2563EB},     {tr_ui("Lila", "Lilac"), 0xD8B4FE, 0x7C3AED},     {tr_ui("Rosa", "Pink"), 0xF9A8D4, 0xDB2777},
+    {tr_ui("Atardecer", "Sunset"), 0xFDBA74, 0xE11D48}, {tr_ui("Menta", "Mint"), 0xA7F3D0, 0x059669},    {tr_ui("Oro", "Gold"), 0xFDE68A, 0xD97706},
 };
 const int kIconColorCount = sizeof(kIconColors) / sizeof(kIconColors[0]);
 

@@ -92,7 +92,7 @@ Status status();
 extern const char* const kUnknown; // etiqueta de una versión que no está en la lista ni publicada
 // La lista de versiones va dentro de la app: una publicada después no estaría. Se busca entre las de GitHub y se recuerda.
 void recognize(const std::vector<Release>& rel, const std::atomic<bool>& cancel);
-extern const char* const kNeedsNsp; // por qué no se cambia de versión con only_title
+const char* needs_nsp(); // por qué no se cambia de versión con only_title
 void accept_change(); // dejar lo que puso el otro programa y no volver a preguntar
 std::vector<Backup> backups(); // el más nuevo primero
 
@@ -156,6 +156,8 @@ struct Result {
 Result repair(const std::string& game_folder, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop);
 Result run(const std::string& game_folder, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total,
            const std::atomic<bool>& stop);
+// Mixed: anota otra vez lo que ocupa cada archivo, leído de los datos mismos. No toca los datos. rc como run().
+Result repair(const std::string& game_folder, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop);
 } // namespace diet
 
 // Personaje: Malon, texturas completas y suelo nítido (mods.cpp).

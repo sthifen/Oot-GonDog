@@ -155,7 +155,25 @@ bool o2n_menu_draw(uint32_t *px, const void *art, size_t size, const O2nMenuView
         return false;
     }
     paper(p);
-    text(p, BOLD, LEFT - 8, 91, v->dock ? "Dock" : "Portátil", RED, 255, 0);
+    extern bool gd_spanish;
+    if (!gd_spanish) {
+        /* English UI. The original parchment includes fixed title and button text. */
+        for (int y = 58; y <= 101; ++y) {
+            const int dy = y < 80 ? 80-y : y-80;
+            const int left = 245+dy, right = (int)N-left;
+            line(p,left,right,y,INK,255);
+            line(p,left+2,right-2,y,0x762917u,255);
+            if (dy == 19) line(p,left+4,right-4,y,0xE6C995u,245);
+        }
+        text(p,BOLD,352,86,"Graphics",0xFFE3A8u,255,1);
+        put(p,BOLD,glyph(p,BOLD,DIAMOND),276,85,0xE6C995u,255);
+        put(p,BOLD,glyph(p,BOLD,DIAMOND),418,85,0xE6C995u,255);
+        for (int y = 624; y <= 645; ++y)
+            for (int x = 302; x <= 433; ++x)
+                p->px[y*N+x] = p->px[(622 - (y%8))*N+x];
+        text(p,REGULAR,306,641,"Save & close",INK,255,0);
+    }
+    text(p, BOLD, LEFT - 8, 91, v->dock ? (gd_spanish ? "Dock" : "Docked") : gd_spanish ? "Portátil" : "Handheld", RED, 255, 0);
     text(p, BOLD, RIGHT + 8, 91, v->fps, INK, 255, 2);
     /* The rows share the height there is: fewer of them stand further apart. */
     uint32_t heads = 0;
