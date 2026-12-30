@@ -77,7 +77,7 @@ struct Status {
     std::string pending;      // respaldo de un cambio que quedó a medias
 };
 Status status();
-extern const char* const kNeedsNsp; // por qué no se cambia de versión con only_title
+const char* needs_nsp(); // por qué no se cambia de versión con only_title
 void accept_change(); // dejar lo que puso el otro programa y no volver a preguntar
 std::vector<Backup> backups(); // el más nuevo primero
 

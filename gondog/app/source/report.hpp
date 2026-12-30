@@ -6,7 +6,7 @@
 #include "core.hpp"
 
 namespace report {
-extern const char* const kWhat[]; // qué pasó
+const char* issue_name(int index); // qué pasó
 constexpr int kWhats = 6;
 struct Answers {
     int what = -1;

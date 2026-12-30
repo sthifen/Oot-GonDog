@@ -60,7 +60,22 @@ int main(int argc, char **argv)
     assert(o2n_menu_step(&m, &gi, &cfg, L, t += 30) == O2N_MENU_CHANGED && o2n_menu_quality(&gi, &cfg) == -1);
     static O2nMenuView v;
     o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
+    extern bool gd_spanish;
+    assert(strstr(v.fps, "16 base / 60 FPS"));
+    assert(!strcmp(v.item[0].name, "Preset"));
+    bool generation = false, cap = false, draw_distance = false;
+    for (uint32_t i = 0; i < v.n; ++i) {
+        if (!strcmp(v.item[i].name, "Frame generation")) generation = true;
+        if (!strcmp(v.item[i].name, "Frame rate limit")) cap = strstr(v.item[i].value, " FPS") != NULL;
+        if (!strcmp(v.item[i].name, "Object draw distance")) draw_distance = true;
+    }
+    assert(generation && cap && draw_distance);
+    gd_spanish = true;
+    o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
     assert(strstr(v.fps, "16 reales / 60 FPS"));
+    assert(!strcmp(v.item[0].name, "Calidad"));
+    gd_spanish = false;
+    o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
     m.dock = true;
     o2n_menu_view(&m, &gi, &cfg, 273, 0, &v);
     assert(v.n == n + 1 + gi.menu_part_n && !v.item[v.sel].head && v.dock);

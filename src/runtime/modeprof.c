@@ -8,6 +8,7 @@
 
 #include <switch.h>
 
+#include "o2n/gd_language.h"
 #include "o2n/gfx.h"
 #include "o2n/ipc.h"
 #include "o2n/log.h"
@@ -274,6 +275,13 @@ void o2n_menu_boot(const O2nGameInfo *gi, O2nConfig *cfg, const char *game)
     if (!gi->quality_n) {
         return;
     }
+    extern bool gd_spanish;
+    FILE *lang = fopen("sdmc:/switch/gondog/language.txt", "r");
+    char pref[8];
+    size_t count = lang ? fread(pref, 1, sizeof(pref), lang) : 0;
+    GdLanguage choice = gd_preference(pref, count);
+    gd_spanish = gd_use_spanish(choice, choice == GD_AUTO && gd_system_spanish());
+    if (lang) fclose(lang);
     snprintf(g_menu_path[0], sizeof(g_menu_path[0]), "%s/games/%s/menu.txt", O2N_SD_ROOT, game);
     snprintf(g_menu_path[1], sizeof(g_menu_path[1]), "%s/games/%s/menu-dock.txt", O2N_SD_ROOT, game);
     char t[sizeof(g_menu_text[0])];

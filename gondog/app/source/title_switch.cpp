@@ -1,3 +1,4 @@
+#include "language.hpp"
 #ifdef __SWITCH__
 // Instala el NSP con los servicios de la consola (ncm y ns). El registro en el HOME sale de Caldera (shortcut.c).
 #include <switch.h>
@@ -203,7 +204,7 @@ Running running() {
     Running r = !yes ? No : pid == me ? Self : Game;
     // Para saber desde dónde se abrió si alguien reporta un problema.
     char t[160];
-    snprintf(t, sizeof(t), "applet %d, aplicacion %lu (%016lx), esta app %lu, resultado %d\n", (int)appletGetAppletType(),
+    snprintf(t, sizeof(t), tr_ui("applet %d, aplicacion %lu (%016lx), esta app %lu, resultado %d\n", "applet %d, application %lu (%016lx), this app %lu, result %d\n"), (int)appletGetAppletType(),
              (unsigned long)pid, (unsigned long)id, (unsigned long)me, (int)r);
     core::make_dirs(core::kData);
     core::write_file(std::string(core::kData) + "/registro.txt", core::Bytes(t, t + strlen(t)));
@@ -212,7 +213,7 @@ Running running() {
 
 bool read(std::vector<File>& out, std::string& err) {
     out.clear();
-    err = "No se pudo leer la versión instalada.";
+    err = tr_ui("No se pudo leer la versión instalada.", "Could not identify the installed version.");
     Ncm ncm;
     Store s;
     NcmContentMetaKey k;
@@ -221,7 +222,7 @@ bool read(std::vector<File>& out, std::string& err) {
         s64 size = 0;
         if (R_FAILED(ncmContentStorageGetSizeFromContentId(&s.cs, &size, &c.content_id)) || size <= 0) return false;
         if (size > (64 << 20)) {
-            err = "El Zelda instalado trae el juego adentro (Ounce2NX 0.1.7 o posterior). No lo reemplazo para no borrártelo.";
+            err = tr_ui("El Zelda instalado trae el juego adentro (Ounce2NX 0.1.7 o posterior). No lo reemplazo para no borrártelo.", "This installation contains your game data. GonDog stopped the update to avoid deleting it.");
             return false;
         }
         File f{hex(c.content_id) + (c.content_type == NcmContentType_Meta ? ".cnmt.nca" : ".nca"), core::Bytes(size)};
@@ -267,24 +268,24 @@ bool install(const std::vector<File>& files, std::string& err) {
             ids.push_back(id);
             if (is_cnmt(f)) { meta = id; meta_size = f.data.size(); }
             bool has = false;
-            if (!(good = step("contenido", ncmContentStorageHas(&s.cs, &has, &id)))) break;
+            if (!(good = step(tr_ui("contenido", "content"), ncmContentStorageHas(&s.cs, &has, &id)))) break;
             if (has) continue;
             NcmPlaceHolderId ph;
-            if (!(good = step("contenido", ncmContentStorageGeneratePlaceHolderId(&s.cs, &ph)))) break;
-            if (!(good = step("espacio", ncmContentStorageCreatePlaceHolder(&s.cs, &id, &ph, f.data.size())))) break;
+            if (!(good = step(tr_ui("contenido", "content"), ncmContentStorageGeneratePlaceHolderId(&s.cs, &ph)))) break;
+            if (!(good = step(tr_ui("espacio", "storage"), ncmContentStorageCreatePlaceHolder(&s.cs, &id, &ph, f.data.size())))) break;
             for (size_t o = 0; good && o < f.data.size(); o += 0x100000)
-                good = step("escritura", ncmContentStorageWritePlaceHolder(&s.cs, &ph, o, &f.data[o],
+                good = step(tr_ui("escritura", "write"), ncmContentStorageWritePlaceHolder(&s.cs, &ph, o, &f.data[o],
                                                                          std::min<size_t>(0x100000, f.data.size() - o)));
-            if (good) good = step("registro", ncmContentStorageRegister(&s.cs, &id, &ph));
+            if (good) good = step(tr_ui("registro", "registration"), ncmContentStorageRegister(&s.cs, &id, &ph));
             if (!good) { ncmContentStorageDeletePlaceHolder(&s.cs, &ph); break; }
             added.push_back(id);
         }
         if (!good || !step("cnmt", read_cnmt(&s.cs, meta, cnmt))) break;
-        stage = "datos";
+        stage = tr_ui("datos", "data");
         if (!make_record(cnmt, meta, meta_size, ids, key, rec)) break;
         bool same_key = had && !memcmp(&old, &key, sizeof(key));
         // Con la app corriendo como Zelda se puede cambiar el contenido, pero no su registro en el HOME.
-        if (!same_key && running() == Self) { stage = "HOME: abre la app desde otro juego"; break; }
+        if (!same_key && running() == Self) { stage = tr_ui("HOME: abre la app desde otro juego", "launch GonDog through a different game"); break; }
         if (!step("base", ncmContentMetaDatabaseSet(&s.db, &key, rec.data(), rec.size()))) break;
         // Lo nuevo entra y lo viejo sale en el mismo guardado.
         bool set = !had || same_key || step("base", ncmContentMetaDatabaseRemove(&s.db, &old));
@@ -310,7 +311,7 @@ bool install(const std::vector<File>& files, std::string& err) {
     }
     for (auto& id : added) ncmContentStorageDelete(&s.cs, &id);
     char b[120];
-    snprintf(b, sizeof(b), "No se pudo instalar (%s, %08X).", stage, rc);
+    snprintf(b, sizeof(b), tr_ui("No se pudo instalar (%s, %08X).", "Installation failed (%s, error %08X)."), stage, rc);
     err = b;
     return false;
 }

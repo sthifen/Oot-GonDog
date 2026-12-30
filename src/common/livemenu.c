@@ -372,11 +372,73 @@ static void rows_sort(const O2nGameInfo *gi, uint8_t *rows, uint32_t from, uint3
     }
 }
 
+bool gd_spanish;
+static const struct { const char *es, *en, *legacy; } menu_words[] = {
+    {"Resolución", "Resolution", NULL},
+    {"Rápida", "Fast", NULL},
+    {"Automática", "Auto", NULL},
+    {"640x360 o más", "640x360+", NULL},
+    {"546x307 o más", "546x307+", NULL},
+    {"1024 Rápida", "1024 Fast", NULL},
+    {"1024 Completa", "1024 Full", NULL},
+    {"Objetos", "Object draw distance", "Objects"},
+    {"Árboles", "Tree draw distance", "Trees"},
+    {"Cerca", "Short", "Near"},
+    {"Media", "Medium", NULL},
+    {"Lejos", "Long", "Far"},
+    {"Máxima", "Max", NULL},
+    {"Plantas", "Plant density", "Plants"},
+
+    {"Sombra de hojas", "Leaf shadows", NULL},
+    {"No", "Off", NULL},
+    {"Sí", "On", NULL},
+    {"Fluidez", "Frame generation", "Smoothing"},
+    {"Baja", "Low", NULL},
+    {"Calidad", "Quality", NULL},
+    {"Alta", "High", NULL},
+    {"Extrema", "Extreme", NULL},
+    {"Tope de Fluidez", "Frame rate limit", "Smoothing cap"},
+    {"Nitidez", "Sharpness", NULL},
+    {"Plantas lejanas", "Distant plants", NULL},
+    {"Completas", "Full", NULL},
+    {"Simples", "Reduced", "Simple"},
+    {"Mínimas", "Minimal", NULL},
+    {"Imagen", "Display", "Picture"},
+    {"Paisaje", "Environment", "Scenery"},
+    {"Rendimiento", "Performance", NULL},
+    {"Medio", "Balanced", NULL},
+    {"Extremo", "Extreme", NULL},
+    {"Personaje", "Character", NULL},
+    {"Modelo", "Model", NULL},
+    {"Texturas", "Textures", NULL},
+    {"Suelo", "Ground detail", "Ground"},
+    {"Nítido", "Enhanced", "Sharp"},
+    {"Dock", "Docked", NULL},
+    {"Personal", "Custom", NULL},
+    {"al reabrir el juego", "Restart required", "Restart game"},
+};
+static const char *gd_word(const char *word, size_t len)
+{
+    for (size_t i = 0; i < sizeof(menu_words)/sizeof(menu_words[0]); ++i) {
+        const char *old = menu_words[i].legacy;
+        if (old && strlen(old) == len && !memcmp(old, word, len))
+            return gd_spanish ? menu_words[i].es : menu_words[i].en;
+        const char *src = gd_spanish ? menu_words[i].en : menu_words[i].es;
+        if (strlen(src) == len && !memcmp(src, word, len))
+            return gd_spanish ? menu_words[i].es : menu_words[i].en;
+    }
+    return NULL;
+}
+
 static O2nMenuItem *item_add(O2nMenuView *v, const char *name, size_t len, const char *value)
 {
     static O2nMenuItem none;
     O2nMenuItem *t = v->n < O2N_MENU_ITEMS ? &v->item[v->n++] : &none;
     memset(t, 0, sizeof(*t));
+    const char *key = gd_word(name, len);
+    const char *val = gd_word(value, strlen(value));
+    if (key) { name = key; len = strlen(key); }
+    if (val) value = val;
     memcpy(t->name, name, len < sizeof(t->name) ? len : sizeof(t->name) - 1u);
     o2n_strlcpy(t->value, value, sizeof(t->value));
     return t;
@@ -391,22 +453,22 @@ void o2n_menu_view(const O2nMenu *m, const O2nGameInfo *gi, const O2nConfig *cfg
     v->n = v->sel = 0;
     v->dock = m->dock;
     if (shown10) { /* frame generation: what the display got while the menu was shut */
-        o2n_snprintf(v->fps, sizeof(v->fps), "%u reales / %u FPS", (fps10 + 5u) / 10u,
+        o2n_snprintf(v->fps, sizeof(v->fps), gd_spanish ? "%u reales / %u FPS" : "%u base / %u FPS", (fps10 + 5u) / 10u,
                      (shown10 + 5u) / 10u);
     } else {
-        o2n_snprintf(v->fps, sizeof(v->fps), "%u,%u FPS", fps10 / 10u, fps10 % 10u);
+        o2n_snprintf(v->fps, sizeof(v->fps), gd_spanish ? "%u,%u FPS" : "%u.%u FPS", fps10 / 10u, fps10 % 10u);
     }
     const int q = o2n_menu_quality(gi, cfg);
-    O2nMenuItem *t = item_add(v, "Calidad", 7, q < 0 ? "Personal" : gi->quality[q].name);
+    O2nMenuItem *t = item_add(v, gd_spanish ? "Calidad" : "Preset", gd_spanish ? 7 : 6, q < 0 ? "Custom" : gi->quality[q].name);
     t->less = q != 0;
     t->more = q + 1 < (int)gi->quality_n;
     for (uint32_t r = 0; r < n; r++) {
         uint32_t p = O2N_MENU_PART_MAX, at = 0;
-        const char *label = gi->option[rows[r]].label, *value = "?";
+        const char *label = gi->option[rows[r]].label, *value = "?", *selected = "";
         part_of(gi, gi->option[rows[r]].name, &p, &at);
         if (p != part && p < gi->menu_part_n) {
             const char *title = gi->menu_part[p].title;
-            item_add(v, title, strlen(title), r >= live ? "al reabrir el juego" : "")->head = true;
+            item_add(v, title, strlen(title), r >= live ? "Restart game" : "")->head = true;
         }
         part = p;
         bool less = false, more = false, on = false;
@@ -417,6 +479,7 @@ void o2n_menu_view(const O2nMenu *m, const O2nGameInfo *gi, const O2nConfig *cfg
             if (o2n_option_on(gi, cfg, k, NULL)) {
                 const char *c = strstr(gi->option[k].label, ": ");
                 value = c ? c + 2 : gi->option[k].label;
+                selected = gi->option[k].name;
                 on = true;
             } else if (on) {
                 more = true;
@@ -429,6 +492,20 @@ void o2n_menu_view(const O2nMenu *m, const O2nGameInfo *gi, const O2nConfig *cfg
             v->sel = v->n;
         }
         t = item_add(v, label, c ? (size_t)(c - label) : strlen(label), value);
+        /* Density and draw distance share English values but use different Spanish forms. */
+        if (!strncmp(selected, "pla:", 4)) {
+            static const struct { const char *id, *es, *en; } density[] = {
+                {"pocas", "Pocas", "Low"}, {"medias", "Medias", "Medium"},
+                {"muchas", "Muchas", "High"}, {"todas", "Todas", "Max"}
+            };
+            for (size_t i = 0; i < sizeof(density) / sizeof(density[0]); ++i) {
+                if (strcmp(selected + 4, density[i].id)) continue;
+                o2n_strlcpy(t->value, gd_spanish ? density[i].es : density[i].en, sizeof(t->value));
+                break;
+            }
+        }
+        if (!gd_spanish && !strncmp(selected, "tope:", 5))
+            o2n_snprintf(t->value, sizeof(t->value), "%s FPS", value);
         t->less = less;
         t->more = more;
         /* The limit of a made picture's rate says nothing while none is made. */

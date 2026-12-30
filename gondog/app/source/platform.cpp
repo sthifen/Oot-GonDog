@@ -1,3 +1,4 @@
+#include "language.hpp"
 #include <unistd.h>
 #include "platform.hpp"
 
@@ -79,7 +80,7 @@ bool init(std::string& err) {
     g_t0 = armGetSystemTick();
 
     g_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (!g_dpy) { err = "EGL: sin pantalla"; return false; }
+    if (!g_dpy) { err = tr_ui("EGL: sin pantalla", "EGL display unavailable"); return false; }
     eglInitialize(g_dpy, nullptr, nullptr);
     eglBindAPI(EGL_OPENGL_API);
     EGLConfig cfg;
@@ -87,12 +88,12 @@ bool init(std::string& err) {
     const EGLint attr[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
                            EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 0, EGL_STENCIL_SIZE, 0, EGL_NONE};
     eglChooseConfig(g_dpy, attr, &cfg, 1, &n);
-    if (n == 0) { err = "EGL: sin configuración"; return false; }
+    if (n == 0) { err = tr_ui("EGL: sin configuración", "EGL configuration unavailable"); return false; }
     g_surf = eglCreateWindowSurface(g_dpy, cfg, nwindowGetDefault(), nullptr);
     const EGLint ctxattr[] = {EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR,
                               EGL_CONTEXT_MAJOR_VERSION_KHR, 4, EGL_CONTEXT_MINOR_VERSION_KHR, 3, EGL_NONE};
     g_ctx = eglCreateContext(g_dpy, cfg, EGL_NO_CONTEXT, ctxattr);
-    if (!g_ctx) { err = "EGL: sin contexto"; return false; }
+    if (!g_ctx) { err = tr_ui("EGL: sin contexto", "EGL context unavailable"); return false; }
     eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
     eglSwapInterval(g_dpy, 1);
     gladLoadGL();
@@ -245,7 +246,7 @@ bool init(std::string& err) {
     const char* fp = getenv("GONDOG_FONT");
     std::ifstream f(fp ? fp : "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf", std::ios::binary);
     g_fontbuf.assign(std::istreambuf_iterator<char>(f), {});
-    if (g_fontbuf.empty()) { err = "Sin fuente"; return false; }
+    if (g_fontbuf.empty()) { err = tr_ui("Sin fuente", "Could not load the font."); return false; }
     // Guion de pruebas: "20:DOWN;40:A;60:shot=a.png;80:quit"
     if (const char* sc = getenv("GONDOG_SCRIPT")) {
         std::stringstream ss(sc);
@@ -317,10 +318,10 @@ const void* font_data(size_t& size) {
 bool keyboard(const std::string& header, const std::string&, const std::string& initial, std::string& out, int) {
     const char* k = getenv("GONDOG_KBD");
     out = k ? k : initial;
-    printf("[teclado] %s -> %s\n", header.c_str(), out.c_str());
+    printf(tr_ui("[teclado] %s -> %s\n", "[keyboard] %s -> %s\n"), header.c_str(), out.c_str());
     return true;
 }
-void set_next_load(const std::string& nro, const std::string& args) { printf("[abrir] %s %s\n", nro.c_str(), args.c_str()); }
+void set_next_load(const std::string& nro, const std::string& args) { printf(tr_ui("[abrir] %s %s\n", "[open] %s %s\n"), nro.c_str(), args.c_str()); }
 void sleep_ms(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 bool take_screenshot_request(std::string& path) {
     if (g_shot.empty()) return false;

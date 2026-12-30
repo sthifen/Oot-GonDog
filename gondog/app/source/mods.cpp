@@ -1,3 +1,4 @@
+#include "language.hpp"
 // Personaje: Malon, texturas completas de Link y suelo nítido, hechos aquí con la copia del juego de cada quien.
 // Cada mods/<nombre>.pack trae archivos enteros que el NSP sirve en lugar de los del juego (o2n/romfs.h O2N_MODF_MAGIC).
 // Portado de trasplante.py, tunicas.py, paquetes.py y suelo.py. No sale nada de la consola.
@@ -40,7 +41,7 @@ const char* const kLink[] = {"Player_Adult", "Player_Child", "Player_Child_Op"};
 const char* const kMalon[] = {"Npc_Hylia_WN_Malon_Adult", "Npc_Hylia_WC_Malon_Child", "Npc_Hylia_WC_Malon_Child"};
 const char* const kSuits[] = {"Armor_Adult_Goron", "Armor_Adult_Zora"};
 
-const char* const kSmall = "Esos archivos ya están comprimidos. Hacen falta los originales, de antes de comprimir.";
+const char* small_error() { return tr_ui("Esos archivos ya están comprimidos. Hacen falta los originales, de antes de comprimir.", "These files are already compressed. Select the original files from your computer."); }
 struct Stopped {};
 uint64_t free_space(const std::string& p) {
 #ifdef _WIN32
@@ -85,16 +86,16 @@ struct Game {
     ZSTD_CCtx* cc = ZSTD_createCCtx();
 
     explicit Game(std::shared_ptr<diet::Opened> image) : img(std::move(image)) {
-        if (!img) fail("No encuentro la imagen del juego.");
+        if (!img) fail(tr_ui("No encuentro la imagen del juego.", "GonDog couldn’t find the game image."));
         const O2nDietIo& io = *img->io;
         uint8_t h[0x50];
-        if (io.size < sizeof(h) || io.read(io.ctx, 0, h, sizeof(h)) || rd<uint64_t>(h) != 0x50) fail("La imagen del juego no se entiende.");
+        if (io.size < sizeof(h) || io.read(io.ctx, 0, h, sizeof(h)) || rd<uint64_t>(h) != 0x50) fail(tr_ui("La imagen del juego no se entiende.", "GonDog doesn’t recognize this game image format."));
         Bytes dt = raw(rd<uint64_t>(h + 0x18), rd<uint64_t>(h + 0x20)), ft = raw(rd<uint64_t>(h + 0x38), rd<uint64_t>(h + 0x40));
         const uint64_t data = rd<uint64_t>(h + 0x48);
         std::map<uint32_t, std::string> want; // carpetas: solo estas interesan
         for (uint64_t e = 0; e + 0x18 <= dt.size();) {
             uint32_t n = rd<uint32_t>(&dt[e + 0x14]);
-            if (n > dt.size() - e - 0x18) fail("La tabla de carpetas del juego está dañada.");
+            if (n > dt.size() - e - 0x18) fail(tr_ui("La tabla de carpetas del juego está dañada.", "The directory table is damaged."));
             std::string name((char*)&dt[e] + 0x18, n);
             uint32_t up = rd<uint32_t>(&dt[e]);
             if (up == 0 && e && (name == "Tex" || name == "Model" || name == "Pack" || name == "System")) want[e] = name + "/";
@@ -104,7 +105,7 @@ struct Game {
         }
         for (uint64_t e = 0; e + 0x20 <= ft.size();) {
             uint32_t n = rd<uint32_t>(&ft[e + 0x1C]);
-            if (n > ft.size() - e - 0x20) fail("La tabla de archivos del juego está dañada.");
+            if (n > ft.size() - e - 0x20) fail(tr_ui("La tabla de archivos del juego está dañada.", "The file table is damaged."));
             auto d = want.find(rd<uint32_t>(&ft[e]));
             if (d != want.end()) {
                 std::string name((char*)&ft[e] + 0x20, n);
@@ -116,9 +117,9 @@ struct Game {
             }
             e += 0x20 + ((n + 3ull) & ~3ull);
         }
-        if (table.empty() || !f.count("Pack/ZsDic.pack.zs")) fail("Faltan archivos en la imagen del juego.");
+        if (table.empty() || !f.count("Pack/ZsDic.pack.zs")) fail(tr_ui("Faltan archivos en la imagen del juego.", "Required files are missing from the game image."));
         dic = plain(packed("Pack/ZsDic.pack.zs"));
-        if (dic.size() < 0x20 || memcmp(&dic[0], "SARC", 4)) fail("Los diccionarios del juego no se entienden.");
+        if (dic.size() < 0x20 || memcmp(&dic[0], "SARC", 4)) fail(tr_ui("Los diccionarios del juego no se entienden.", "GonDog doesn’t recognize this compression dictionary."));
         uint64_t at = rd<uint32_t>(&dic[0xC]);
         for (uint32_t i = 0, n = rd<uint16_t>(&dic[0x1A]); i < n && 0x30 + 16ull * i <= dic.size(); i++) {
             uint64_t s = at + rd<uint32_t>(&dic[0x28 + 16 * i]), e = at + rd<uint32_t>(&dic[0x2C + 16 * i]);
@@ -130,28 +131,28 @@ struct Game {
 
     Bytes raw(uint64_t off, uint64_t n) const {
         const O2nDietIo& io = *img->io;
-        if (!n || n > (256u << 20) || off > io.size || n > io.size - off) fail("La copia del juego está incompleta.");
+        if (!n || n > (256u << 20) || off > io.size || n > io.size - off) fail(tr_ui("La copia del juego está incompleta.", "Some game files are missing or incomplete."));
         Bytes b(n);
-        if (io.read(io.ctx, off, b.data(), n)) fail("No se pudo leer el juego de la SD.");
+        if (io.read(io.ctx, off, b.data(), n)) fail(tr_ui("No se pudo leer el juego de la SD.", "Could not read the game from the SD card."));
         return b;
     }
     Bytes packed(const std::string& p) const {
         auto it = f.find(p);
-        if (it == f.end()) fail("Tu copia del juego no tiene " + p + ".");
+        if (it == f.end()) fail(tr_ui("Tu copia del juego no tiene ", "Your copy is missing ") + p + ".");
         return raw(it->second.off, it->second.size);
     }
     std::pair<const uint8_t*, size_t> dict(uint32_t id) const {
         if (!id) return {nullptr, 0};
         auto it = dics.find(id);
-        if (it == dics.end()) fail("Falta un diccionario del juego.");
+        if (it == dics.end()) fail(tr_ui("Falta un diccionario del juego.", "A required compression dictionary is missing."));
         return {&dic[it->second.first], it->second.second};
     }
     Bytes plain(const Bytes& z) const {
         unsigned long long n = ZSTD_getFrameContentSize(z.data(), z.size());
-        if (n == ZSTD_CONTENTSIZE_ERROR || n == ZSTD_CONTENTSIZE_UNKNOWN || n > (256u << 20)) fail("Un archivo del juego no se entiende.");
+        if (n == ZSTD_CONTENTSIZE_ERROR || n == ZSTD_CONTENTSIZE_UNKNOWN || n > (256u << 20)) fail(tr_ui("Un archivo del juego no se entiende.", "GonDog doesn’t recognize this file format."));
         Bytes b(n);
         auto d = dict(ZSTD_getDictID_fromFrame(z.data(), z.size()));
-        if (ZSTD_decompress_usingDict(dc, b.data(), n, z.data(), z.size(), d.first, d.second) != n) fail("Un archivo del juego está dañado. Copia otra vez desde tu PC los cinco de romfs.o2n-image: 0, 1, 2, 3 y 4.");
+        if (ZSTD_decompress_usingDict(dc, b.data(), n, z.data(), z.size(), d.first, d.second) != n) fail(tr_ui("Un archivo del juego está dañado. Copia otra vez desde tu PC los cinco de romfs.o2n-image: 0, 1, 2, 3 y 4.", "A game file is damaged. Restore all five original files (0 through 4) in romfs.o2n-image from your computer."));
         return b;
     }
     // Lo que ocupa descomprimido, sin descomprimirlo. 0 si no está.
@@ -172,9 +173,9 @@ struct Game {
         if (d.first) ZSTD_CCtx_loadDictionary(cc, d.first, d.second);
         Bytes out(ZSTD_compressBound(b.size()));
         size_t n = ZSTD_compress2(cc, out.data(), out.size(), b.data(), b.size());
-        if (ZSTD_isError(n)) fail("Falta memoria. Abre GonDog manteniendo R al abrir un juego.");
+        if (ZSTD_isError(n)) fail(tr_ui("Falta memoria. Abre GonDog manteniendo R al abrir un juego.", "Not enough memory. Hold R while starting a game, then select GonDog from the Homebrew Menu."));
         out.resize(n);
-        if (plain(out) != b) fail("Un archivo quedó mal comprimido.");
+        if (plain(out) != b) fail(tr_ui("Un archivo quedó mal comprimido.", "Could not compress the file."));
         return out;
     }
 };
@@ -195,9 +196,9 @@ struct Pack {
         fclose(f);
         unlink(tmp.c_str());
     }
-    [[noreturn]] void full() { fail("No se pudo escribir en la SD. ¿Está llena?"); }
+    [[noreturn]] void full() { fail(tr_ui("No se pudo escribir en la SD. ¿Está llena?", "Could not write to the SD card. Check how much space is available.")); }
     void entry(const std::string& name, uint64_t len, uint64_t was) {
-        if (n == kFiles || name.size() > 0xFE) fail("Demasiados archivos.");
+        if (n == kFiles || name.size() > 0xFE) fail(tr_ui("Demasiados archivos.", "There are too many files to process."));
         uint8_t* e = &head[16 + kEntry * n++];
         memcpy(e, name.data(), name.size());
         wr<uint64_t>(e + 0x100, len);
@@ -262,11 +263,11 @@ struct Table {
     std::map<std::string, uint32_t> name;
     uint32_t ncrc;
     explicit Table(Bytes b) : t(std::move(b)) {
-        if (t.size() < 22 || memcmp(&t[0], "RESTBL", 6)) fail("La tabla de tamaños del juego no se entiende.");
+        if (t.size() < 22 || memcmp(&t[0], "RESTBL", 6)) fail(tr_ui("La tabla de tamaños del juego no se entiende.", "GonDog doesn’t recognize this file size table."));
         uint32_t k = rd<uint32_t>(&t[10]), n = rd<uint32_t>(&t[18]);
         ncrc = rd<uint32_t>(&t[14]);
         uint64_t o = 22 + 8ull * ncrc;
-        if (k > 1024 || o + n * (k + 4ull) > t.size()) fail("La tabla de tamaños del juego no se entiende.");
+        if (k > 1024 || o + n * (k + 4ull) > t.size()) fail(tr_ui("La tabla de tamaños del juego no se entiende.", "GonDog doesn’t recognize this file size table."));
         for (uint32_t i = 0; i < n; i++, o += k + 4) name[std::string((char*)&t[o], strnlen((char*)&t[o], k))] = o + k;
     }
     uint8_t* at(const std::string& p) {
@@ -349,7 +350,7 @@ void seal(const std::string& game, const Game& g, const Known& known = {}) {
             }
             t.set(key, raise ? std::max(v, was) : v);
         }
-        if (!f) fail("No se pudo leer " + d.path);
+        if (!f) fail(tr_ui("No se pudo leer ", "Could not read ") + d.path);
         fclose(f);
     };
     auto write = [&](const Done& d, const Bytes& z) {
@@ -365,7 +366,7 @@ void seal(const std::string& game, const Game& g, const Known& known = {}) {
         wr<uint64_t>(w + 24, fnv(old.data(), std::min<size_t>(4096, old.size())));
         ok = ok && !fseeko(f, 16 + kEntry * (d.e.size() - 1) + 0x100, SEEK_SET) && fwrite(w, 1, 32, f) == 32 && !fflush(f) && !fsync(fileno(f));
         ok = f && !fclose(f) && ok;
-        if (!ok) fail("No se pudo escribir en la SD. ¿Está llena?");
+        if (!ok) fail(tr_ui("No se pudo escribir en la SD. ¿Está llena?", "Could not write to the SD card. Check how much space is available."));
     };
     // Malon y Alta comparten una; la del suelo, que va primero en game.ini, sirve para todos.
     for (const char* n : {"malon", "personajes-alta"})
@@ -513,7 +514,7 @@ struct Job {
                 if (m < 0) continue;
                 if (m > 0) d.resize(m);
                 if (d.size() <= cut) continue;
-                if (!each_texture(d, 5, true)) fail("Una textura quedó mal: " + names[i]);
+                if (!each_texture(d, 5, true)) fail(tr_ui("Una textura quedó mal: ", "Could not process texture ") + names[i]);
                 p.add(names[i], g.pack_like(z, d, 6));
                 note(names[i], d.size(), whole);
             }
@@ -525,7 +526,7 @@ struct Job {
 };
 
 bool line_is_ours(const std::string& l) {
-    for (const char* p : {"option = mod:", "option = tex:", "option = sue:", "mod = @mod:", "mod = @tex:", "mod = @sue:", "menu = Personaje "})
+    for (const char* p : {"option = mod:", "option = tex:", "option = sue:", "mod = @mod:", "mod = @tex:", "mod = @sue:", "menu = Personaje ", "menu = Character "})
         if (starts(l, p)) return true;
     return false;
 }
@@ -545,7 +546,8 @@ bool ini_ok(const Bytes& b) {
     std::string s = "\n" + std::string(b.begin(), b.end());
     return s.find("\nmenu = ") != std::string::npos && s.find("\nlive = ") != std::string::npos;
 }
-Bytes ini(const Bytes& b, unsigned h) {
+static Bytes menu_ini(const Bytes& b, unsigned h, bool english) {
+    auto label = [english](const char* es, const char* en) { return english ? en : es; };
     if (!ini_ok(b)) return b; // un NSP viejo no abre con líneas que no conoce
     std::vector<std::string> v;
     std::string nl = "\n";
@@ -557,11 +559,11 @@ Bytes ini(const Bytes& b, unsigned h) {
         if (!line_is_ours(l)) v.push_back(l);
     }
     std::vector<std::string> add;
-    std::string menu = "menu = Personaje";
-    if (h & Malon) { add.insert(add.end(), {"option = mod:link on Modelo: Link", "option = mod:malon off Modelo: Malon"}); menu += " mod"; }
-    if (h & Hd) { add.insert(add.end(), {"option = tex:normal on Texturas: Normal", "option = tex:alta off Texturas: Alta"}); menu += " tex"; }
+    std::string menu = label("menu = Personaje", "menu = Character");
+    if (h & Malon) { add.insert(add.end(), {label("option = mod:link on Modelo: Link", "option = mod:link on Model: Link"), label("option = mod:malon off Modelo: Malon", "option = mod:malon off Model: Malon")}); menu += " mod"; }
+    if (h & Hd) { add.insert(add.end(), {label("option = tex:normal on Texturas: Normal", "option = tex:normal on Textures: Normal"), label("option = tex:alta off Texturas: Alta", "option = tex:alta off Textures: High")}); menu += " tex"; }
     if (h & Floor) {
-        add.insert(add.end(), {"option = sue:normal on Suelo: Normal", "option = sue:nitido off Suelo: Nítido"});
+        add.insert(add.end(), {label("option = sue:normal on Suelo: Normal", "option = sue:normal on Ground detail: Normal"), label("option = sue:nitido off Suelo: Nítido", "option = sue:nitido off Ground detail: Enhanced")});
         for (int i = 1; i <= kFloors; i++) add.push_back("mod = @sue:nitido " + floor_name(i));
         menu += " sue";
     }
@@ -578,6 +580,11 @@ Bytes ini(const Bytes& b, unsigned h) {
     return Bytes(s.begin(), s.end());
 }
 
+Bytes ini(const Bytes& b, unsigned h) {
+    // El runtime traduce las etiquetas. El archivo no depende del idioma de la app.
+    return menu_ini(b, h, false);
+}
+
 Info check(const std::string& game, diet::State d) {
     Info r;
     if (game.empty()) return r;
@@ -586,7 +593,8 @@ Info check(const std::string& game, diet::State d) {
     r.version = core::read_file(game + "/game.ini", b) && ini_ok(b);
     r.have = have(game);
     r.originals = d == diet::Ready && !core::exists(game + "/texture-diet.list");
-    r.listed = ini(b, r.have) == b;
+    // Las primeras versiones bilingües también guardaban etiquetas en inglés.
+    r.listed = ini(b, r.have) == b || menu_ini(b, r.have, true) == b;
     if (r.have && r.image) try {
             Game g(diet::open_image(game));
             Bytes t = g.packed(g.table);
@@ -609,7 +617,7 @@ std::string reseal(const std::string& game) {
 
 Result run(const std::string& game, diet::State d, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop, std::shared_ptr<diet::Opened> originals) {
     Result r;
-    if (title::running() == title::Game) { r.err = "Zelda está abierto. Ciérralo desde el menú HOME."; return r; }
+    if (title::running() == title::Game) { r.err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return r; }
     title::begin_work();
 #ifdef __SWITCH__
     appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
@@ -617,10 +625,10 @@ Result run(const std::string& game, diet::State d, std::atomic<uint64_t>& done, 
     try {
         Info in = check(game, d);
         if (originals) in.originals = true;
-        if (!in.version) fail("Instala antes la Prueba 130 o una más nueva.");
+        if (!in.version) fail(tr_ui("Instala antes la Prueba 130 o una más nueva.", "Install Build 130 or later to use extras."));
         const uint64_t need = in.originals && !(in.have & Floor) ? 900ull << 20 : 80ull << 20;
         if (free_space(game) < need)
-            fail("Hacen falta " + std::to_string(need >> 20) + " MB libres en la SD.");
+            fail(tr_ui("Hacen falta ", "You need ") + std::to_string(need >> 20) + tr_ui(" MB libres en la SD.", " MB of free space on the SD card."));
         core::make_dirs(game + "/mods");
         Game g(diet::open_image(game));
         std::unique_ptr<Game> other;
@@ -638,7 +646,7 @@ Result run(const std::string& game, diet::State d, std::atomic<uint64_t>& done, 
             auto use = j.hd_names();
             auto names = j.floor_names(use);
             if (other && j.reduced(names)) {
-                r.err = kSmall;
+                r.err = small_error();
                 names.clear();
             }
             const bool go = r.err.empty();
@@ -651,22 +659,22 @@ Result run(const std::string& game, diet::State d, std::atomic<uint64_t>& done, 
                 for (int i = 1; i <= kFloors; i++) unlink(pack_path(game, floor_name(i)).c_str());
             // Con las enteras delante y algo sin hacer, mejor parar: comprimir después las borraría.
             if (!other && (have(game) & (Hd | Floor)) != (Hd | Floor) && !j.reduced(names))
-                fail("No se pudieron crear las texturas altas o el suelo nítido.");
+                fail(tr_ui("No se pudieron crear las texturas altas o el suelo nítido.", "Could not prepare the high-resolution textures for Link or the ground."));
             if (go && other && (have(game) & (Hd | Floor)) != (Hd | Floor))
-                r.err = kSmall;
+                r.err = small_error();
         }
-        core::trace("adicionales: ultimos ajustes");
+        core::trace(tr_ui("adicionales: ultimos ajustes", "Finishing extras"));
         seal(game, g, j.known);
-        core::trace("adicionales: listos");
-        if (!core::update_ini(game)) fail("No se pudieron escribir los ajustes.");
+        core::trace(tr_ui("adicionales: listos", "Extras ready"));
+        if (!core::update_ini(game)) fail(tr_ui("No se pudieron escribir los ajustes.", "Could not save your settings."));
         r.rc = 0;
     } catch (const Stopped&) {
         r.rc = 1;
         // Lo que ya quedó entero se puede usar.
         std::string e = reseal(game);
-        if (!e.empty() || !core::update_ini(game)) { r.rc = -1; r.err = e.empty() ? "No se pudieron escribir los ajustes." : e; }
+        if (!e.empty() || !core::update_ini(game)) { r.rc = -1; r.err = e.empty() ? tr_ui("No se pudieron escribir los ajustes.", "Could not save your settings.") : e; }
     } catch (const std::bad_alloc&) {
-        r.err = "Falta memoria. Abre GonDog manteniendo R al abrir un juego.";
+        r.err = tr_ui("Falta memoria. Abre GonDog manteniendo R al abrir un juego.", "Not enough memory. Hold R while starting a game, then select GonDog from the Homebrew Menu.");
     } catch (const std::exception& e) {
         r.err = e.what();
     }

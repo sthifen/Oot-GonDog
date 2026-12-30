@@ -357,10 +357,10 @@ static int jrn_apply(Run *r, const Rec *rec, uint32_t n, const uint8_t *blob)
     for (uint32_t i = 0; i < n; i++) {
         if (rec[i].fe > r->ft_n || r->ft_n - rec[i].fe < 0x20 || rec[i].off > io->size ||
             rec[i].blob > io->size - rec[i].off) {
-            return fail(r, "the journal is not this image's");
+            return fail(r, "The recovery file belongs to a different game image.");
         }
         if (io->write(io->ctx, rec[i].off, blob + at, rec[i].blob)) {
-            return fail(r, "writing to the game's data failed");
+            return fail(r, "Could not save the game files.");
         }
         at += rec[i].blob;
         wr64(r->ft + rec[i].fe + 0x10, rec[i].blob);
@@ -368,16 +368,16 @@ static int jrn_apply(Run *r, const Rec *rec, uint32_t n, const uint8_t *blob)
         hi = rec[i].fe > hi ? rec[i].fe : hi;
     }
     if (n && io->write(io->ctx, r->ft_at + lo, r->ft + lo, hi - lo + 0x20)) {
-        return fail(r, "writing the game's file table failed");
+        return fail(r, "Could not save the file table for this game.");
     }
     if (io->flush(io->ctx)) {
-        return fail(r, "writing to the game's data failed");
+        return fail(r, "Could not save the game files.");
     }
     char p[512];
     path_of(p, sizeof(p), r->dir, LIST_NAME);
     FILE *f = fopen(p, "ab");
     if (!f) {
-        return fail(r, "cannot write the list of textures");
+        return fail(r, "Could not save the texture list.");
     }
     for (uint32_t i = 0; i < n; i++) {
         if (rec[i].p0) {
@@ -386,10 +386,10 @@ static int jrn_apply(Run *r, const Rec *rec, uint32_t n, const uint8_t *blob)
         }
     }
     if (!sync_close(f)) {
-        return fail(r, "cannot write the list of textures");
+        return fail(r, "Could not save the texture list.");
     }
     path_of(p, sizeof(p), r->dir, JRN_NAME);
-    return remove(p) == 0 ? 0 : fail(r, "cannot remove the journal");
+    return remove(p) == 0 ? 0 : fail(r, "Could not remove the recovery file.");
 }
 
 static int batch_commit(Run *r)
@@ -403,14 +403,14 @@ static int batch_commit(Run *r)
     path_of(p, sizeof(p), r->dir, JRN_NAME);
     FILE *f = fopen(p, "wb");
     if (!f) {
-        return fail(r, "cannot write the journal");
+        return fail(r, "Could not save the recovery file.");
     }
     bool ok = fwrite(&h, sizeof(h), 1, f) == 1 &&
               fwrite(r->rec, sizeof(Rec), r->nrec, f) == r->nrec &&
               fwrite(r->blob, 1, r->blobs, f) == r->blobs;
     if (!sync_close(f) || !ok) {
         remove(p);
-        return fail(r, "cannot write the journal (is the card full?)");
+        return fail(r, "Could not save the recovery file. Check the free space on the SD card.");
     }
     int rc = jrn_apply(r, r->rec, r->nrec, r->blob);
     r->nrec = r->blobs = 0;
@@ -438,10 +438,10 @@ static int jrn_replay(Run *r)
     }
     fclose(f);
     if (!ok || sum != h.blobs) {
-        return remove(p) == 0 ? 0 : fail(r, "cannot remove a broken journal");
+        return remove(p) == 0 ? 0 : fail(r, "Could not remove the damaged recovery file.");
     }
     if (h.image != r->io->size) {
-        return fail(r, "the journal is another image's");
+        return fail(r, "The recovery file belongs to a different game image.");
     }
     return jrn_apply(r, r->rec, h.n, r->blob);
 }
@@ -455,7 +455,7 @@ static int batch_add(Run *r, const File *f, uint32_t p0, uint32_t p1, const uint
         }
     }
     if (n > BATCH_BYTES) {
-        return fail(r, "a texture file is too large");
+        return fail(r, "A texture file is too large to process.");
     }
     r->rec[r->nrec++] = (Rec){f->fe, n, p0, p1, f->off};
     memcpy(r->blob + r->blobs, b, n);
@@ -651,7 +651,7 @@ static int marker_write(Run *r, uint32_t size, const uint32_t fe[2])
     path_of(p, sizeof(p), r->dir, DONE_NAME);
     FILE *f = fopen(p, "wb");
     if (!f) {
-        return fail(r, "cannot write the marker");
+        return fail(r, "Could not save the compression status.");
     }
     fprintf(f, "1 %u %llu", size, (unsigned long long)r->io->size);
     for (int i = 0; i < 2; i++) {
@@ -660,7 +660,7 @@ static int marker_write(Run *r, uint32_t size, const uint32_t fe[2])
     }
     fprintf(f, "\n");
     if (!sync_close(f)) {
-        return fail(r, "cannot write the marker");
+        return fail(r, "Could not save the compression status.");
     }
     path_of(p, sizeof(p), r->dir, LIST_NAME);
     remove(p);
@@ -705,7 +705,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
     int rc = O2N_DIET_ERROR;
     memset(st, 0, sizeof(*st));
     if (io->size < sizeof(h) || io->read(io->ctx, 0, h, sizeof(h)) || rd64(h) != 0x50) {
-        return fail(&r, "the game's data is not a RomFS image");
+        return fail(&r, "The game files do not form a valid RomFS image.");
     }
     r.ft_at = rd64(h + 0x38);
     r.ft_n = rd64(h + 0x40);
@@ -719,7 +719,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
     cc = ZSTD_createCCtx();
     dc = ZSTD_createDCtx();
     if (!r.dt || !r.ft || !r.win || !r.rec || !r.blob || !cc || !dc) {
-        fail(&r, "not enough memory, or the game's data cannot be read");
+        fail(&r, "Could not load the game files. Check the files and available memory.");
         goto out;
     }
     if (jrn_replay(&r)) {
@@ -733,7 +733,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
         uint64_t off = rd64(r.ft + e + 8), sz = rd64(r.ft + e + 0x10);
         const uint8_t *s = r.ft + e + 0x20;
         if (len > r.ft_n - e - 0x20) {
-            fail(&r, "the game's file table is damaged");
+            fail(&r, "The file table for this game is damaged.");
             goto out;
         }
         bool in = r.data <= io->size && off <= io->size - r.data && sz <= io->size - r.data - off;
@@ -745,7 +745,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
                 nmax = nmax ? nmax * 2 : 4096;
                 File *g = realloc(fs, nmax * sizeof(*fs));
                 if (!g) {
-                    fail(&r, "not enough memory");
+                    fail(&r, "There is not enough memory to continue.");
                     goto out;
                 }
                 fs = g;
@@ -756,7 +756,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
         e += 0x20 + ((len + 3ull) & ~3ull);
     }
     if (!n) {
-        fail(&r, "the game's data holds no textures");
+        fail(&r, "No textures were found in the game files.");
         goto out;
     }
     qsort(fs, n, sizeof(*fs), file_cmp);
@@ -770,7 +770,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
         st->files++;
         const uint8_t *z = image_bytes(&r, fs[i].off, fs[i].size);
         if (!z) {
-            fail(&r, "the game's data cannot be read");
+            fail(&r, "Could not read the game files.");
             goto out;
         }
         unsigned long long pn = ZSTD_getFrameContentSize(z, fs[i].size);
@@ -790,7 +790,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
             back = malloc(cap);
             packed = malloc(ZSTD_compressBound(cap));
             if (!plain || !back || !packed) {
-                fail(&r, "not enough memory");
+                fail(&r, "There is not enough memory to continue.");
                 goto out;
             }
         }
@@ -836,7 +836,7 @@ int o2n_diet_run(const O2nDietIo *io, const char *dir, uint32_t size, O2nDietPro
     ZSTD_freeCCtx(cc);
     cc = ZSTD_createCCtx();
     if (!cc) {
-        fail(&r, "not enough memory");
+        fail(&r, "There is not enough memory to continue.");
         goto out;
     }
     if ((table.fe != NONE && table_lower(&r, &table, cc, dc, st)) ||
@@ -961,7 +961,7 @@ int o2n_diet_lights(const O2nDietIo *io, const char *dir, uint32_t *changed, uin
     int rc = O2N_DIET_ERROR;
     *changed = *left = 0;
     if (io->size < sizeof(h) || io->read(io->ctx, 0, h, sizeof(h)) || rd64(h) != 0x50) {
-        return fail(&r, "the game's data is not a RomFS image");
+        return fail(&r, "The game files do not form a valid RomFS image.");
     }
     char list[512];
     path_of(list, sizeof(list), dir, LIST_NAME);
@@ -981,7 +981,7 @@ int o2n_diet_lights(const O2nDietIo *io, const char *dir, uint32_t *changed, uin
     cc = ZSTD_createCCtx();
     dc = ZSTD_createDCtx();
     if (!r.dt || !r.ft || !r.rec || !r.blob || !cc || !dc) {
-        fail(&r, "not enough memory, or the game's data cannot be read");
+        fail(&r, "Could not load the game files. Check the files and available memory.");
         goto out;
     }
     if (jrn_replay(&r)) {
@@ -994,7 +994,7 @@ int o2n_diet_lights(const O2nDietIo *io, const char *dir, uint32_t *changed, uin
             const uint64_t off = rd64(r.ft + e + 8), sz = rd64(r.ft + e + 0x10);
             const uint8_t *s = r.ft + e + 0x20;
             if (len > r.ft_n - e - 0x20) {
-                fail(&r, "the game's file table is damaged");
+                fail(&r, "The file table for this game is damaged.");
                 goto out;
             }
             const File f = {(uint32_t)e, (uint32_t)sz, r.data + off};
