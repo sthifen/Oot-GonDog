@@ -62,7 +62,7 @@ CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 CXXFLAGS	:= $(CFLAGS) -std=gnu++20 -Wno-deprecated-enum-enum-conversion
 
 ASFLAGS	:=	-g $(ARCH) -Wa,-I$(TOPDIR)/data
-LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,--wrap=fatalThrow
 
 # mbedtls propio (con CMAC) para hactool; curl usa el SSL del sistema.
 # El motor de los shaders rapidos: lo arma motor/hacer.sh

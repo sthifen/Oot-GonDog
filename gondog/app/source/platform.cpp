@@ -10,6 +10,8 @@
 #include <EGL/eglext.h>
 #include <switch.h>
 
+#include <cstdio>
+#include "core.hpp"
 #include "gl.hpp"
 #else
 #include <SDL2/SDL.h>
@@ -97,6 +99,18 @@ bool init(std::string& err) {
     eglSwapInterval(g_dpy, 1);
     gladLoadGL();
     return true;
+}
+
+// Si la ventana de dibujo se pierde, la biblioteca gráfica llama a fatalThrow, y eso tumba la consola entera.
+// El enlazador trae esas llamadas aquí (Makefile, --wrap): se anota el motivo y se cierra solo la app.
+extern "C" void __wrap_fatalThrow(Result r) {
+    char t[160];
+    NWindow* w = nwindowGetDefault();
+    snprintf(t, sizeof(t), "pantalla perdida: %04d-%04d, ventana %d, foco %d, modo %d", 2000 + R_MODULE(r), R_DESCRIPTION(r), w ? nwindowIsValid(w) : -1,
+             (int)appletGetFocusState(), (int)appletGetOperationMode());
+    core::trace(t);
+    svcExitProcess();
+    __builtin_unreachable();
 }
 
 static bool g_reboot = false;
