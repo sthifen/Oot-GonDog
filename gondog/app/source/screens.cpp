@@ -12,6 +12,7 @@
 
 #include "app.hpp"
 #include "core.hpp"
+#include "cover.hpp"
 #include "icons.hpp"
 #include "lan.hpp"
 #include "logo.inc"
@@ -25,7 +26,7 @@ using ui::T;
 namespace {
 constexpr float DT = 1 / 60.f;
 constexpr float CX = 328, CW = 920, TOP = 116, BOT = 628; // área de la derecha
-enum Section { Versions, Character, Mods, Reports, Github, UpdateApp };
+enum Section { Versions, Character, Cover, Mods, Reports, Github, UpdateApp };
 
 // Una fila de Versiones: un release, o una versión sin publicar que está instalada o guardada.
 struct Version {
@@ -261,8 +262,16 @@ struct Home : Screen {
     std::string rep_url, rep_err;
     rd::Tex rep_qr;
     int rep_at = 0;
+    // Portada
+    struct Art { std::string id, name; core::Bytes img; rd::Tex tex; };
+    std::vector<Art> arts;
+    std::string art_now;
+    int art = 0;
+    float art_scroll = 0;
+    bool arts_ready = false;
 
     ~Home() override {
+        for (auto& a : arts) rd::destroy(a.tex);
         close_box();
         report::stop();
         rd::destroy(rep_qr);
@@ -373,6 +382,7 @@ struct Home : Screen {
                     app::set_busy_msg(s);
                 }, *err);
                 app::set_cancelable(false);
+                cover::keep();
                 load_local(*m);
             },
             [=, this] {
@@ -521,8 +531,63 @@ struct Home : Screen {
             if (g.ver.empty()) refresh();
             else if (!version_button(p).empty()) install(g.ver[ver]);
         } else if (sec == Character && !job && !prepare_button().empty()) prepare();
+        else if (sec == Cover) cover_press();
         else if (sec == Reports) report_press();
         else if (sec == UpdateApp) update_app();
+    }
+
+    // ── Portada ──
+    static constexpr int AC = 5; // por fila
+    static constexpr float AS = 144, AGX = 28, AGY = 46, AX = CX + 44, AY = TOP + 30, AB = BOT - 62;
+    float art_x(int i) const { return AX + (i % AC) * (AS + AGX); }
+    float art_y(int i) const { return AY + (i / AC) * (AS + AGY) - art_scroll; }
+    void load_arts() {
+        auto v = std::make_shared<std::vector<cover::Item>>();
+        app::run_busy(tr_ui("Buscando portadas…", "Looking for covers…"), [=](const std::atomic<bool>&) { app::set_cancelable(false); *v = cover::list(); }, [=, this] {
+            for (auto& a : arts) rd::destroy(a.tex);
+            arts.clear();
+            for (auto& i : *v) arts.push_back({i.id, i.name, i.img, i.img.empty() ? rd::Tex{} : decode(i.img.data(), i.img.size())});
+            art_now = cover::current();
+            art = 0;
+            for (size_t i = 0; i < arts.size(); i++) if (arts[i].id == art_now) art = i;
+        });
+    }
+    void cover_press() {
+        if (art >= (int)arts.size()) return;
+        if (!g.st.installed) { app::toast(tr_ui("Primero instala el juego desde Versiones", "Install the game from Versions first")); return; }
+        if (arts[art].id == art_now) { app::toast(tr_ui("Es la que tienes puesta", "That’s the one in use")); return; }
+        auto err = std::make_shared<std::string>();
+        auto it = std::make_shared<cover::Item>(cover::Item{arts[art].id, arts[art].name, arts[art].img});
+        app::run_busy(tr_ui("Poniendo la portada…", "Setting the cover…"), [=](const std::atomic<bool>&) { app::set_cancelable(false); cover::apply(*it, *err); }, [=, this] {
+            if (!err->empty()) { app::dialog(tr_ui("No se pudo", "Something went wrong"), *err); return; }
+            art_now = it->id;
+            app::toast(it->id.empty() ? tr_ui("Listo: Zelda queda sin portada", "Done: Zelda has no cover now") : tr_ui("Portada puesta. Si en el HOME sigue la de antes, reinicia la consola.", "Cover set. If HOME still shows the old one, restart the console."));
+        });
+    }
+    void covers() {
+        heading(tr_ui("Portada", "Cover"), tr_ui("El ícono de Zelda en el menú HOME.", "Zelda’s icon on the HOME Menu."));
+        ui::panel(CX, TOP, CW, BOT - TOP, 24);
+        rd::clip_push(CX + 6, TOP + 14, CW - 12, AB - TOP - 14);
+        for (int i = 0; i < (int)arts.size(); i++) {
+            const float x = art_x(i), y = art_y(i);
+            if (y > AB || y + AS + AGY < TOP) continue;
+            const bool on = arts[i].id == art_now;
+            if (arts[i].tex) rd::image(arts[i].tex, x, y, AS, AS, 14);
+            else {
+                rd::rect(x, y, AS, AS, 14, T.field);
+                rd::line(x + 52, y + 52, x + AS - 52, y + AS - 52, 5, T.sub);
+                rd::line(x + AS - 52, y + 52, x + 52, y + AS - 52, 5, T.sub);
+            }
+            if (on) {
+                rd::circle(x + AS - 20, y + 20, 14, T.accent);
+                ui::icon(UG_CHECK, x + AS - 20, y + 20, 19, T.on_accent);
+            }
+            rd::text(arts[i].name, x + AS / 2, y + AS + 10, 18, T.text, rd::Center, AS + 14, i == art);
+        }
+        if (!arts.empty()) focus.to(art_x(art) - 4, art_y(art) - 4, AS + 8, AS + 8, 17, DT);
+        if (in_content && !arts.empty()) focus.draw();
+        rd::clip_pop();
+        rd::text(std::string(tr_ui("¿Quieres otra? Copia tu JPG o PNG a la SD, en ", "Want another? Copy your JPG or PNG to the SD card, in ")) + cover::kFolder, CX + CW / 2, BOT - 44, 18, T.sub, rd::Center, CW - 60);
     }
 
     // ── Reportar ──
@@ -641,15 +706,15 @@ struct Home : Screen {
         if (!in_content && (sec == Github || sec == Mods)) return {{"+", tr_ui("Salir", "Exit")}};
         if (!in_content) return {{"+", tr_ui("Salir", "Exit")}, {"A", sec == UpdateApp ? tr_ui("Actualizar", "Update") : tr_ui("Entrar", "Open")}};
         bool p;
-        std::string l = sec == Versions ? version_button(p) : sec == Character ? prepare_button() : sec == Reports ? (rep_at < 8 ? tr_ui("Elegir", "Select") : rep_at == 8 ? tr_ui("Escribir", "Type") : tr_ui("Crear", "Create report")) : "";
+        std::string l = sec == Versions ? version_button(p) : sec == Character ? prepare_button() : sec == Cover ? tr_ui("Poner", "Use") : sec == Reports ? (rep_at < 8 ? tr_ui("Elegir", "Select") : rep_at == 8 ? tr_ui("Escribir", "Type") : tr_ui("Crear", "Create report")) : "";
         Hints h{{"B", tr_ui("Menú", "Menu")}};
         if (sec == Versions && max_scroll > 1) h.push_back({"R", tr_ui("Leer más", "Read more")});
         if (sec == Character && can_swap()) h.push_back({"X", g.fast.state == rapidos::Other ? tr_ui("Usar los de GonDog", "Use GonDog’s") : tr_ui("Volver a mis shaders", "Restore my shaders")});
         if (!l.empty()) h.push_back({"A", l});
         return h;
     }
-    int items() const { return new_app() ? 6 : 5; }
-    static float item_y(int i) { return i == UpdateApp ? 486 : 170 + i * 62.f; }
+    int items() const { return new_app() ? 7 : 6; }
+    static float item_y(int i) { return 168 + i * 56.f; }
     static constexpr float LX = CX, LW = 268, LH = 74, DX = CX + LW + 20, DW = CW - LW - 20;
     static float row_y(int i) { return TOP + i * (LH + 10); }
     static constexpr float BH = 54;
@@ -693,6 +758,7 @@ struct Home : Screen {
             return;
         }
         if (sec == Github) people.load();
+        if (sec == Cover && !arts_ready) { arts_ready = true; load_arts(); return; }
         if (in.down & B_PLUS) { app::quit(); return; }
         int n = g.ver.size();
         if (!in_content) {
@@ -704,9 +770,16 @@ struct Home : Screen {
                 return;
             }
         } else {
-            bool inside = sec == Reports && !(rep_at == 0 || rep_at == 3 || rep_at == 6 || rep_at > 7);
+            bool inside = (sec == Reports && !(rep_at == 0 || rep_at == 3 || rep_at == 6 || rep_at > 7)) || (sec == Cover && art % AC);
             if ((in.down & B_B) || ((in.down & B_LEFT) && !inside)) { in_content = false; return; }
             if (sec == Reports) report_input(in);
+            if (sec == Cover && !arts.empty()) {
+                const int last = (int)arts.size() - 1;
+                if ((in.rep & B_LEFT) && art % AC) art--;
+                if ((in.rep & B_RIGHT) && art % AC < AC - 1 && art < last) art++;
+                if ((in.rep & B_UP) && art >= AC) art -= AC;
+                if ((in.rep & B_DOWN) && art / AC < last / AC) art = std::min(last, art + AC);
+            }
             if (sec == Versions && n) {
                 int o = ver;
                 if (in.rep & B_DOWN) ver = std::min(n - 1, ver + 1);
@@ -715,6 +788,10 @@ struct Home : Screen {
             }
             if (in.down & B_A) { press(); return; }
             if (sec == Character && (in.down & B_X) && can_swap()) { swap_shaders(); return; }
+        }
+        if (sec == Cover && !arts.empty()) {
+            const float top = (art / AC) * (AS + AGY), page = AB - AY;
+            art_scroll = ui::approach(art_scroll, std::max(0.f, std::clamp(art_scroll, top + AS + AGY - page, top)), 14, in.dt);
         }
         if (sec == Versions) {
             scroll -= in.ry * 700 * in.dt;
@@ -736,6 +813,11 @@ struct Home : Screen {
             if (sec == Versions)
                 for (int i = 0; i < n; i++)
                     if (ui::hit(in, LX, row_y(i) - list_scroll, LW, LH)) { ver = i; scroll = 0; in_content = true; return; }
+            if (sec == Cover) {
+                for (int i = 0; i < (int)arts.size(); i++)
+                    if (in.ty > TOP && in.ty < AB && ui::hit(in, art_x(i), art_y(i), AS, AS)) { art = i; in_content = true; cover_press(); return; }
+                return;
+            }
             if (sec == Reports) {
                 for (int i = 0; i < 10; i++) {
                     Box b = rep_box(i);
@@ -783,8 +865,8 @@ struct Home : Screen {
         rd::text(gd_mode == GD_AUTO ? tr_ui("X   Auto (Español)", "X   Auto (English)") : tr_ui("X   Español", "X   English"), 160, 129, 19, T.accent, rd::Center, 222, true);
         pill.step(item_y(sec), DT);
         ui::bar(40, pill.x, 240, 54, in_content ? 0.45f : 1);
-        const char* names[] = {tr_ui("Versiones", "Versions"), tr_ui("Preparar", "Prepare"), "Mods", tr_ui("Reportar", "Report"), "GitHub", tr_ui("Actualizar app", "Update app")};
-        const int icons[] = {UG_GRID, UG_SPARK, UG_USER, UG_NEWS, UG_USERS, UG_SPARK};
+        const char* names[] = {tr_ui("Versiones", "Versions"), tr_ui("Preparar", "Prepare"), tr_ui("Portada", "Cover"), "Mods", tr_ui("Reportar", "Report"), "GitHub", tr_ui("Actualizar app", "Update app")};
+        const int icons[] = {UG_GRID, UG_SPARK, UG_PHOTO, UG_USER, UG_NEWS, UG_USERS, UG_SPARK};
         for (int i = 0; i < items(); i++) {
             float y = item_y(i);
             ui::icon(icons[i], 68, y + 27, 28, i == sec ? T.text : T.sub);
@@ -1071,6 +1153,7 @@ struct Home : Screen {
     void draw(float) override {
         sidebar();
         if (sec == Character) character();
+        else if (sec == Cover) covers();
         else if (sec == Mods) mods_soon();
         else if (sec == Reports) reports();
         else if (sec == Github) github();

@@ -19,3 +19,5 @@ g++ $F test/mods_check.cpp source/core.cpp source/title_pc.cpp source/diet.cpp s
   $(pkg-config --cflags --libs libzstd libcrypto zlib) -lpthread -o build-pc/mods_check || exit 1
 g++ $F test/fit_check.cpp source/files.cpp source/core.cpp source/title_pc.cpp source/diet.cpp source/mods.cpp source/fres.cpp source/net.cpp source/rapidos.cpp build-pc/texdiet.o $M \
   $(pkg-config --cflags --libs libzstd libcrypto zlib) -lpthread -o build-pc/fit_check
+g++ $F test/cover_check.cpp source/cover.cpp source/core.cpp source/title_pc.cpp source/diet.cpp source/mods.cpp source/fres.cpp source/net.cpp build-pc/texdiet.o \
+  $(pkg-config --cflags --libs libzstd libcrypto zlib) -lpthread -o build-pc/cover_check || exit 1
