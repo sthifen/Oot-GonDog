@@ -1,7 +1,7 @@
 [
  {
   "tag_name": "prueba202",
-  "name": "Prueba 202 (Aventura y GonDog 1.4.0, también para PC; instala esta)",
+  "name": "Prueba 202 (Aventura y GonDog 1.4.1, también para PC; instala esta)",
   "published_at": "2027-01-01T15:51:56Z",
   "body": "**Instala esta. Sustituye a todas las anteriores.** Calidad nueva que se ajusta sola, menú más ordenado, modo mínimo y GonDog hace todo lo demás.\n\n## Empieza por Aventura, la recomendada\n- **Aventura** mira en qué zona estás y ajusta la imagen sola: bajo el agua y en interiores se ve mejor, y en los campos grandes cuida los FPS. En nuestra consola, en la mano, 26 a 29 FPS.\n- Si instalas el juego por primera vez, ya empieza con ella. Si ya lo tenías, pulsa **+ y − a la vez** y elígela arriba, en Calidad.\n\n## Qué hay de nuevo\n- **Seis calidades en orden:** Mínimo, Rendimiento, Medio, Aventura, Extremo y Tele. Debajo dice lo que da cada una.\n- **Ajustes finos:** están cerrados para no estorbar. Ábrelos si quieres cambiar cada cosa por separado.\n- **Mínimo:** la imagen más pequeña y casi sin plantas, para quien solo quiere velocidad.\n- **Niebla, Hojas y pasto, y Objetos Portátil:** opciones nuevas para quitar lo que en la pantalla pequeña no se nota.\n- **Casas y sombras que desaparecían en los bordes de la pantalla:** ya no.\n- **Arreglado:** hojas y arbustos que tiemblan, plantas negras, Link oscuro y puntos blancos en columnas.\n- **Más memoria para el juego:** unos 300 MiB. En nuestra consola, Rendimiento pasó de 19–21 a 26–29 FPS.\n- **Menos tirones:** el juego lee antes lo que va a necesitar y la memoria se limpia en ratos tranquilos.\n\n## Shaders rápidos sin usar la PC\n- Abre GonDog, entra a **Preparar** y pulsa **Preparar todo**. Hace los shaders con tu copia del juego, en la propia consola. Déjala enchufada.\n- Van en dos partes. La primera tarda alrededor de hora y media y con ella **ya puedes jugar**. La otra, más o menos lo mismo, es de lugares a los que casi no se entra.\n- Pausas con B cuando quieras y sigues otro día donde quedó. Esas horas son un cálculo, no lo hemos medido completo en la consola.\n- **¿Ya los tenías de una versión anterior?** Aprovecha los que siguen igual y hace solo los demás.\n\n## Nuevo: GonDog para PC, más rápido\n- La misma app para **Windows** (`GonDog-Windows.exe`) y **Linux** (`GonDog-Linux-x86_64.AppImage`). El trabajo lo hace tu computadora, en menos de una hora en la nuestra, y lo pasa a la Switch por el cable.\n- En la Switch, con Zelda cerrado, abre **DBI** (no con el icono de Zelda) y elige **Run MTP responder**. Conecta el cable y abre GonDog en la PC: la encuentra sola.\n- Sin cable: mete la tarjeta SD en la PC y elígela al abrir.\n- La de Windows es nueva y no la hemos probado en un Windows real. Si falla, repórtalo.\n\n## OJO: sube los relojes sola\n- Mientras juegas pone la CPU a 1785 MHz, y la GPU a 614 en la mano o 921 en el dock. Gasta más batería y calienta más.\n- Para quitarlo, borra las líneas cpu_mhz, gpu_mhz y gpu_mhz_docked de game.ini.\n\n## Instalar con GonDog (lo más fácil)\n1. Copia `gondog.nro` a `switch/gondog/` de la SD, o acepta la actualización si ya tienes la app.\n2. Ábrelo desde el menú homebrew, con internet y con Zelda cerrado.\n3. Entra a **Preparar** y pulsa **Preparar todo**. Instala esta versión y hace lo demás.\n\n## Instalar a mano\n1. Instala `oot-prueba202.nsp` encima del que tienes. **Hazlo primero:** con el NSP viejo, el `game.ini` nuevo no abre.\n2. Copia `game.ini` y `settings.ini` a `switch/ounce2nx/games/oot-test/`, reemplazando los que hay.\n3. Abre el juego.\n\nNecesitas tener ya el juego funcionando con tu propia copia. Aquí no se incluye.\n\n## Problemas conocidos\n- En algunos suelos se ven rayas negras delgadas.\n- Al entrar a una zona nueva hay tirones los primeros segundos.\n- El menú de + y − está solo en español por ahora.\n- Extremo es muy pesada: 15 a 20 FPS.\n- No tengas Swiscord (Discord) abierto mientras juegas: la consola de prueba se colgó dos veces con él.\n\nSi algo va mal con la 202, vuelve a la 130 desde **Versiones**. Y si falla algo, abre GonDog antes de volver a jugar y entra a **Reportar**.\n",
   "draft": false,
@@ -16,9 +16,9 @@
    },
    {
     "name": "GonDog-Linux-x86_64.AppImage",
-    "size": 14797304,
-    "digest": "sha256:464c057fccb56bab4737cc9371db1f82a00fb04d1e5d0f0d9ae0de01916936d0",
-    "updated_at": "2027-01-01T15:51:27Z",
+    "size": 14801400,
+    "digest": "sha256:4f06d6561902eacb8b1cd121fafe466c3a3b3f92efa2ddf7338461dc92db71cc",
+    "updated_at": "2027-01-01T18:35:57Z",
     "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba202/GonDog-Linux-x86_64.AppImage"
    },
    {
@@ -30,16 +30,16 @@
    },
    {
     "name": "GonDog-Windows.exe",
-    "size": 26141184,
-    "digest": "sha256:a507910087ff5b155a926a8b468f9eb0f9ada0e16dff18d14006104fd9dac933",
-    "updated_at": "2027-01-01T15:51:30Z",
+    "size": 26145280,
+    "digest": "sha256:2bb4031e482e28a2b849f90ad6f2a94d13532fc60e612c758f92a8e691b5a1ee",
+    "updated_at": "2027-01-01T18:35:59Z",
     "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba202/GonDog-Windows.exe"
    },
    {
     "name": "gondog.nro",
-    "size": 41272304,
-    "digest": "sha256:e6d2641967cf542ca08688250f87546f2ab8954fe00dda0a6f34bb435ed7cb5c",
-    "updated_at": "2027-01-01T15:51:34Z",
+    "size": 41276400,
+    "digest": "sha256:c1a81f4a689fcf66dbe3766d4120b21345a4655dc36c2d55ade2c8e2a5c38f54",
+    "updated_at": "2027-01-01T18:36:00Z",
     "browser_download_url": "https://github.com/sthifen/Oot-GonDog/releases/download/prueba202/gondog.nro"
    },
    {
