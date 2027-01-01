@@ -15,6 +15,9 @@ Un juego hecho para una consola con unas 4 veces más gráficos y el triple de R
 > [!IMPORTANT]
 > Es un experimento, no una copia fiel. Se recortan vegetación, sombras y niebla, y hay bajones al cargar zonas. Necesitas **tu propia copia del juego** y tus propios shaders: aquí no hay ninguno.
 
+> [!TIP]
+> **¿Tienes PC?** Usa [GonDog para PC](#gondog-para-pc-más-rápido): es lo más rápido, menos de una hora en la nuestra. **¿Solo la consola?** También puedes, con [GonDog](#instalar) en la Switch, pero tarda unas horas.
+
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
 ## Cómo va
@@ -32,6 +35,58 @@ Medido con las texturas comprimidas y con todos los shaders rápidos, que son lo
 
 > [!WARNING]
 > **El juego sube los relojes solo mientras juegas:** CPU a 1785 MHz, y GPU a 614 en la mano o 921 en el dock. Gasta más batería y calienta más. Para quitarlo, borra las líneas `cpu_mhz`, `gpu_mhz` y `gpu_mhz_docked` de `game.ini`.
+
+<p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
+
+## Novedades de la 202
+
+Todo lo que cambió desde la 130, la anterior.
+
+### Bugs arreglados
+
+- **Hojas, arbustos y lianas que temblaban,** de cerca y de lejos.
+- **Casas y sombras que desaparecían** en los bordes de la pantalla.
+- **Plantas negras, Link casi negro y mundo blanco** con el Suelo nítido: faltaba memoria al cargar.
+- **Puntos blancos y azules en columnas** con las resoluciones Rápida y Automática.
+- **Pinos y setos rotos de cerca,** como un triángulo. Necesita un paso más: en **Mods** de GonDog, con la carpeta `romfs` de tu copia.
+- **GonDog dejaba la consola en negro** si internet no respondía.
+- **Zelda no abría después de copiar los archivos 3 y 4 a la SD.** GonDog lo arregla con **Reparar**.
+- **GonDog se quedaba en 100 %** al aligerar el juego.
+
+Hecho, pero sin comprobar jugando: los cuadros de los Poes del Templo del Bosque, que bajaban los FPS, y un cierre al cargar la partida con la memoria llena.
+
+**Siguen pendientes:** rayas negras delgadas en algunos suelos y tirones al entrar a una zona nueva.
+
+### Mejoras de rendimiento
+
+Medidas en nuestra consola, en la mano y sin cargador. Salen de partidas distintas, así que no se suman.
+
+- **Unos 300 MiB más de memoria para el juego.** GonDog no preparaba un archivo que la libera. Rendimiento pasó de 19–21 a 26–29 FPS.
+- **Todos los shaders rápidos:** GonDog hace unos 43 000; antes eran unos 12 400. Dibujar cada grupo de hojas cuesta un 18 % menos.
+- **Arbustos lejanos más ligeros:** en una vista pesada del Bosque Kokiri, de 48 a 44 ms por cuadro con «Plantas lejanas» en Mínimas.
+- **Lo que queda tapado se descarta antes:** 1,75 ms menos por cuadro en Extremo.
+- **El trabajo de gráficos usa otro núcleo:** 1 ms menos por cuadro y un tercio menos de cuadros lentos.
+- **Pausas de memoria más cortas:** 12 % menos de cuadros lentos.
+- **Menos tirones por la tarjeta SD:** de unos 6 a unos 3 por minuto. Fueron zonas distintas, es orientativo.
+- **Compresor de memoria de 2 a 4 veces más rápido,** medido en PC.
+
+### Agregados
+
+En el juego:
+
+- **Aventura,** la calidad que se ajusta sola en cada zona.
+- **Mínimo,** para quien solo quiere velocidad.
+- **Ajustes finos,** cerrados para no estorbar. Cada opción dice para qué sirve y cuánto costó el último cambio.
+- **Opciones nuevas:** Niebla, Hojas y pasto, y Objetos Portátil.
+- **Hasta 16 mods a la vez,** antes 8.
+
+En GonDog 1.4:
+
+- **Shaders rápidos en la propia consola,** sin PC.
+- **[GonDog para PC](#gondog-para-pc-más-rápido),** para Windows y Linux.
+- **13 mods con foto y un botón,** y también los tuyos, desde el celular o la PC.
+- **Portada** de Zelda en el menú HOME, a tu gusto.
+- **En español e inglés.** El menú de dentro del juego sigue solo en español.
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
@@ -70,6 +125,8 @@ Medido con las texturas comprimidas y con todos los shaders rápidos, que son lo
 2. Entra a **Preparar** y pulsa **Preparar todo**. La primera parte tarda alrededor de hora y media, y con ella ya puedes jugar.
 3. Sigue sola con los demás, más o menos lo mismo: son de lugares a los que casi no se entra. Pausa con **B** cuando quieras y otro día sigue donde quedó.
 
+Esas horas son un cálculo: todavía no lo hemos medido completo en la consola.
+
 **¿Más rápido?** Con [GonDog para PC](#gondog-para-pc-más-rápido) los hace tu computadora en menos de una hora y los pasa a la Switch por el cable.
 
 Son los mismos que usamos nosotros, comprobados uno por uno. **Si los hiciste con una versión anterior o con el programa de PC,** GonDog hace solo los que cambiaron.
@@ -105,6 +162,7 @@ La misma app, para Windows y Linux. Hace el trabajo con tu computadora y lo pasa
 - Hacen falta 20 GB libres en la PC mientras aligera el juego; al terminar se borran. Con la tarjeta metida en la PC, no.
 - La **portada** se cambia desde la consola.
 - Windows puede avisar que no conoce el programa: **Más información** y **Ejecutar de todas formas**.
+- **La versión de Windows es nueva** y todavía no la hemos probado en un Windows real. Si falla, [avísanos](../../issues/new).
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
@@ -156,7 +214,7 @@ Las medidas salen de pruebas distintas, así que no se suman. Lo que se probó, 
 
 ## Créditos y licencias
 
-[traumzip](https://github.com/traumzip/Ounce2NX) creó Ounce2NX. [arthur-moebios](https://github.com/arthur-moebios/Ounce2NX) hizo el port de Zelda en el que nos basamos, y [WhiteCoreWebUI](https://github.com/WhiteCoreWebUI/Ounce2NX) lo continúa. La lista completa está en [OUNCE2NX.md](OUNCE2NX.md#credits).
+[traumzip](https://github.com/traumzip/Ounce2NX) creó Ounce2NX. [arthur-moebios](https://github.com/arthur-moebios/Ounce2NX) hizo el port de Zelda en el que nos basamos, y [WhiteCoreWebUI](https://github.com/WhiteCoreWebUI/Ounce2NX) lo continúa. [SkeletonsAreReal](https://github.com/SkeletonsAreReal) tradujo GonDog al inglés. Los mods son de sus autores, en GameBanana. La lista completa está en [OUNCE2NX.md](OUNCE2NX.md#credits).
 
 El código es MIT, salvo la app GonDog (`gondog/app`), que es GPL-3.0.
 
