@@ -271,6 +271,37 @@ def check_dump(path, prof):
             (o2n_profile.wrong_update(prof["version"]), bad))
 
 
+def title_icon_path(folder, icon):
+    if folder == "oot-test" and not icon:
+        return os.path.join(REPO, "gondog", "app", "icon.jpg")
+    return icon
+
+
+def gondog_version():
+    """Prefer the release being packed. Source archives lack Git metadata."""
+    tag = os.environ.get("GONDOG_RELEASE_TAG")
+    if tag is None:
+        ref = os.environ.get("GITHUB_REF_NAME", "")
+        if re.fullmatch(r"prueba[0-9]+", ref):
+            tag = ref
+        elif os.path.isdir(os.path.join(REPO, ".git")) and shutil.which("git"):
+            tag = subprocess.run(
+                ["git", "describe", "--tags", "--exact-match", "--match", "prueba[0-9]*"],
+                cwd=REPO, capture_output=True, text=True).stdout.strip()
+        if not tag:
+            root = os.path.join(REPO, "gondog", "sthifen")
+            builds = [int(d[6:]) for d in os.listdir(root)
+                      if re.fullmatch(r"prueba[0-9]+", d)
+                      and all(os.path.isfile(os.path.join(root, d, f))
+                              for f in ("game.ini", "settings.ini"))]
+            if not builds:
+                die("set GONDOG_RELEASE_TAG to the release being packed")
+            tag = "prueba%d" % max(builds)
+    if not re.fullmatch(r"prueba[0-9]{1,9}", tag):
+        die("expected a GonDog release tag like prueba130")
+    return "Build %d" % int(tag[6:])
+
+
 def runtime_version():
     m = re.search(r'O2N_VERSION\s+"([^"]+)"',
                   open(os.path.join(REPO, "include", "o2n", "version.h")).read())
@@ -483,13 +514,14 @@ def cmd_pack(args):
     runtime = sha256_of(os.path.join(work, "exefs", "main"))  # the copy it holds
 
     author = prof.get("author") or "Ounce2NX"
-    dver = prof.get("display_version") or runtime_version()
+    gondog = prof["folder"] == "oot-test"
+    dver = prof.get("display_version") or (gondog_version() if gondog else runtime_version())
     nacp = os.path.join(work, "control", "control.nacp")
     run([nacptool, "--create", prof["name"], author, dver, nacp, "--titleid=%016x" % tid])
     save, journal, save_max, journal_max = fix_nacp(nacp, tid, prof)
     print("pack-game: account save data 0x%x bytes, journal 0x%x; the game may grow them "
           "to 0x%x and 0x%x" % (save, journal, save_max, journal_max))
-    icon = prof.get("icon")
+    icon = title_icon_path(prof["folder"], prof.get("icon"))
     if icon:
         if not os.path.isfile(icon):
             die("icon %s not found" % icon)

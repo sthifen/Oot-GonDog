@@ -1094,7 +1094,7 @@ def cmd_state(args):
             stale = record["runtime"] != pack_game.sha256_of(nso)
         else:
             stale = os.path.getmtime(nso) > os.path.getmtime(nsp)
-    icon = info["local"].get("icon", "")
+    icon = pack_game.title_icon_path(info["folder"], info["local"].get("icon", ""))
     icon_stale = ""
     if built and not stale:
         if record is not None:

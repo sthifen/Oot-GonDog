@@ -50,6 +50,13 @@ PATH=$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH make -C app FRONT=game 
 python3 -I scripts/pack-game.py pack games/oot-test     # el NSP; pide tus claves
 ```
 
+Para HOME, el empaquetador usa el icono de GonDog salvo que indiques otro en
+`games/oot-test/local.ini`. La versión visible (p. ej. `Build 130`) se toma de
+la etiqueta `pruebaNNN` de GitHub Actions o del commit actual. Sin etiqueta,
+se usa la carpeta numerada más alta con ambos INI en `gondog/sthifen/`.
+Para empaquetar otra versión, define `GONDOG_RELEASE_TAG=prueba130` con la
+etiqueta correspondiente. Cada cambio requiere generar e instalar el NSP.
+
 ## Probar en consola
 El NSP y los `.ini` van juntos: el cierre se arregla en el NSP, no en el `game.ini`. Para usar un `game-….ini`, renómbralo a `game.ini`.
 Después de jugar, copia `switch/ounce2nx/games/oot-test/logs/last.log` antes de volver a abrir el juego.
