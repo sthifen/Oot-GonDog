@@ -85,6 +85,7 @@ struct Status {
     std::string was, was_tag; // la que puso esta app, si otro programa la cambió
     bool title_data = false;  // el juego entero viene en el título (un solo NSP) y es de ahí de donde lee
     bool only_title = false;  // y no hay otra copia en carpetas: una versión que no sepa leerlo no abriría
+    bool behind = false;      // el programa es anterior a la 202, diga lo que diga game.ini: con ajustes más nuevos que él no abre
     std::string new_pack;     // cuál archivo
     bool new_packs = false;   // shaders hechos con Ounce2NX 0.1.7 o posterior: este port no los lee
     std::string pending;      // respaldo de un cambio que quedó a medias
@@ -93,7 +94,7 @@ Status status();
 extern const char* const kUnknown; // etiqueta de una versión que no está en la lista ni publicada
 // La lista de versiones va dentro de la app: una publicada después no estaría. Se busca entre las de GitHub y se recuerda.
 void recognize(const std::vector<Release>& rel, const std::atomic<bool>& cancel);
-const char* needs_nsp(); // por qué no se cambia de versión con only_title
+const char* needs_nsp(bool behind); // por qué no se cambia de versión con only_title
 void accept_change(); // dejar lo que puso el otro programa y no volver a preguntar
 std::vector<Backup> backups(); // el más nuevo primero
 

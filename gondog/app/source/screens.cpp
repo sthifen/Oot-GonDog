@@ -127,12 +127,13 @@ void list_versions(Model& m) {
 void look(Model& m) {
     core::trace("revisar texturas");
     m.files.clear();
-    if (!m.st.title_data) m.files = files::check(m.st.folder);
+    if (!m.st.title_data || (m.st.only_title && m.st.behind)) m.files = files::check(m.st.folder); // con el NSP único viejo: lo que hace falta para pasarlo a carpetas
     m.diet = m.st.title_data ? diet::InTitle : diet::check(m.st.folder);
     core::trace("revisar personaje");
     m.mods = {};
     if (m.st.title_data) { m.mods.have = title::has_data(2) ? 7 : 0; m.mods.keys = true; }
     else m.mods = mods::check(m.st.folder, m.diet);
+    if (m.st.behind) m.mods.shaders = false; // manda el programa: game.ini pudo copiarse a mano o quedar de otra versión
     core::trace("revisar shaders");
     if (m.st.title_data) m.fast.state = rapidos::Done;
     else {
@@ -523,7 +524,13 @@ struct Home : Screen {
             return;
         }
         if (g.st.only_title) {
-            app::dialog(tr_ui("No se puede cambiar así", "Can’t switch versions"), core::needs_nsp());
+            if (g.st.behind) app::dialog(tr_ui("Hay que pasarlo a carpetas", "It has to move to folders"), core::needs_nsp(true), {tr_ui("Ahora no", "Not now"), tr_ui("Pasarlo a carpetas", "Move to folders")}, [this](int b) {
+                if (b != 1) return;
+                sec = Character;
+                in_content = true;
+                open_box();
+            });
+            else app::dialog(tr_ui("No se puede cambiar así", "Can’t switch versions"), core::needs_nsp(false));
             return;
         }
         if (missing()) { sec = Character; in_content = true; app::toast(tr_ui("Primero faltan archivos de tu juego", "Some of your game files are missing")); return; }
@@ -1686,7 +1693,8 @@ struct Home : Screen {
         } else {
             rd::text(count, x, y, 30, T.text, rd::Left, w, true);
             bool bad = false;
-            std::string why = tr_ui("Son de tu propia copia del juego. Van aquí, con estos nombres:", "They come from your own copy of the game. They go here, with these names:");
+            std::string why = g.st.only_title ? tr_ui("Tu Zelda es un solo NSP viejo. Para actualizarlo, los archivos de tu copia van aquí:", "Your Zelda is an old single NSP. To update it, the files from your copy go here:")
+                                              : tr_ui("Son de tu propia copia del juego. Van aquí, con estos nombres:", "They come from your own copy of the game. They go here, with these names:");
             for (auto& p : v) if (p.state == files::Bad) { why = p.why; bad = true; break; }
             rd::text(why, x, y + 48, 19, bad ? warn() : T.sub, rd::Left, w);
         }

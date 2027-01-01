@@ -26,6 +26,7 @@ const Known kKnown[] = {
 #include "known.inc"
 };
 
+constexpr const char* kZones = "prueba202"; // la primera con las zonas de Aventura: los ajustes y los shaders de ahora son para ella
 constexpr const char* kOneNsp = "un solo NSP"; // en known.inc: lee el juego desde el título
 
 std::string str(const json& j, const char* k) {
@@ -170,7 +171,7 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
            const std::string& label, const std::string& tag, bool edited, const Say& say, std::string& err) {
     Working w;
     Status st = status();
-    if (st.only_title && st.pending.empty()) { err = needs_nsp(); return false; }
+    if (st.only_title && st.pending.empty()) { err = needs_nsp(st.behind); return false; }
     const bool fresh = st.folder.empty(); // la primera vez: todavía no hay ajustes que guardar
     if (fresh && !make_dirs(st.folder = std::string(kGames) + "/oot-test")) { err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card."); return false; }
     if (title::running() == title::Game) { err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return false; }
@@ -208,7 +209,10 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
 }
 } // namespace
 
-const char* needs_nsp() { return tr_ui("Tienes el juego en un solo NSP, y esa versión no sabe leerlo: Zelda dejaría de abrir. Actualízalo con otro NSP.", "Your copy of Zelda is packaged as a single NSP. This build can’t load it. Use an update that includes the full game."); }
+const char* needs_nsp(bool behind) {
+    return behind ? tr_ui("Tu Zelda viene entero en un solo NSP y las versiones nuevas leen el juego desde carpetas. GonDog te pide los archivos de tu copia y luego actualiza. Ocupa unos 20 GB más: si no te caben, borra antes Zelda desde el menú HOME. Tus partidas no se borran.", "Your Zelda is packed in a single NSP, and newer versions read the game from folders. GonDog asks for the files from your own copy and then updates. It takes about 20 GB more: if they don’t fit, delete Zelda from the HOME Menu first. Your saves are kept.")
+                           : tr_ui("Tienes el juego en un solo NSP, y esa versión no sabe leerlo: Zelda dejaría de abrir. Actualízalo con otro NSP.", "Your copy of Zelda is packaged as a single NSP. This build can’t load it. Use an update that includes the full game.");
+}
 
 void trace(const char* step) {
     static bool first = true;
@@ -539,12 +543,16 @@ Status status() {
     json j;
     if (load_json(data("pendiente.json"), j)) s.pending = str(j, "backup");
     if (!s.installed) { s.label = "Sin instalar"; return s; }
+    const Known* const kn = known(cnmt);
+    json seen;
+    if (!kn && load_json(data("vistas.json"), seen) && seen.contains(cnmt)) s.behind = newer(kZones, str(seen[cnmt], "tag"));
+    if (kn) s.behind = !strncmp(kn->name, "EVT", 3) || newer(kZones, kn->name); // las EVT son las primeras, con su propia cuenta
     if (title::has_data(1)) {
-        bool reads = true; // las conocidas que no son de un solo NSP leen las carpetas
-        for (auto& k : kKnown)
-            if (cnmt == k.cnmt) reads = !strcmp(k.notes, kOneNsp);
-        s.title_data = reads;
-        s.only_title = reads && (s.folder.empty() || !diet::open_image(s.folder));
+        const bool reads = !kn || !strcmp(kn->notes, kOneNsp); // las conocidas que no son de un solo NSP leen las carpetas
+        const bool copy = !s.folder.empty() && diet::open_image(s.folder);
+        // Uno viejo con el juego también en carpetas se atiende por las carpetas: de ahí va a leer la versión nueva.
+        s.title_data = reads && !(s.behind && copy);
+        s.only_title = reads && !copy;
     }
     json e;
     // Lo que quedó anotado sin reconocer se vuelve a mirar: puede que ahora sí esté en la lista.
@@ -558,9 +566,8 @@ Status status() {
         return s;
     }
     s.label = kUnknown;
-    json seen;
-    if (const Known* k = known(cnmt)) { s.label = k->name; s.tag = k->tag; }
-    else if (load_json(data("vistas.json"), seen) && seen.contains(cnmt)) { s.label = str(seen[cnmt], "label"); s.tag = str(seen[cnmt], "tag"); }
+    if (kn) { s.label = kn->name; s.tag = kn->tag; }
+    else if (seen.is_object() && seen.contains(cnmt)) { s.label = str(seen[cnmt], "label"); s.tag = str(seen[cnmt], "tag"); }
     if (s.title_data) { // no es un cambio de otro programa: así se instala
         if (s.label == kUnknown) s.label = "Zelda en un NSP";
         return s;
