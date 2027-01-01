@@ -100,7 +100,7 @@ const flows = {
   t: { warn: '¿Ya habías comprimido? Si faltan las texturas y el suelo, GonDog lo dice: suelta solo los archivos 3 y 4 de tu romfs.o2n-image original en la página que te indica la Switch.', steps: [
     { t: 'Entra a Preparar', d: 'Pulsa <b>Preparar todo</b>. Hace solo lo que te falte.', a: 1 },
     { t: 'Confirma', d: 'Guarda antes en tu PC una copia de <b>romfs.o2n-image</b>: comprimir no se deshace desde la app.', a: 1 },
-    { t: 'Déjala trabajar', d: 'Los shaders son lo más largo: alrededor de hora y media y ya puedes jugar. Conecta el cargador. Puedes pausar y luego sigue donde quedó.' },
+    { t: 'Déjala trabajar', d: 'Los shaders son lo más largo: alrededor de media hora y ya puedes jugar. Conecta el cargador. Puedes pausar y luego sigue donde quedó.' },
     { t: 'Listo', d: 'Dentro de Zelda, pulsa <b>+</b> y <b>−</b> a la vez y elige <b>Aventura</b>.' } ] },
   r: { warn: 'Hazlo antes de volver a jugar: solo se guardan los registros de las dos últimas partidas.', steps: [
     { t: 'Di qué pasó', d: 'Entra a <b>Reportar</b> y elige lo que más se parezca.', a: 1 },
