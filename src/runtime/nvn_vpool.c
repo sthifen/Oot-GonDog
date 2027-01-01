@@ -101,6 +101,19 @@ struct NvnVPool {
 uint8_t g_nvn_vp_mode;
 uint8_t g_nvn_vp_rekind;
 
+/* gpu_compression (o2n/config.h): depth textures of virtual pools get the
+   compressible page kind of their format: the GPU keeps tiles that compress
+   without loss in half the memory traffic or less. In Maxwell only the page
+   kind says so; image, descriptors and data layout stay. g_nvn_cp_can: the
+   depth ranges are mapped with a compressible kind, as deko3d maps its own,
+   so that the driver sets compression tags aside. */
+bool g_nvn_cp, g_nvn_cp_can;
+
+static uint8_t cp_kind(uint8_t kind, bool on)
+{
+    return on && kind == NvKind_ZF32 ? NvKind_ZF32_2CZ : kind;
+}
+
 static NvAddressSpace *g_as;
 static bool g_as_checked;
 static DkMemBlock g_carrier;
@@ -219,6 +232,11 @@ static bool phys_mapped(uint32_t pslot, uint64_t lo, uint64_t hi)
     return false;
 }
 
+/* The highest pool slot that ever had virtual pages: a pool's end looks for
+   its pages in no pool above it (5000 pools ended in one play, 0.15 ms each
+   over thousands of slots). Service thread. */
+static uint32_t g_vp_top;
+
 uint32_t o2n_nvn_vpool_reserve(uint32_t slot)
 {
     NvnPoolHost *h = &g_nvn.pools[slot - 1];
@@ -259,6 +277,7 @@ uint32_t o2n_nvn_vpool_reserve(uint32_t slot)
                 slot, rc);
     }
     h->vp = vp;
+    g_vp_top = slot > g_vp_top ? slot : g_vp_top;
     h->mb = NULL;
     h->gpu = iova;
     o2n_nvn_gpu_span_add(slot, iova, h->size, 0);
@@ -333,9 +352,18 @@ static void run_unmap(NvnPoolHost *v, struct NvnVPool *vp, uint32_t i)
    logged; textures over the run then fall back (tex_gpu). */
 static void xmap_run(uint32_t vslot, NvnPoolHost *v, struct NvnVPool *vp, VpRun *e, int x)
 {
+    const bool cp = x == XR_DEPTH && g_nvn_cp_can;
     Result res = nvAddressSpaceMapFixed(g_as, nvMapGetHandle(&e->map),
-                                        !o2n_nvn_pool_gpu_uncached(v->flags), NvKind_Generic_16BX2,
+                                        !o2n_nvn_pool_gpu_uncached(v->flags),
+                                        cp ? NvKind_C32_2CRA : NvKind_Generic_16BX2,
                                         vp->xgpu[x] + e->r.voff);
+    if (cp && R_FAILED(res)) {
+        ONCE("NVN: gpu_compression: the driver maps no compressible pages (0x%x)", res);
+        g_nvn_cp = g_nvn_cp_can = false;
+        res = nvAddressSpaceMapFixed(g_as, nvMapGetHandle(&e->map),
+                                     !o2n_nvn_pool_gpu_uncached(v->flags), NvKind_Generic_16BX2,
+                                     vp->xgpu[x] + e->r.voff);
+    }
     e->xmap[x] = R_SUCCEEDED(res);
     if (!e->xmap[x]) {
         O2N_ERR("NVN: virtual memory pool %u: mapping 0x%lx bytes into its %s range failed: 0x%x",
@@ -658,7 +686,7 @@ void o2n_nvn_vpool_destroy(uint32_t slot)
         /* The game finalizes a physical pool whose pages are still mapped:
            they are unmapped, so its memory can go. */
         bool idled = false;
-        for (uint32_t s = 1, ptop = nvn_pools_top(); s <= ptop; s++) {
+        for (uint32_t s = 1; s <= g_vp_top; s++) {
             NvnPoolHost *v = &g_nvn.pools[s - 1];
             for (uint32_t i = 0; v->vp && i < v->vp->n;) {
                 if (v->vp->run[i].r.pslot != slot) {
@@ -969,7 +997,7 @@ static bool carrier_place(DkImage *img, uint64_t gpu, uint8_t kind)
 bool o2n_nvn_vtex_kind_kept(const DkImageLayout *l, uint32_t slot, uint64_t off)
 {
     struct NvnVPool *vp = slot && slot <= NVN_MAX_POOLS ? g_nvn.pools[slot - 1].vp : NULL;
-    uint8_t kind = ((const uint8_t *)l)[LAYOUT_KIND];
+    uint8_t kind = cp_kind(((const uint8_t *)l)[LAYOUT_KIND], g_nvn_cp);
     uint64_t size = dkImageLayoutGetSize(l);
     if (!vp || !vp->dkind || !vp->xgpu[XR_DEPTH] || kind == KIND_PITCH || kind == KIND_GENERIC ||
         (off & (O2N_VMAP_PAGE - 1)) || !size || off >= vp->span || size > vp->span - off) {
@@ -998,7 +1026,12 @@ bool o2n_nvn_vtex(DkImage *img, const DkImageLayout *l, uint32_t slot, uint64_t 
     bool failed = false;
     __atomic_store_n(&h->vraw, 1, __ATOMIC_RELEASE); /* later runs map at once */
     (void)o2n_nvn_vpool_ensure(slot, off, dkImageLayoutGetSize(l));
-    uint64_t gpu = tex_gpu(slot, h, vp, off, dkImageLayoutGetSize(l), kind, &failed);
+    const uint8_t want = cp_kind(kind, g_nvn_cp);
+    uint64_t gpu = tex_gpu(slot, h, vp, off, dkImageLayoutGetSize(l), want, &failed);
+    if (failed && want != kind) {
+        failed = false;
+        gpu = tex_gpu(slot, h, vp, off, dkImageLayoutGetSize(l), kind, &failed);
+    }
     if (failed && g_nvn_vp_rekind == 3) {
         return false; /* the self-test: it is the verdict (a game's texture stays) */
     }
@@ -1013,6 +1046,19 @@ bool o2n_nvn_vtex(DkImage *img, const DkImageLayout *l, uint32_t slot, uint64_t 
                  slot, (unsigned long)off, (unsigned long)dkImageLayoutGetSize(l), kind);
     }
     return true;
+}
+
+/* Between frames, the GPU idle: gives the depth texture of layout size `size`
+   at off its compressible kind or the plain one. What it holds is lost. */
+bool o2n_nvn_vtex_compress(uint32_t slot, uint64_t off, uint64_t size, bool on)
+{
+    struct NvnVPool *vp = slot && slot <= NVN_MAX_POOLS ? g_nvn.pools[slot - 1].vp : NULL;
+    if (!vp || !vp->xgpu[XR_DEPTH] || !vp->dkind || (off & (O2N_VMAP_PAGE - 1)) || !size ||
+        off >= vp->span || size > vp->span - off ||
+        vp->dkind[off / O2N_VMAP_PAGE] != cp_kind(NvKind_ZF32, !on)) {
+        return false;
+    }
+    return rekind(slot, vp, off, size, cp_kind(NvKind_ZF32, on));
 }
 
 /* --- image mappings of the runtime's own ---------------------------------------------
@@ -1186,13 +1232,30 @@ const char *o2n_nvn_ximg_find(const struct NvnXImg *x, uint64_t addr, uint64_t *
 
 void o2n_nvn_ximg_destroy(struct NvnXImg *x)
 {
+    o2n_nvn_ximg_note_gone(x);
+    o2n_nvn_ximg_free(x);
+}
+
+/* The two halves of it: what the service thread keeps note of, and the
+   driver calls, which the end thread makes too (nvn_dk.c et_run). */
+void o2n_nvn_ximg_note_gone(const struct NvnXImg *x)
+{
+    for (int i = 0; x && g_as && i < XIMG_MAPS; i++) {
+        const uint64_t g = ximg_gpu(x, i);
+        if (g) {
+            o2n_nvn_gone_note(0, g, x->size);
+        }
+    }
+}
+
+void o2n_nvn_ximg_free(struct NvnXImg *x)
+{
     if (!x) {
         return;
     }
     for (int i = 0; i < XIMG_MAPS; i++) {
         uint64_t g = ximg_gpu(x, i);
         if (g && g_as) {
-            o2n_nvn_gone_note(0, g, x->size);
             unmap_at(g);
         }
     }

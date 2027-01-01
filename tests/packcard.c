@@ -248,7 +248,7 @@ int main(void)
     const u64 t0 = armGetSystemTick();
     CHECK(o2n_packcard_write(0, run, sizeof(run)) == 0 && g_writes == 4);
     const u64 ms = armTicksToNs(armGetSystemTick() - t0) / 1000000u;
-    CHECK(g_o2n_cardq.pauses == 3 && g_o2n_cardq.pause_cut == 3 && g_sleeps >= 3);
+    CHECK(g_o2n_cardq.pauses == 4 && g_o2n_cardq.pause_cut == 4 && g_sleeps >= 3);
     CHECK(ms >= O2N_CARDQ_RUN_PAUSE_NS / 1000000u && ms < 1000);
     o2n_packcard_urgent(true);
     g_writes = g_sleeps = 0;

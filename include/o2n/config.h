@@ -11,6 +11,7 @@
  */
 
 #include "o2n/every.h"
+#include "o2n/overlap.h"
 #include "o2n/hold.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,14 +33,14 @@
 #define O2N_PROBE_SLOTS (O2N_PROBE_MAX + 4)
 /* Option sets (game.ini "option" lines): how many, and the longest name and
    label (bytes with the terminator). */
-#define O2N_OPTION_MAX 80
+#define O2N_OPTION_MAX 128
 /* gpu_skip: the most shader keys of all its lines, option rows included. */
-#define O2N_SKIP_KEYS 128
+#define O2N_SKIP_KEYS 256
 /* The in-game menu (o2n/livemenu.h). */
-#define O2N_LIVE_MAX 48
-#define O2N_QUALITY_MAX 6
-#define O2N_MENU_ROWS 12
-#define O2N_MOD_MAX 8
+#define O2N_LIVE_MAX 64
+#define O2N_QUALITY_MAX 8
+#define O2N_MENU_ROWS 16
+#define O2N_MOD_MAX 16
 #define O2N_MOD_NAME_MAX 32
 #define O2N_OPTION_NAME_MAX 16
 #define O2N_OPTION_LABEL_MAX 64
@@ -497,7 +498,7 @@ enum {
     O2N_NVN_ASK_SPILL = 2,
     O2N_NVN_ASK_ALTERNATE = 3
 };
-enum { O2N_TILED_CACHE_OFF = 0, O2N_TILED_CACHE_ON = 1, O2N_TILED_CACHE_ALTERNATE = 2 };
+enum { O2N_TILED_CACHE_OFF = 0, O2N_TILED_CACHE_ON = 1, O2N_TILED_CACHE_ALTERNATE = 2, O2N_TILED_CACHE_TUNE = 3 };
 enum {
     O2N_COMPUTE_WAIT_OFF = 0,
     O2N_COMPUTE_WAIT_ON = 1,
@@ -577,6 +578,14 @@ typedef struct {
     uint8_t opt; /* index + 1 */
     char pack[O2N_MOD_NAME_MAX];
 } O2nMod;
+
+/* hint = <group or quality> <text>: what the in-game menu says under its rows
+   while that one is marked. */
+#define O2N_HINT_MAX 32
+typedef struct {
+    char of[16];
+    char text[96];
+} O2nHint;
 
 typedef struct {
     uint64_t title_id; /* the installed title that boots this folder */
@@ -659,6 +668,15 @@ typedef struct {
        not cut an ASTC texture below (o2n/texlimit.h). 128 saves memory; one
        player saw magenta edges with it. */
     uint32_t texture_astc_min;
+    /* texture_dynamic = @<option> <MiB> (16..1024): while the option is on at
+       boot, a mod's large texture (one that keeps its size, nvn.c tex_cut) is
+       drawn at texture_size when less than this is free as the game makes it. */
+    uint32_t texture_dynamic;
+    uint8_t texture_dynamic_opt; /* index + 1; 0: no line */
+    /* frame_record = 0..20 (default 0): a diagnostic; so many times while
+       the camera moves, four frames in a row with their distance picture
+       and camera are written to logs/cuadros-<k>.bin (28 MiB each). */
+    uint32_t frame_record;
     /* gpu_early_make_ms (0..100, default 0): the most time a frame's queued
        work is held up by pool ranges and textures made ahead of it
        (nvn_dk.c, early_may_make); 0: no limit. */
@@ -688,10 +706,70 @@ typedef struct {
        in place of gpu_mhz, which comes back when the console leaves it. 921.6
        is above the console's own docked 768. 0: gpu_mhz in both. */
     uint32_t gpu_mhz_docked;
-    /* gpu_tune = off | on (off): gpu_mesh_hidden and gpu_mesh_light are tried
+    /* gpu_tune = off | on | passes (off): passes (2) tries only gpu_zcull keep,
+       gpu_tiled_cache tune and the ones below; on, gpu_mesh_hidden and gpu_mesh_light too:
        on and off in short turns while the game runs, and the faster way stays
        (o2n/gputune.h); their own values say how they start. */
-    bool gpu_tune;
+    uint8_t gpu_tune;
+    /* gpu_compression = off | on | tune (off; 0, 1, 2): depth targets in the
+       game's virtual pools get compressible pages (nvn_vpool.c g_nvn_cp);
+       tune: gpu_tune tries it. The picture is the same. */
+    uint8_t gpu_compression;
+    /* gpu_barrier_elide = off | on | tune (off; 0, 1, 2): a game barrier that
+       repeats the one before, with only state set in between, is left out. */
+    uint8_t gpu_barrier_elide;
+    /* gpu_barrier_code = off | on | tune (off; 0, 1, 2; needs
+       gpu_data_invalidate): a game barrier that invalidates the shader caches
+       leaves the instruction cache alone unless code was uploaded since. After
+       tlou-nx's narrow waits. off: as deko3d sends it, instructions too. */
+    uint8_t gpu_barrier_code;
+    /* gpu_cond_known = off | on | tune (off; 0, 1, 2): a draw that tests depth
+       equal without writing it, under an occlusion count that was not zero the
+       last time its memory was written, runs without asking the GPU. The same
+       picture: what is hidden fails its depth test. */
+    uint8_t gpu_cond_known;
+    /* gpu_count_known = off | on | tune (off; 0, 1, 2): the samples of a piece
+       that showed well at its last look (gpu_hide_pieces' tries) are not
+       counted again for some frames: no reset, no report, and what the game
+       draws under that count is drawn. The same picture: a piece hidden since
+       fails its depth test. */
+    uint8_t gpu_count_known;
+    /* yield_sleep = off | on | tune (off; 0, 1, 2): on, a game yield is a
+       short sleep only where the thread yields again and again and does
+       nothing else (o2n/yield.h, Ounce2NX 0.1.8's "spinning"); off, every one
+       is. tune: in turns, with the frame times of both in each summary. */
+    uint8_t yield_sleep;
+    /* far_cores = off | on | tune (o2n/farcore.h, Ounce2NX 0.1.8): on, the
+       threads the game pins to the Switch 2's cores 3 and up run on any core
+       of the game's, a step below its main thread. service_core = off | on |
+       tune: on, the graphics service thread may use the console's core 3 too
+       (fourth_core = service). tune: with yield_sleep's, in crossed turns. */
+    uint8_t far_cores, service_core;
+    /* memory_pack_gentle = off | on | tune: on, the pauses of the packing are
+       gathered, short and in the sleep of fps_limit (reclaim.c SLOT_FEW). */
+    uint8_t memory_pack_gentle;
+    /* gpu_piece_once = <key> (0, off): counted pieces with this pixel shader
+       (Zelda's of depth alone) that show fewer pixels than the menu's word
+       O2N_LIVE_ONCE stay out of the depth pass; their colour draw then tests as
+       the depth pass did and writes depth itself. What reads the depth before
+       the colour pass does not see them. Needs gpu_hide_pieces. */
+    uint64_t gpu_piece_once;
+    /* gpu_mesh_merge = off | on | tune (off; 0, 1, 2): with gpu_mesh_batch, a
+       batch goes on past new targets, clears, barriers and signals, which its
+       steps do not read. Same picture, fewer waits. */
+    uint8_t mesh_merge;
+    /* gpu_mesh_unlist = off | on | tune (off; 0, 1, 2): the triangles
+       gpu_mesh_hidden finds no pixel of are listed with no area, so their
+       vertices are not fetched. Needs shaders made for it. Same picture. */
+    uint8_t mesh_unlist;
+    /* gpu_mesh_hidden_tune = 0 to 32 (0): so many of gpu_mesh_hidden_shaders, the
+       last, are tested for hidden vertices only while gpu_tune finds it faster. */
+    uint8_t mesh_hidden_late;
+    /* gpu_subtiling = shader | 0xNNNNNNNN (shader, 0): the GPU's
+       SET_SUBTILING_PERF_KNOB_A for every pixel shader: how much pixel work it
+       gathers before it starts it, not what it draws. With gpu_tune on it is
+       tried on and off, and stays where it is faster. From Ounce2NX 0.1.8. */
+    uint32_t gpu_subtiling;
     /* gpu_queue_prio = off | high | tune (off): the GPU channel of the game's
        second queue (its async compute) gets the driver's high priority, for
        longer turns on the GPU; tune: gpu_tune tries it too, by the time from
@@ -1502,8 +1580,24 @@ typedef struct {
     uint32_t live_n;
     O2nQuality quality[O2N_QUALITY_MAX];
     uint32_t quality_n;
+    /* zone = <width> <option>... [lean:<0..6>] [ms:<20..45>] (under the option lines): a level
+       of O2N_LIVE_ZONE, the best picture first. The 3D's width of 1024; the
+       choices it may have at most; how much the plants thin out; how
+       long a frame of the level before takes when this one is worth it (29.5). */
+#define O2N_ZONE_MAX 32u
+#define O2N_ZONE_OPTS 8u
+    struct {
+        uint16_t width;
+        uint8_t n, hard; /* hard: not the kinds of plants of the level before */
+        uint8_t opt[O2N_ZONE_OPTS];
+        float lean;
+        uint32_t over_us;
+    } zone[O2N_ZONE_MAX];
+    uint32_t zone_n;
     O2nMenuPart menu_part[O2N_MENU_PART_MAX];
     uint32_t menu_part_n;
+    O2nHint hint[O2N_HINT_MAX];
+    uint32_t hint_n;
     O2nMod mod[O2N_MOD_MAX];
     uint32_t mod_n;
     uint32_t menu_bad_line; /* a bad live, quality or mod line; the boot refuses */
@@ -1534,6 +1628,13 @@ typedef struct {
        every_bad_line; the boot refuses. */
     O2nEvery every[O2N_EVERY_LINES];
     uint32_t every_n, every_bad_line;
+    /* gpu_dispatch_overlap = <slot> <bytes> <key> ... (at most 8 keys): these
+       compute shaders write only the storage buffer of that slot, that many
+       bytes for each workgroup; dispatches of them in a row run at the same
+       time while no two touch the same memory (o2n/overlap.h). A bad line
+       sets overlap_bad_line; the boot refuses. */
+    O2nOverlap overlap;
+    uint32_t overlap_bad_line;
     /* gpu_log_textures = <key> ... (at most 8): now and then, the textures that
        the draws of these vertex shaders read, with the levels left out of each,
        and the first rows of their uniform buffers. A bad line sets
@@ -1614,7 +1715,8 @@ typedef struct {
        serialize_bad_line; the boot refuses. */
     uint32_t serialize;
     uint32_t serialize_bad_line;
-    /* gpu_zcull = all | main | off (a diagnostic; on is all, see zcull_off
+    /* gpu_zcull = all | main | off | keep (keep, 3: the first queue, only where the
+       coarse depth is known to be the bound target's, nvn_dk.c zc_use; a diagnostic; on is all, see zcull_off
        above): which of the game's queues get a zcull context (0 all, as
        deko3d makes them; 1 the first queue only; 2 none). Zcull only skips
        work a depth test would drop. A bad value sets zcull_bad_line; the

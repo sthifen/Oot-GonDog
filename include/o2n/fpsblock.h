@@ -198,8 +198,10 @@ typedef struct {
     uint32_t steps; /* fgflow's finer steps */
     uint32_t last;  /* the finest motion level: 0 all, 1 leaves the last pass out */
     float soft;     /* over 0: every motion tried is blended, by how well it fits */
+    uint8_t net;    /* limitlessNX makes them (nvn_lossless.c): 1 performance, 2 quality */
+    bool real;      /* with the game's camera and distances (fgreal), or not at all */
 } O2nFgProfile;
-#define O2N_FG_PROFILES 5u
+#define O2N_FG_PROFILES 8u
 
 /* The menu's word (O2N_LIVE_SMOOTH): 0 off, 1 to 5. On videos of the game
    (framegen/fg114.py) a wider or longer search gave nothing, leaving out the
@@ -208,8 +210,10 @@ typedef struct {
 static inline const O2nFgProfile *o2n_fg_profile(uint32_t word)
 {
     static const O2nFgProfile k[O2N_FG_PROFILES] = {
-        {"low", 1, 1, 1, 6.0f},  {"medium", 1, 2, 1, 6.0f}, {"quality", 1, 2, 0, 6.0f},
-        {"high", 2, 2, 0, 6.0f}, {"extreme", 3, 2, 0, 6.0f},
+        {"low", 1, 1, 1, 6.0f, 0, false},  {"medium", 1, 2, 1, 6.0f, 0, false}, {"quality", 1, 2, 0, 6.0f, 0, false},
+        {"high", 2, 2, 0, 6.0f, 0, false}, {"extreme", 3, 2, 0, 6.0f, 0, false},
+        {"sharp", 2, 2, 1, 6.0f, 0, true},
+        {"lossless", 2, 1, 1, 6.0f, 1, false}, {"lossless quality", 2, 1, 1, 6.0f, 2, false},
     };
     return !word ? NULL : &k[(word <= O2N_FG_PROFILES ? word : O2N_FG_PROFILES) - 1u];
 }

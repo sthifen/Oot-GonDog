@@ -1531,6 +1531,84 @@ static bool sup_log_due(void)
     return true;
 }
 
+/* Where the graphics service thread is while a frame takes long: every LOOK_NS
+   from LOOK_AFTER_NS on, its pc and its callers, told once the frame is over
+   (prueba170: frames of 0.3 to 0.6 s at an area's border, all of it in submits,
+   with no read and no wait to show for it). */
+#define LOOK_AFTER_NS 80000000ull
+#define LOOK_NS 8000000ull
+#define LOOK_ROUND_NS 25000000ull
+#define LOOK_MAX 64u     /* a frame */
+#define LOOK_FRAMES 60u  /* a run */
+#define LOOK_FROM 700u   /* not in the start's own loads */
+static uint64_t g_look[LOOK_MAX][4];
+static uint32_t g_look_n, g_look_frame, g_look_told;
+static u64 g_look_since;
+
+/* The longest the supervisor may sleep now. */
+static uint64_t look_slice(uint64_t left)
+{
+    if (g_look_told >= LOOK_FRAMES || g_look_frame < LOOK_FROM) {
+        return left;
+    }
+    const bool longer = armTicksToNs(armGetSystemTick() - g_look_since) >= LOOK_AFTER_NS / 2;
+    const uint64_t s = longer ? LOOK_NS : LOOK_ROUND_NS;
+    return left < s ? left : s;
+}
+
+static void look_tick(void)
+{
+    const uint32_t f = __atomic_load_n(&g_o2n_gfx.frames, __ATOMIC_RELAXED);
+    const u64 now = armGetSystemTick();
+    if (f != g_look_frame) {
+        if (g_look_n >= 3 && g_look_told < LOOK_FRAMES) {
+            g_look_told++;
+            for (uint32_t i = 0; i < g_look_n; i += 4) {
+                char t[400];
+                size_t n = 0;
+                t[0] = 0;
+                for (uint32_t k = i; k < i + 4 && k < g_look_n; k++) {
+                    for (uint32_t j = 0; j < 4 && g_look[k][j] && n + 40 < sizeof(t); j++) {
+                        char a[40];
+                        o2n_gate_describe(g_look[k][j], a, sizeof(a));
+                        n += (size_t)snprintf(t + n, sizeof(t) - n, "%s%s", j ? "<" : " ", a);
+                    }
+                }
+                O2N_INFO("looks: frame %u, %u of %u:%s", g_look_frame + 1, i, g_look_n, t);
+            }
+        }
+        g_look_frame = f;
+        g_look_since = now;
+        g_look_n = 0;
+        return;
+    }
+    if (f < LOOK_FROM || g_look_told >= LOOK_FRAMES || g_look_n >= LOOK_MAX ||
+        armTicksToNs(now - g_look_since) < LOOK_AFTER_NS) {
+        return;
+    }
+    const Handle h = o2n_gfx_service_handle();
+    if (!h || !o2n_pause_trylock()) {
+        return;
+    }
+    if (R_SUCCEEDED(svcSetThreadActivity(h, ThreadActivity_Paused))) {
+        ThreadContext ctx;
+        uint64_t *e = g_look[g_look_n];
+        e[0] = e[1] = e[2] = e[3] = 0;
+        if (R_SUCCEEDED(svcGetThreadContext3(&ctx, h))) {
+            e[0] = ctx.pc.x;
+            e[1] = ctx.lr;
+            uint64_t fp = ctx.fp;
+            for (uint32_t j = 2; j < 4 && fp && !(fp & 7) && o2n_gate_readable(fp, 16); j++) {
+                e[j] = ((const volatile uint64_t *)(uintptr_t)fp)[1];
+                fp = ((const volatile uint64_t *)(uintptr_t)fp)[0];
+            }
+            g_look_n++;
+        }
+        svcSetThreadActivity(h, ThreadActivity_Runnable);
+    }
+    o2n_pause_unlock();
+}
+
 static void supervise(Handle game_thread)
 {
     svcSetThreadPriority(CUR_THREAD_HANDLE, SUPERVISOR_PRIORITY);
@@ -1566,14 +1644,25 @@ static void supervise(Handle game_thread)
                             ? O2N_COMMIT_OOM_WAIT_NS
                             : o2n_stall_wait_ns();
         if (!o2n_commit_oom_wake()) {
-            if (main_alive) {
-                s32 idx = -1;
-                if (R_SUCCEEDED(svcWaitSynchronization(&idx, &game_thread, 1, (s64)wait))) {
-                    O2N_INFO("game main thread exited; other game threads keep running");
-                    main_alive = false;
+            /* In slices, for look_tick; a thread that waits for memory ends it
+               no later than it did before. */
+            const u64 w0 = armGetSystemTick();
+            for (uint64_t el = 0; el < wait; el = armTicksToNs(armGetSystemTick() - w0)) {
+                look_tick();
+                const uint64_t s = look_slice(wait - el);
+                if (main_alive) {
+                    s32 idx = -1;
+                    if (R_SUCCEEDED(svcWaitSynchronization(&idx, &game_thread, 1, (s64)s))) {
+                        O2N_INFO("game main thread exited; other game threads keep running");
+                        main_alive = false;
+                    }
+                } else {
+                    svcSleepThread((s64)s);
                 }
-            } else {
-                svcSleepThread((s64)wait);
+                if (__atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE) ||
+                    __atomic_load_n(&g_o2n_stop.reason, __ATOMIC_ACQUIRE) != O2N_STOP_NONE) {
+                    break;
+                }
             }
         } else {
             /* memory_wait_wake: the supervisor sleeps on oom_want, which a
@@ -1599,7 +1688,8 @@ static void supervise(Handle game_thread)
                     __atomic_load_n(&g_o2n_stop.reason, __ATOMIC_ACQUIRE) != O2N_STOP_NONE) {
                     break;
                 }
-                uint64_t left = wait - el;
+                look_tick();
+                uint64_t left = look_slice(wait - el);
                 if (__atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE)) {
                     if (o2n_reclaim_oom_ready()) {
                         break;
@@ -2218,7 +2308,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              O2N_GAME_INFO_NAME, gi->render_cond_bad_line);
     }
     if (gi->tiled_cache_bad_line) {
-        FAIL("%s line %u: gpu_tiled_cache must be off, on or alternate", O2N_GAME_INFO_NAME,
+        FAIL("%s line %u: gpu_tiled_cache must be off, on, alternate or tune", O2N_GAME_INFO_NAME,
              gi->tiled_cache_bad_line);
     }
     if (gi->trails_bad_line) {
@@ -2438,7 +2528,7 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
              gi->serialize_bad_line);
     }
     if (gi->zcull_bad_line) {
-        FAIL("%s line %u: gpu_zcull must be on, off, all or main", O2N_GAME_INFO_NAME,
+        FAIL("%s line %u: gpu_zcull must be on, off, all, main or keep", O2N_GAME_INFO_NAME,
              gi->zcull_bad_line);
     }
     if (gi->target_barrier_bad_line) {
@@ -2485,6 +2575,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         FAIL("%s line %u: gpu_dispatch_every takes a number from 2 to 60, then one to 8 16-digit "
              "compute shader keys, at most 8 such lines",
              O2N_GAME_INFO_NAME, gi->every_bad_line);
+    }
+    if (gi->overlap_bad_line) {
+        FAIL("%s line %u: gpu_dispatch_overlap takes a storage buffer slot (0 to 15), the bytes a "
+             "workgroup writes, then one to 8 16-digit compute shader keys, once",
+             O2N_GAME_INFO_NAME, gi->overlap_bad_line);
     }
     if (gi->log_tex_bad_line) {
         FAIL("%s line %u: gpu_log_textures takes 1 to 8 16-digit vertex shader keys",
@@ -3355,7 +3450,9 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("%s: the game's tiled cache actions reach the GPU%s (gpu_tiled_cache %s)",
                  O2N_GAME_INFO_NAME,
                  gi->tiled_cache == O2N_TILED_CACHE_ON ? "" : ", in turns (alternate)",
-                 gi->tiled_cache == O2N_TILED_CACHE_ON ? "on" : "alternate");
+                 gi->tiled_cache == O2N_TILED_CACHE_ON     ? "on"
+                 : gi->tiled_cache == O2N_TILED_CACHE_TUNE ? "tune"
+                                                           : "alternate");
     }
     /* gpu_zcull: set once, below (gi->zcull; off is mode 2, no game queue has
        Zcull, the fork's "off"). */
@@ -3462,6 +3559,11 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
         O2N_INFO("%s: gpu_dispatch_every: %u round(s) of compute are made in one frame of some",
                  O2N_GAME_INFO_NAME, gi->every_n);
     }
+    if (gi->overlap.n) {
+        o2n_nvn_set_overlap(&gi->overlap);
+        O2N_INFO("%s: gpu_dispatch_overlap: dispatches of %u compute shader(s) run side by side",
+                 O2N_GAME_INFO_NAME, gi->overlap.n);
+    }
     if (gi->log_tex_n) {
         o2n_nvn_set_log_textures(gi->log_tex, gi->log_tex_n);
     }
@@ -3530,6 +3632,31 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     o2n_nvn_set_mesh_hidden(gi->mesh_hidden, gi->mesh_hidden_keys, gi->mesh_hidden_n);
     o2n_nvn_set_mesh_light(gi->mesh_light);
     o2n_nvn_set_queue_prio(gi->gpu_queue_prio);
+    o2n_nvn_set_subtiling(gi->gpu_subtiling);
+    if (gi->gpu_subtiling) {
+        O2N_INFO("%s: pixel shaders run with 0x%08x in the GPU's subtiling register "
+                 "(gpu_subtiling)%s", O2N_GAME_INFO_NAME, gi->gpu_subtiling,
+                 gi->gpu_tune ? ", tried on and off by gpu_tune" : "");
+    }
+    if (gi->zcull) {
+        o2n_nvn_set_zcull(gi->zcull);
+        O2N_INFO("%s: gpu_zcull: %s", O2N_GAME_INFO_NAME,
+                 gi->zcull == 3   ? "the first queue's, only where it is known to match the depth (keep)"
+                 : gi->zcull == 1 ? "only the game's first queue has zcull" : "no game queue has zcull");
+    }
+    o2n_nvn_set_compression(gi->gpu_compression);
+    o2n_nvn_set_barrier_elide(gi->gpu_barrier_elide);
+    o2n_nvn_set_barrier_code(gi->gpu_barrier_code);
+    o2n_nvn_set_cond_known(gi->gpu_cond_known);
+    o2n_nvn_set_count_known(gi->gpu_count_known);
+    o2n_nvn_set_yield_sleep(gi->yield_sleep);
+    o2n_nvn_set_far_cores(gi->far_cores);
+    o2n_nvn_set_service_core(gi->service_core);
+    o2n_nvn_set_pack_gentle(gi->memory_pack_gentle);
+    o2n_nvn_set_once_key(gi->gpu_piece_once);
+    o2n_nvn_set_mesh_hidden_tune(gi->mesh_hidden_late);
+    o2n_nvn_set_mesh_merge(gi->mesh_merge);
+    o2n_nvn_set_mesh_unlist(gi->mesh_unlist);
     o2n_nvn_set_gpu_tune(gi->gpu_tune);
     o2n_nvn_set_gpu_mesh_bench(gi->gpu_mesh_bench);
     if (gi->mesh_light != O2N_MESH_LIGHT_OFF) {
@@ -3797,11 +3924,6 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
                      O2N_GAME_INFO_NAME);
         }
     }
-    if (gi->zcull) {
-        o2n_nvn_set_zcull(gi->zcull);
-        O2N_INFO("%s: gpu_zcull: %s", O2N_GAME_INFO_NAME,
-                 gi->zcull == 1 ? "only the game's first queue has zcull" : "no game queue has zcull");
-    }
     if (gi->l2_wait) {
         o2n_nvn_set_l2_wait(gi->l2_wait);
         O2N_INFO("%s: gpu_l2_wait: SetReference before L2 cache flushes in lists%s",
@@ -3871,6 +3993,13 @@ int o2n_boot(const O2nConfig *cfg, const O2nGameInfo *gi, const char *game,
     o2n_nvn_set_max_anisotropy(aniso);
     o2n_nvn_set_texture_size(cfg->texture_size);
     o2n_nvn_set_texture_astc_min(gi->texture_astc_min);
+    if (gi->texture_dynamic_opt && o2n_option_on(gi, cfg, gi->texture_dynamic_opt - 1u, NULL)) {
+        o2n_nvn_set_texture_dynamic(gi->texture_dynamic);
+        O2N_INFO("NVN: a mod's large textures are drawn at texture_size while under %u MiB are "
+                 "free as the game makes them (texture_dynamic)",
+                 gi->texture_dynamic);
+    }
+    o2n_nvn_set_frame_record(gi->frame_record);
     if (gi->texture_astc_min != 256) {
         O2N_INFO("NVN: texture_size cuts ASTC textures down to %u too (texture_astc_min)",
                  gi->texture_astc_min);

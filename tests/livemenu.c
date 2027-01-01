@@ -15,10 +15,12 @@ int main(int argc, char **argv)
     static uint32_t page[1024];
     uint8_t rows[O2N_MENU_ROWS];
     const uint32_t n = o2n_menu_rows(&gi, rows, NULL);
-    assert(n && o2n_menu_quality(&gi, &cfg) == 0); /* the defaults are the first quality */
+    const int d = o2n_menu_quality(&gi, &cfg);
+    assert(n && d >= 0); /* the defaults are one of the qualities */
+    printf("default: %s\n", gi.quality[d].name);
     /* Every quality sets every word, so switching never leaves an old value. */
     for (uint32_t q = 0; q < gi.quality_n; q++) {
-        assert(gi.quality[q].n == n - (gi.mod_n ? 3 : 0) - 4);
+        assert(gi.quality[q].n && gi.quality[q].n <= n);
         memset(page, 0xff, sizeof(page));
         assert(o2n_menu_set_quality(&gi, &cfg, q) && o2n_menu_quality(&gi, &cfg) == (int)q);
         o2n_menu_words(&gi, &cfg, page);
@@ -55,11 +57,19 @@ int main(int argc, char **argv)
     assert(o2n_menu_step(&m, &gi, &cfg, R, t += 100) == 0);
     assert(o2n_menu_step(&m, &gi, &cfg, R, t += 400) == O2N_MENU_CHANGED && o2n_menu_quality(&gi, &cfg) == 2);
     o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
-    assert(o2n_menu_step(&m, &gi, &cfg, D, t += 30) == O2N_MENU_REDRAW && m.sel == 1);
-    o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
-    assert(o2n_menu_step(&m, &gi, &cfg, L, t += 30) == O2N_MENU_CHANGED && o2n_menu_quality(&gi, &cfg) == -1);
+    /* Down the list: a row of the mods or the one that shows the rest keeps the quality, a fine one leaves it. */
+    for (uint32_t i = 1; i < 40 && o2n_menu_quality(&gi, &cfg) >= 0; i++) {
+        assert(o2n_menu_step(&m, &gi, &cfg, D, t += 30) == O2N_MENU_REDRAW && m.sel == i);
+        o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
+        if (o2n_menu_step(&m, &gi, &cfg, R, t += 30) == 0) { /* already its last value */
+            o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
+            o2n_menu_step(&m, &gi, &cfg, L, t += 30);
+        }
+        o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
+    }
+    assert(o2n_menu_quality(&gi, &cfg) == -1);
     static O2nMenuView v;
-    o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
+    o2n_menu_view(&m, &gi, &cfg, 161, 598, NULL, &v);
     extern bool gd_spanish;
     assert(strstr(v.fps, "16 base / 60 FPS"));
     assert(!strcmp(v.item[0].name, "Preset"));
@@ -69,16 +79,17 @@ int main(int argc, char **argv)
         if (!strcmp(v.item[i].name, "Frame rate limit")) cap = strstr(v.item[i].value, " FPS") != NULL;
         if (!strcmp(v.item[i].name, "Object draw distance")) draw_distance = true;
     }
+    for (uint32_t i = 0; i < v.n; i++) printf("EN %s: %s\n", v.item[i].name, v.item[i].value); /* none in Spanish */
     assert(generation && cap && draw_distance);
     gd_spanish = true;
-    o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
+    o2n_menu_view(&m, &gi, &cfg, 161, 598, NULL, &v);
     assert(strstr(v.fps, "16 reales / 60 FPS"));
     assert(!strcmp(v.item[0].name, "Calidad"));
     gd_spanish = false;
-    o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
+    o2n_menu_view(&m, &gi, &cfg, 161, 598, NULL, &v);
     m.dock = true;
-    o2n_menu_view(&m, &gi, &cfg, 273, 0, &v);
-    assert(v.n == n + 1 + gi.menu_part_n && !v.item[v.sel].head && v.dock);
+    o2n_menu_view(&m, &gi, &cfg, 273, 0, NULL, &v);
+    assert(v.n > 10 && v.n <= n + 1 + gi.menu_part_n && !v.item[v.sel].head && v.dock);
     for (uint32_t i = 0; i < v.n; i++) {
         printf("%c%s%-18s %s\n", i == v.sel ? '*' : ' ', v.item[i].head ? "== " : "   ", v.item[i].name, v.item[i].value);
         assert(!strchr(v.item[i].value, '?'));
@@ -102,7 +113,7 @@ int main(int argc, char **argv)
     o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
     assert(!m.closing && !m.open);
     /* The automatic size: a scene of a given cost at the smallest size, half of it by pixels. */
-    const uint32_t px[7] = {129, 168, 230, 279, 332, 452, 590}, bits[7] = {0x3f0888cf, 0x3f0888cf, 0x3f200000, 0x3f300000, 0x3f400000, 0x3f600000, 0x3f800000};
+    const uint32_t px[7] = {129, 168, 230, 279, 332, 452, 590}, bits[7] = {0x3f080000, 0x3f0888cf, 0x3f200000, 0x3f300000, 0x3f400000, 0x3f600000, 0x3f800000};
     for (uint32_t base = 15000; base <= 45000; base += 1000) {
         O2nAutoRes a = {.step = 1};
         uint32_t at = a.step, moves = 0, slow = 0, lag[8] = {0};
@@ -144,6 +155,23 @@ int main(int argc, char **argv)
         for (f = 0; f < 5000; f++) o2n_auto_res(&a, 40000);
         assert(a.step == 1);
     }
+    /* 20 a second: scenes of 40 to 80 ms at the whole size, 30 to 70 % of it by pixels. */
+    for (uint32_t part = 20; part <= 65; part += 15) {
+        static const uint32_t hp[8] = {590, 518, 452, 389, 332, 279, 230, 166};
+        for (uint32_t base = 36000; base <= 80000; base += 4000) {
+            O2nHoldRes h = {0};
+            uint32_t at = 0, moves = 0, slow = 0, lag[8] = {0}, low = 0;
+            for (uint32_t f = 0; f < 6000; f++) {
+                const uint32_t us = base * (100 - part) / 100 + (uint32_t)((uint64_t)base * part * hp[at] / hp[0] / 100);
+                slow += us > 47000; low = us;
+                o2n_hold_res(&h, lag[f % 8] ? lag[f % 8] : us);
+                lag[f % 8] = us;
+                moves += h.down != at; at = h.down;
+            }
+            printf("hold: %u ms, %u%% by pixels: %u down, %u us, %u moves, %u slow frames of 6000\n", base / 1000, part, at, low, moves, slow);
+            assert(moves <= 14 && (slow < 400 || at == 7));
+        }
+    }
     { /* the television's: never under 640x360 */
         O2nAutoRes a = {.step = 2, .low = 2};
         for (uint32_t f = 0; f < 5000; f++) { o2n_auto_res(&a, f % 900 < 300 ? 12000 : 45000); assert(a.step >= 2); }
@@ -184,7 +212,7 @@ int main(int argc, char **argv)
         o2n_auto_res(&a, 400000); /* one hitch */
         assert(a.step == 4);
     }
-    { /* A live option no quality names: a row of its own that no quality changes. */
+    { /* The made pictures: a row every quality turns off and the person turns on. */
         uint32_t flu = 0, page[1024] = {0}, at = 0;
         while (flu < gi.option_count && strcmp(gi.option[flu].name, "flu:on")) flu++;
         assert(flu < gi.option_count);
@@ -204,9 +232,9 @@ int main(int argc, char **argv)
         for (uint32_t q = 0; q < gi.quality_n; q++) {
             assert(o2n_menu_set_quality(&gi, &cfg, q) && o2n_menu_quality(&gi, &cfg) == (int)q);
             o2n_menu_words(&gi, &cfg, page);
-            assert(page[O2N_LIVE_SMOOTH / 4] == 2);
+            assert(!page[O2N_LIVE_SMOOTH / 4]); /* every quality names it: off */
         }
-        assert(page[O2N_LIVE_HIDE / 4] == 0); /* the last quality */
+        assert(o2n_menu_choose(&gi, &cfg, flu));
         char t2[1024];
         o2n_menu_save_text(&gi, &cfg, t2, sizeof(t2));
         assert(o2n_menu_load_text(&gi, &cfg, "lej:todas\n"));

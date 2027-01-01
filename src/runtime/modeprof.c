@@ -247,6 +247,7 @@ void o2n_modeprof_poll(void)
 /* --- the in-game menu (o2n/livemenu.h) ------------------------------------- */
 
 static O2nMenu g_menu;
+static O2nMenuMeter g_meter;
 static volatile uint32_t *g_menu_page;
 static char g_menu_path[2][O2N_PATH_MAX]; /* menu.txt, and menu-dock.txt */
 /* The live rows' choices in the hand (0) and in the dock (1); the mod rows,
@@ -359,6 +360,15 @@ void o2n_menu_boot_words(const O2nGameInfo *gi, const O2nConfig *cfg, volatile u
     if (gi->quality_n && menu_has(gi, O2N_LIVE_LEAN)) {
         o2n_nvn_set_lean(page[O2N_LIVE_LEAN / 4u]);
     }
+    if (gi->quality_n && menu_has(gi, O2N_LIVE_LESS)) {
+        o2n_nvn_set_less(page[O2N_LIVE_LESS / 4u]);
+    }
+    if (gi->quality_n && menu_has(gi, O2N_LIVE_ONCE)) {
+        o2n_nvn_set_once(page[O2N_LIVE_ONCE / 4u]);
+    }
+    if (gi->quality_n && menu_has(gi, O2N_LIVE_FOG)) {
+        o2n_nvn_set_fog(page[O2N_LIVE_FOG / 4u]);
+    }
     if (gi->quality_n) {
         const int q = o2n_menu_quality(gi, cfg);
         O2N_INFO("menu: plus and minus together open it; quality %s, %u live word(s)",
@@ -366,8 +376,346 @@ void o2n_menu_boot_words(const O2nGameInfo *gi, const O2nConfig *cfg, volatile u
     }
 }
 
+/* The plants far away: the menu's word, or the automatic choice's. */
+static O2nAutoLean g_auto_lean;
+
+static uint32_t lean_word(uint32_t word)
+{
+    if (word != O2N_LIVE_LEAN_AUTO) {
+        memset(&g_auto_lean, 0, sizeof(g_auto_lean));
+        return word;
+    }
+    const float f = (float)g_auto_lean.step * 2.5f / (float)O2N_LEAN_STEPS;
+    uint32_t bits;
+    memcpy(&bits, &f, 4);
+    return bits;
+}
+
+/* Aiming for a third of a second or more, and still short of time with the
+   plants at their fewest: models and trees far away take less detail too, until
+   the button is let go. The menu's own words come back as they were. */
+/* The menu's gpu_skip list, and for a fight the leaves' shadows on top. */
+static void fight_shadows(bool on)
+{
+    uint64_t keys[O2N_SKIP_KEYS + 2u];
+    uint32_t n = o2n_mode_skip_keys(g_mp.gi, &g_mp.cur, keys, NULL);
+    if (on) {
+        keys[n++] = O2N_LEAF_SHADOW_A;
+        keys[n++] = O2N_LEAF_SHADOW_B;
+    }
+    o2n_nvn_set_skip(keys, n);
+}
+
+static void aim_words(bool on)
+{
+    static const uint32_t k[1][2] = {{O2N_LIVE_OBJECTS / 4u, O2N_AIM_OBJECTS}};
+    static uint32_t was[1], put[1];
+    static bool now;
+    if (on == now) {
+        return;
+    }
+    now = on;
+    fight_shadows(on);
+    for (uint32_t i = 0; i < 1u; i++) {
+        volatile uint32_t *w = &g_menu_page[k[i][0]];
+        if (on) {
+            was[i] = put[i] = __atomic_load_n(w, __ATOMIC_ACQUIRE);
+            if (was[i] > k[i][1] && was[i] < 0x40800000u) { /* a share of up to 4 */
+                put[i] = k[i][1];
+                __atomic_store_n(w, put[i], __ATOMIC_RELEASE);
+            }
+        } else if (put[i] != was[i] && __atomic_load_n(w, __ATOMIC_ACQUIRE) == put[i]) {
+            __atomic_store_n(w, was[i], __ATOMIC_RELEASE); /* the menu did not change it since */
+        }
+    }
+}
+
+static void lean_frame(uint32_t gpu_us)
+{
+    static uint32_t told, held, aims;
+    static uint32_t gone;
+    /* A frame or two without it do not end a fight (the game changes targets). */
+    if (o2n_nvn_fighting()) {
+        held += held < 1000000u;
+        gone = 0;
+    } else if (++gone > 10u) {
+        held = 0;
+    }
+    const bool aim = held >= 4u;
+    aims += held == 4u && !gone;
+    if (!menu_has(g_mp.gi, O2N_LIVE_LEAN) ||
+        __atomic_load_n(&g_menu_page[O2N_LIVE_LEAN / 4u], __ATOMIC_ACQUIRE) != O2N_LIVE_LEAN_AUTO) {
+        aim_words(false);
+        return;
+    }
+    /* What the frames took, by how few leaves they had. */
+    static uint32_t bn[3], frames;
+    static uint64_t bus[3];
+    if (gpu_us < 100000u) {
+        const uint32_t b = aim ? 2u : g_auto_lean.step > O2N_LEAN_STEPS ? 1u : 0u;
+        bn[b]++;
+        bus[b] += gpu_us;
+    }
+    if (++frames >= 600u) {
+        O2N_INFO("menu: plants far away, GPU us a frame: far ones only %u (%u frames), near ones too %u (%u), "
+                 "in a fight %u (%u); now step %u",
+                 bn[0] ? (uint32_t)(bus[0] / bn[0]) : 0, bn[0], bn[1] ? (uint32_t)(bus[1] / bn[1]) : 0, bn[1],
+                 bn[2] ? (uint32_t)(bus[2] / bn[2]) : 0, bn[2], g_auto_lean.step);
+        frames = 0;
+        memset(bn, 0, sizeof(bn));
+        memset(bus, 0, sizeof(bus));
+    }
+    const uint32_t was = g_auto_lean.step;
+    const float f = o2n_auto_lean(&g_auto_lean, gpu_us, aim);
+    aim_words(aim && g_auto_lean.step > O2N_LEAN_STEPS);
+    if (g_auto_lean.step == was) {
+        return;
+    }
+    uint32_t bits;
+    memcpy(&bits, &f, 4);
+    o2n_nvn_ramp_lean(bits);
+    if ((!g_auto_lean.step || g_auto_lean.step == O2N_LEAN_STEPS || g_auto_lean.step == O2N_LEAN_AIM ||
+         g_auto_lean.step == O2N_LEAN_NEAR ||
+         g_auto_lean.step == O2N_LEAN_STEPS / 2u) &&
+        told < 200u) {
+        told++;
+        O2N_INFO("menu: plants far away: step %u of %u after a frame of %u us; %u fights", g_auto_lean.step,
+                 aim ? O2N_LEAN_AIM : O2N_LEAN_NEAR, gpu_us, aims);
+    }
+}
+
+/* The zone lines (o2n/livemenu.h O2nZone): the level's words, reached little by
+   little where a jump would show. Service thread. */
+static O2nZone g_zone;
+static uint32_t g_zone_set; /* the level whose choices the page and gpu_skip have, + 1 */
+static bool g_zone_fight;
+
+static float word_f(uint32_t bits)
+{
+    float f;
+    memcpy(&f, &bits, 4);
+    return f == f && f > 1e-6f ? f : 0.0f; /* O2N_LIVE_LEAN_AUTO is no number */
+}
+
+static uint32_t f_word(float f)
+{
+    uint32_t bits;
+    memcpy(&bits, &f, 4);
+    return bits;
+}
+
+/* a quarter of the way there, at least by least */
+static float nearer(float now, float to, float least)
+{
+    const float d = (to - now) / 4.0f;
+    if ((to > now ? to - now : now - to) <= least) {
+        return to;
+    }
+    return now + (d > 0 ? (d > least ? d : least) : (d < -least ? d : -least));
+}
+
+/* What a level leaves of the menu's own choices, to tell two levels apart. */
+typedef struct {
+    uint32_t width, lean, less, obj, tree, hide, small, n;
+    uint64_t skip;
+} ZoneLook;
+
+static uint32_t f_least(uint32_t a, uint32_t b)
+{
+    return word_f(a) < word_f(b) ? a : b;
+}
+
+static uint32_t f_most(uint32_t a, uint32_t b)
+{
+    return word_f(a) > word_f(b) ? a : b;
+}
+
+/* The levels that are as the one before under these choices. */
+static uint32_t zone_dull(const O2nGameInfo *gi, const uint32_t *mine)
+{
+    static uint32_t page[O2N_CAVE_DATA_BYTES / 4u];
+    static O2nConfig at;
+    ZoneLook was, now;
+    uint32_t dull = 0;
+    memset(&was, 0, sizeof(was));
+    for (uint32_t k = 0; k < gi->zone_n; k++) {
+        memset(&now, 0, sizeof(now));
+        o2n_menu_words(gi, &g_mp.cur, page);
+        o2n_zone_config(gi, &g_mp.cur, k, &at);
+        o2n_menu_words(gi, &at, page);
+        uint64_t keys[O2N_SKIP_KEYS], own[O2N_SKIP_KEYS];
+        now.n = o2n_mode_skip_keys(gi, &at, keys, NULL);
+        const uint32_t m = o2n_mode_skip_keys(gi, &g_mp.cur, own, NULL);
+        for (uint32_t i = 0; i < now.n; i++) {
+            now.skip += keys[i] * 0x9E3779B97F4A7C15ull;
+        }
+        const uint32_t theirs = now.n;
+        for (uint32_t i = 0; i < m; i++) {
+            uint32_t j = 0;
+            while (j < theirs && keys[j] != own[i]) {
+                j++;
+            }
+            if (j == theirs) {
+                now.skip += own[i] * 0x9E3779B97F4A7C15ull;
+                now.n++;
+            }
+        }
+        const uint32_t wo = O2N_LIVE_OBJECTS / 4u, wt = 0x80cu / 4u, wl = O2N_LIVE_LEAN / 4u, wn = O2N_LIVE_LESS / 4u,
+                       wh = O2N_LIVE_HIDE / 4u, ws = 0x810u / 4u;
+        now.width = gi->zone[k].width;
+        now.lean = f_word(word_f(f_most(f_word(gi->zone[k].lean), mine[wl])));
+        now.less = f_word(word_f(f_most(page[wn], mine[wn])));
+        now.obj = f_least(page[wo], mine[wo]);
+        now.tree = f_least(page[wt], mine[wt]);
+        now.hide = page[wh] > mine[wh] ? page[wh] : mine[wh];
+        now.small = page[ws] > mine[ws] ? page[ws] : mine[ws];
+        if (k && !memcmp(&was, &now, sizeof(now))) {
+            dull |= 1u << k;
+        }
+        was = now;
+    }
+    return dull;
+}
+
+static bool menu_holds(void)
+{
+    return g_menu.open && g_menu.fixed;
+}
+
+static void zone_frame(uint32_t gpu_us)
+{
+    static uint32_t mine[O2N_CAVE_DATA_BYTES / 4u], want[O2N_CAVE_DATA_BYTES / 4u];
+    static O2nConfig at;
+    static float lean, less, obj, tree;
+    static uint32_t held, gone, told, frames, in[O2N_ZONE_MAX], moves, long_ones;
+    static uint64_t us[O2N_ZONE_MAX];
+    const O2nGameInfo *gi = g_mp.gi;
+    if (o2n_nvn_fighting()) {
+        held += held < 1000000u;
+        gone = 0;
+    } else if (++gone > 10u) {
+        held = 0;
+    }
+    const bool first = !g_zone_set;
+    if (first) {
+        o2n_menu_words(gi, &g_mp.cur, mine);
+        const uint32_t dull = zone_dull(gi, mine);
+        if (dull != g_zone.dull) {
+            O2N_INFO("menu: zone: of %u levels, these change nothing under the menu's choices: 0x%x", gi->zone_n, dull);
+        }
+        g_zone.dull = dull;
+    }
+    /* A choice of the menu is being weighed: the same level until it shuts. */
+    const uint32_t was = g_zone.level,
+                   now = menu_holds() && g_zone.begun ? was : o2n_zone_level(&g_zone, gi, gpu_us);
+    /* Aiming, the game blurs what is far: its leaves and detail go first. */
+    const bool fight = held >= 4u && now >= gi->zone_n / 4u;
+    if (g_zone_set != now + 1u || fight != g_zone_fight) {
+        uint64_t keys[O2N_SKIP_KEYS + 2u];
+        o2n_menu_words(gi, &g_mp.cur, mine);
+        o2n_zone_config(gi, &g_mp.cur, now, &at);
+        o2n_menu_words(gi, &at, want);
+        uint32_t n = o2n_mode_skip_keys(gi, &at, keys, NULL);
+        /* The menu's own choice stays where it asks for less. */
+        uint64_t own[O2N_SKIP_KEYS];
+        const uint32_t m = o2n_mode_skip_keys(gi, &g_mp.cur, own, NULL);
+        for (uint32_t i = 0; i < m && n < O2N_SKIP_KEYS; i++) {
+            uint32_t k = 0;
+            while (k < n && keys[k] != own[i]) {
+                k++;
+            }
+            if (k == n) {
+                keys[n++] = own[i];
+            }
+        }
+        if (fight) {
+            keys[n++] = O2N_LEAF_SHADOW_A;
+            keys[n++] = O2N_LEAF_SHADOW_B;
+        }
+        o2n_nvn_set_skip(keys, n < O2N_SKIP_KEYS ? n : O2N_SKIP_KEYS);
+        const uint32_t hide = O2N_LIVE_HIDE / 4u, small = 0x810u / 4u;
+        want[hide] = want[hide] > mine[hide] ? want[hide] : mine[hide];
+        want[small] = want[small] > mine[small] ? want[small] : mine[small];
+        __atomic_store_n(&g_menu_page[hide], want[hide], __ATOMIC_RELEASE);
+        __atomic_store_n(&g_menu_page[small], want[small], __ATOMIC_RELEASE);
+        o2n_nvn_set_hide_pieces(want[hide]);
+        __atomic_store_n(&g_menu_page[O2N_LIVE_SCALE / 4u], f_word((float)gi->zone[now].width / 1024.0f),
+                         __ATOMIC_RELEASE);
+        g_zone_set = now + 1u;
+        g_zone_fight = fight;
+        if (now != was && ++moves && told < 300u) {
+            told++;
+            O2N_INFO("menu: zone level %u to %u of %u (%u wide) after a frame of %u us; next try up in %u frames",
+                     was, now, gi->zone_n - 1u, gi->zone[now].width, gpu_us, g_zone.wait);
+        }
+    }
+    const uint32_t wo = O2N_LIVE_OBJECTS / 4u, wt = 0x80cu / 4u, wl = O2N_LIVE_LEAN / 4u, wn = O2N_LIVE_LESS / 4u;
+    float o = word_f(want[wo]), t = word_f(want[wt]), l = gi->zone[now].lean, e = word_f(want[wn]);
+    o = o < word_f(mine[wo]) ? o : word_f(mine[wo]);
+    t = t < word_f(mine[wt]) ? t : word_f(mine[wt]);
+    l = l > word_f(mine[wl]) ? l : word_f(mine[wl]);
+    e = e > word_f(mine[wn]) ? e : word_f(mine[wn]);
+    if (fight) {
+        const float far = word_f(O2N_AIM_OBJECTS);
+        l = 6.0f;
+        o = o < far ? o : far;
+    }
+    const float l0 = lean, e0 = less, o0 = obj, t0 = tree;
+    lean = first ? l : nearer(lean, l, 0.125f);
+    less = first ? e : nearer(less, e, 0.02f);
+    obj = first ? o : nearer(obj, o, 0.03f);
+    tree = first ? t : nearer(tree, t, 0.03f);
+    if (first || lean != l0) {
+        o2n_nvn_ramp_lean(f_word(lean));
+    }
+    if (first || less != e0) {
+        o2n_nvn_ramp_less(f_word(less));
+    }
+    if (first || obj != o0) {
+        __atomic_store_n(&g_menu_page[wo], f_word(obj), __ATOMIC_RELEASE);
+    }
+    if (first || tree != t0) {
+        __atomic_store_n(&g_menu_page[wt], f_word(tree), __ATOMIC_RELEASE);
+    }
+    if (gpu_us < 100000u) {
+        in[now]++;
+        us[now] += gpu_us;
+        long_ones += gpu_us > 37000u;
+    }
+    if (++frames >= 600u) {
+        char s[400];
+        size_t k = 0;
+        for (uint32_t i = 0; i < gi->zone_n && k + 24u < sizeof(s); i++) {
+            if (in[i]) {
+                k += (size_t)snprintf(s + k, sizeof(s) - k, " %u:%u/%u.%u", i, in[i],
+                                      (uint32_t)(us[i] / in[i] / 1000u), (uint32_t)(us[i] / in[i] / 100u % 10u));
+            }
+        }
+        s[k] = 0;
+        O2N_INFO("menu: zone: %u moves in %u frames, %u of them over 37 ms on the GPU; level:frames/GPU ms%s",
+                 moves, frames, long_ones, s);
+        frames = moves = long_ones = 0;
+        memset(in, 0, sizeof(in));
+        memset(us, 0, sizeof(us));
+    }
+}
+
+/* A choice nothing in the picture follows: only the files take it. */
+static void menu_kept(void)
+{
+    char t[sizeof(g_menu_text[0])];
+    O2nConfig *all[] = {&g_mp.base, &g_mp.boot};
+    o2n_menu_save_text(g_mp.gi, &g_mp.cur, t, sizeof(t));
+    for (uint32_t i = 0; i < 2; i++) {
+        o2n_menu_load_text(g_mp.gi, all[i], t);
+    }
+    o2n_menu_save_live(g_mp.gi, &g_mp.cur, g_side[g_side_now], sizeof(g_side[0]));
+    g_menu_unsaved = true;
+}
+
 static void menu_apply(void)
 {
+    g_zone_set = 0; /* the menu's words, then the level's on them */
     const O2nGameInfo *gi = g_mp.gi;
     uint64_t keys[O2N_SKIP_KEYS];
     O2nConfig *all[] = {&g_mp.base, &g_mp.boot};
@@ -386,7 +734,16 @@ static void menu_apply(void)
     o2n_nvn_set_smooth_cap(g_menu_page[O2N_LIVE_SMOOTH_CAP / 4u]);
     o2n_nvn_set_sharp(g_menu_page[O2N_LIVE_SHARP / 4u]);
     if (menu_has(gi, O2N_LIVE_LEAN)) {
-        o2n_nvn_set_lean(g_menu_page[O2N_LIVE_LEAN / 4u]);
+        o2n_nvn_set_lean(lean_word(g_menu_page[O2N_LIVE_LEAN / 4u]));
+    }
+    if (menu_has(gi, O2N_LIVE_LESS)) {
+        o2n_nvn_set_less(g_menu_page[O2N_LIVE_LESS / 4u]);
+    }
+    if (menu_has(gi, O2N_LIVE_ONCE)) {
+        o2n_nvn_set_once(g_menu_page[O2N_LIVE_ONCE / 4u]);
+    }
+    if (menu_has(gi, O2N_LIVE_FOG)) {
+        o2n_nvn_set_fog(g_menu_page[O2N_LIVE_FOG / 4u]);
     }
     for (char *c = t; *c; c++) {
         *c = *c == '\n' ? ' ' : *c;
@@ -421,10 +778,38 @@ void o2n_menu_gpu_frame(uint32_t gpu_us)
     if (!g_mp.gi || !g_mp.gi->quality_n || !g_menu_page || !gpu_us) {
         return;
     }
+    if (g_menu.open) {
+        o2n_meter_frame(&g_meter, gpu_us);
+    }
+    if (o2n_menu_zone(g_mp.gi, &g_mp.cur)) {
+        zone_frame(gpu_us);
+        o2n_nvn_set_half(false, false);
+        return;
+    }
+    memset(&g_zone, 0, sizeof(g_zone));
+    if (!menu_holds()) {
+        lean_frame(gpu_us);
+    }
     if (!o2n_menu_auto(g_mp.gi, &g_mp.cur)) {
         memset(&a, 0, sizeof(a));
         a.step = 1; /* whole at the smallest size, until the times say */
-        const bool full = o2n_menu_half_full(g_mp.gi, &g_mp.cur);
+        static O2nHoldRes hold;
+        const bool holds = o2n_menu_hold(g_mp.gi, &g_mp.cur);
+        const bool full = holds || o2n_menu_half_full(g_mp.gi, &g_mp.cur);
+        if (!holds) {
+            memset(&hold, 0, sizeof(hold));
+            if (full) { /* no size of the 20 a second's stays behind */
+                __atomic_store_n(&g_menu_page[O2N_LIVE_SCALE / 4u], 0x3f800000u, __ATOMIC_RELEASE);
+            }
+        } else if (!whole.whole) {
+            const uint32_t from = hold.down, bits = o2n_hold_res(&hold, gpu_us);
+            __atomic_store_n(&g_menu_page[O2N_LIVE_SCALE / 4u], bits, __ATOMIC_RELEASE);
+            if (hold.down != from && shown < 200u) {
+                shown++;
+                O2N_INFO("menu: hold 20: %u to %u steps down after a frame of %u us (next try up "
+                         "in %u frames)", from, hold.down, gpu_us, hold.wait);
+            }
+        }
         const bool half = full || o2n_menu_half(g_mp.gi, &g_mp.cur);
         const bool was = whole.whole;
         if (!half) {
@@ -442,8 +827,10 @@ void o2n_menu_gpu_frame(uint32_t gpu_us)
     }
     a.low = o2n_menu_rise(g_mp.gi, &g_mp.cur);
     a.step = a.step < a.low ? a.low : !a.low && a.step > 4u ? 4u : a.step;
-    const uint32_t before = a.step, share = o2n_auto_res(&a, gpu_us);
-    __atomic_store_n(&g_menu_page[O2N_LIVE_SCALE / 4u], share, __ATOMIC_RELEASE);
+    const uint32_t before = a.step;
+    if (!menu_holds()) {
+        __atomic_store_n(&g_menu_page[O2N_LIVE_SCALE / 4u], o2n_auto_res(&a, gpu_us), __ATOMIC_RELEASE);
+    }
     o2n_nvn_set_half(!a.step, false);
     if (menu_hides(g_mp.gi)) { /* not the file's: the menu's, from the first frame */
         o2n_nvn_set_hide_pieces(g_menu_page[O2N_LIVE_HIDE / 4u]);
@@ -463,9 +850,16 @@ bool o2n_menu_present(uint64_t buttons, uint64_t now_ms, bool *redraw)
     }
     speed_note(now_ms);
     const bool side = menu_side();
+    const bool was = g_menu.open;
     const int did = o2n_menu_step(&g_menu, g_mp.gi, &g_mp.cur, buttons, now_ms);
+    if (side || (g_menu.open && !was)) {
+        memset(&g_meter, 0, sizeof(g_meter));
+    }
     if (did == O2N_MENU_CHANGED) {
         menu_apply();
+        o2n_meter_change(&g_meter);
+    } else if (did == O2N_MENU_KEPT) {
+        menu_kept();
     }
     __atomic_store_n(&g_menu_page[O2N_LIVE_OPEN / 4u], g_menu.open || g_menu.closing ? 1u : 0u,
                      __ATOMIC_RELEASE);
@@ -483,7 +877,7 @@ bool o2n_menu_present(uint64_t buttons, uint64_t now_ms, bool *redraw)
 
 void o2n_menu_now(uint32_t fps10, uint32_t shown10, O2nMenuView *v)
 {
-    o2n_menu_view(&g_menu, g_mp.gi, &g_mp.cur, fps10, shown10, v);
+    o2n_menu_view(&g_menu, g_mp.gi, &g_mp.cur, fps10, shown10, &g_meter, v);
 }
 
 void o2n_menu_save_tick(void)

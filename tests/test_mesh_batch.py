@@ -95,7 +95,9 @@ FAULTS={
         ('        *why = MB_WHY_UPDATE;\n        return false;','        return true;'),
     'a dispatch stays in the batch':
         ('        *why = MB_WHY_COMPUTE;\n        return false;\n    case OP_BARRIER:\n'
-         '        *why = MB_WHY_BARRIER;\n        return false;','    case OP_BARRIER:\n        return true;'),
+         '        *why = MB_WHY_BARRIER;\n        if (g_mm_on && g_mb_cur->cnt_hi) {\n            g_mb_cur->counted = true;\n        }\n'
+         '        return mm_keeps(MB_WHY_BARRIER, true);',
+         '    case OP_BARRIER:\n        return true;'),
     'a condition reported in the batch does not end it':
         ('} else if ((gate || gate_ind) &&\n                       (o->blind || rcw_need(qi, rs->rc_addr) < RCW_WHY_N)) {',
          '} else if (false) {'),
@@ -150,6 +152,18 @@ FAULTS={
          '            } else if (q->mesh_off + size > MESH_RING) {\n                q->mesh_off = 0;'),
 }
 
+# Faults of gpu_mesh_merge, seen with it on.
+MERGE_FAULTS={
+    'other pools stay in the batch of a mesh shader with textures':
+        ('} else if (o->mixed && (ms->ntex','} else if (false && (ms->ntex'),
+    'a count read after a barrier stays in the batch':
+        ('} else if (o->counted && (mm_reads(','} else if (false && (mm_reads('),
+    'a dispatch stays in the batch':
+        ('        *why = MB_WHY_COMPUTE;\n        return false;','        *why = MB_WHY_COMPUTE;\n        return mm_keeps(MB_WHY_COMPUTE, true);'),
+    'a copy stays in the batch':
+        ('        *why = MB_WHY_COPY;\n        return false;','        *why = MB_WHY_COPY;\n        return mm_keeps(MB_WHY_COPY, true);'),
+}
+
 
 @unittest.skipUnless(shutil.which('cc'), 'host C compiler required')
 class MeshBatch(unittest.TestCase):
@@ -182,6 +196,23 @@ class MeshBatch(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stdout[-4000:]+result.stderr[-4000:])
                 self.assertIn('mesh batch passed',result.stdout)
                 print(result.stdout,end='')
+
+    def test_merged_batches_see_the_same(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name,text,frames,seeds in (('merge',source(),60,31),('msmall',small(source()),40,13)):
+                binary=self.build(directory,name,text,*self.SANE)
+                for seed in range(1,seeds):
+                    result=self.run_one(binary,seed,frames,'merge')
+                    self.assertEqual(result.returncode,0,result.stdout[-4000:]+result.stderr[-4000:])
+                    if self.run_one(binary,seed,frames,'count').returncode:continue # the scenario itself is too thin
+                    result=self.run_one(binary,seed,frames,'merge-count')
+                    self.assertEqual(result.returncode,0,result.stdout[-4000:]+result.stderr[-4000:])
+                    if seed<4:print(result.stdout,end='')
+            for i,(what,(old,new)) in enumerate(MERGE_FAULTS.items()):
+                binary=self.build(directory,'mf%d'%i,swap(source(),old,new))
+                seen=next((s for s in range(1,31) if self.run_one(binary,s,60,'merge-count').returncode),None)
+                self.assertIsNotNone(seen,'not seen: '+what)
+                print('%s: seen, seed %d'%(what,seen))
 
     def test_small_rings(self):
         with tempfile.TemporaryDirectory() as directory:

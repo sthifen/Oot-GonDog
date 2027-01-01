@@ -4,6 +4,7 @@
 #include <string.h>
 
 #define FLOW_STALL 13ull
+#define NOP 0x50B0000000070F00ull
 #define NO_BAR (7ull << 5 | 7ull << 8)
 
 static uint64_t rd(const uint8_t *p)
@@ -79,14 +80,20 @@ int o2n_halfpix(uint8_t *code, uint32_t *size)
     wr(code + at, bra(at, n + 8));
     const uint64_t load = 2ull | bar << 5 | 7ull << 8;
     const uint64_t mul = 6ull | NO_BAR | 1ull << (11 + bar);
-    const uint64_t back = FLOW_STALL | NO_BAR;
+    const uint64_t add = 6ull | NO_BAR, back = FLOW_STALL | NO_BAR;
     memset(code + n, 0, O2N_HALFPIX_MORE);
-    wr(code + n, load | mul << 21 | back << 42);
+    wr(code + n, load | mul << 21 | add << 42);
     wr(code + n + 8, w);
     /* FMUL r, r, c[bank][at] */
     wr(code + n + 16, 0x4C68000000070000ull | (uint64_t)O2N_HALFPIX_BANK << 34 |
                           (uint64_t)(O2N_HALFPIX_AT / 4) << 20 | r << 8 | r);
-    wr(code + n + 24, bra(n + 24, at + 8 == g + 32 ? at + 16 : at + 8));
+    /* FADD r, r, c[bank][at + 4] */
+    wr(code + n + 24, 0x4C58000000070000ull | (uint64_t)O2N_HALFPIX_BANK << 34 |
+                          (uint64_t)(O2N_HALFPIX_AT / 4 + 1) << 20 | r << 8 | r);
+    wr(code + n + 32, back | (uint64_t)NO_BAR << 21 | (uint64_t)NO_BAR << 42);
+    wr(code + n + 40, bra(n + 40, at + 8 == g + 32 ? at + 16 : at + 8));
+    wr(code + n + 48, NOP);
+    wr(code + n + 56, NOP);
     *size = n + O2N_HALFPIX_MORE;
     return O2N_HALFPIX_X;
 }

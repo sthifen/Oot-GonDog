@@ -779,12 +779,15 @@ def compact_raw(glsl):
 # holes: mostly no step, at most the chunk's few. Without an index entry it takes all 13. Rows past
 # the last start at the highest address, so a step needs no bound. Needs a runtime with that index.
 _FR_HEAD = re.compile(r"^int (LoadMultiRaw(?:V4)?)\(int a0, int a1\)$")
+_FR_LOADS = re.compile(r"^int (LoadMultiRaw(?:V[24])?)\(int a0, int a1\)$")
 _FR_VARS = re.compile(r"\bo2n_rl(\d+)_d0\b")
 _FR_TAB = re.compile(r"\b(\w+)\.data\[temp_\d+ \* 8 \+ 5\];$")
 _FR_LOAD = {
     "LoadMultiRaw": re.compile(r"^        return int\(o2nGlobalLoad\(uvec2\(uint\(temp_\d+\), uint\(temp_\d+ \+ \(temp_\d+ \? 1 : 0\)\)\)\)\);$"),
     "LoadMultiRawV4": re.compile(r"^        temp_\d+ = uintBitsToFloat\(o2nGlobalVector4\(uvec2\(uint\(temp_\d+\), uint\(temp_\d+ \+ \(temp_\d+ \? 1 : 0\)\)\), "
                                  r"gmem_vec\[0\], gmem_vec\[1\], gmem_vec\[2\]\)\);$"),
+    "LoadMultiRawV2": re.compile(r"^        temp_\d+ = uintBitsToFloat\(o2nGlobalVector2\(uvec2\(uint\(temp_\d+\), uint\(temp_\d+ \+ \(temp_\d+ \? 1 : 0\)\)\), "
+                                 r"gmem_vec\[0\]\)\);$"),
 }
 _FR_BODY = """    uint o2n_a0 = uint(a0), o2n_a1 = uint(a1);
     if (!((RL_s1 < o2n_a1 || RL_s1 == o2n_a1 && RL_s0 <= o2n_a0) && (o2n_a1 < RL_e1 || o2n_a1 == RL_e1 && o2n_a0 < RL_e0)))
@@ -823,18 +826,21 @@ _FR_BODY = """    uint o2n_a0 = uint(a0), o2n_a1 = uint(a1);
 _FR_RET = {
     "LoadMultiRaw": "    return int(o2nGlobalLoad(o2n_p));",
     "LoadMultiRawV4": "    return int(o2nGlobalVector4(o2n_p, gmem_vec[0], gmem_vec[1], gmem_vec[2]));",
+    "LoadMultiRawV2": "    return int(o2nGlobalVector2(o2n_p, gmem_vec[0]));",
 }
 
 
-def flat_raw(glsl):
+def flat_raw(glsl, loads_only=False):
     """(a compact_raw body, its raw helpers rewritten with one rare branch, how many); the body
-    unchanged and 0 if a helper does not have the expected form."""
+    unchanged and 0 if a helper does not have the expected form. loads_only: the loads of a shader
+    that also stores or has atomics through raw helpers, and those left as they are (they need the
+    entry's number, for its written mark)."""
     lines = glsl.split("\n")
     out, done, i = [], 0, 0
     while i < len(lines):
-        m = _FR_HEAD.match(lines[i])
+        m = (_FR_LOADS if loads_only else _FR_HEAD).match(lines[i])
         if not m or lines[i + 1] != "{":
-            if re.match(r"^\w+ \w*MultiRaw\w*\(.*\)$", lines[i]):
+            if not loads_only and re.match(r"^\w+ \w*MultiRaw\w*\(.*\)$", lines[i]):
                 return glsl, 0
             out.append(lines[i])
             i += 1

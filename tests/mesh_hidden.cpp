@@ -150,7 +150,7 @@ static bool seen_quad(const Tri &t, const float *d)
 int main()
 {
     uint quads = 0, qkept = 0;
-    uint shown = 0, kept = 0, hidden = 0, none = 0, groups = 0, out = 0, verts = 0;
+    uint shown = 0, kept = 0, hidden = 0, none = 0, groups = 0; (void)groups; uint out = 0, verts = 0;
     srand(11);
     for (uint round = 0; round < 3000; round++) {
         W = 1 + rand() % 70;

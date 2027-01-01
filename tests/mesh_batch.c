@@ -1145,6 +1145,7 @@ static void run_cmd(struct ModelQueue *g, Cmd *c)
         v[0] = c->st == DkCounter_ZPassPixelCount ? g->samples : 0;
         v[1] = ++g_clock * 614u;
         if (c->st == DkCounter_ZPassPixelCount) {
+            v[1] = 614u; /* mesh shaders here may read it: the same however the draws are batched */
             touch(g, A_REPORT, c->a, 16, true);
         }
         memcpy(mem_at(c->a, 16), v, 16);
@@ -1530,8 +1531,14 @@ static uint32_t g_raw_gen = 1;
 #include "../common/gputune.c"
 static bool g_half_flat;
 static uint32_t g_hp_want;
+/* zcull, tiled cache, compression and barriers of gpu_tune: not modelled. */
+static uint32_t g_tc_mode, g_tc_gen, g_be_mode, g_zc_mode;
+static bool g_tc_on, g_be_on, g_zc_on, g_zc_share, g_cp_want, g_cp_tune;
+static struct { bool sure; } g_zc;
 /* gpu_queue_prio: no second channel here. */
 static uint32_t g_qp_mode;
+static uint32_t g_subtiling;
+static bool g_sub_on;
 static void qp_set(bool high) { (void)high; }
 #define half_draw(q, ps, whole) ((void)(q), (void)(ps), (void)(whole))
 bool o2n_menu_measuring(void)
@@ -1978,7 +1985,7 @@ static void replay(NvnQueueHost *q, uint32_t op, const void *pl)
         break;
     }
     case OP_COUNTER: {
-        const uint64_t a = *(const uint64_t *)pl;
+        const uint64_t a = ((const RecBuffer *)pl)->addr;
         if (!a) {
             emit(cb, C_SAMPLES0, 16);
         } else {
@@ -2015,6 +2022,13 @@ static void replay(NvnQueueHost *q, uint32_t op, const void *pl)
 static void one(NvnQueueHost *q, uint32_t op, uint64_t v)
 {
     replay(q, op, &v);
+}
+
+/* A counter to a, or a reset (0). */
+static void counter(NvnQueueHost *q, uint64_t a)
+{
+    const RecBuffer r = {1, a ? 0 : 1, a, 0};
+    replay(q, OP_COUNTER, &r);
 }
 
 /* A depth state: half of them test for equal depth and write none. */
@@ -2083,6 +2097,7 @@ static void all_bound(NvnQueueHost *q)
 }
 
 static uint64_t g_mesh_recs;
+static bool g_count_read; /* mesh shaders read counts, too (merge-count, count) */
 
 /* A stretch of a pass: draws, and what Zelda has between its mesh draws
    (EVT167's gaps: mostly counters and binds, now and then the rest). */
@@ -2158,9 +2173,9 @@ static void pass(NvnQueueHost *q, uint32_t draws, uint32_t mesh_share)
         const bool count = !rnd(g, 3) && pair(at) != g_held[g_gq];
         if (count) {
             if (!rnd(g, 4)) {
-                one(q, OP_COUNTER, 0);
+                counter(q, 0);
             }
-            one(q, OP_COUNTER, pair(at));
+            counter(q, pair(at));
         }
         if (rnd(g, 100) < mesh_share) {
             const uint32_t k = rnd(g, 20);
@@ -2181,6 +2196,16 @@ static void pass(NvnQueueHost *q, uint32_t draws, uint32_t mesh_share)
                     replay(q, OP_TEXTURE, &h);
                 }
             }
+            uint32_t read = 2;
+            const uint32_t was = g_recent[g_gq][(g_nrecent[g_gq] - 1u) % 4];
+            /* Not the first 8, storing draws write those; 256 bytes, all this queue's. */
+            if (g_count_read && g_nrecent[g_gq] && was >= 8 && was < 57 && !rnd(g, 12)) {
+                /* gpu_mesh_merge: a count of a draw just before, after a barrier. */
+                one(q, OP_BARRIER, 0);
+                read = rnd(g, 2);
+                bind_buf(q, OP_SSBO, NVN_STAGE_TESS_EVALUATION, read,
+                         pair(was));
+            }
             if (!rnd(g, 12)) {
                 /* What a storing draw wrote, with no barrier of the game: the
                    replay's own waits before the tasks have ordered the two. */
@@ -2194,6 +2219,9 @@ static void pass(NvnQueueHost *q, uint32_t draws, uint32_t mesh_share)
             }
             g_mesh_recs++;
             replay(q, OP_MESH_DRAW, &r);
+            if (read < 2) {
+                bind_buf(q, OP_SSBO, NVN_STAGE_TESS_EVALUATION, read, fresh(256));
+            }
         } else {
             if (rnd(g, 4)) {
                 program(q, rnd(g, 30) ? P_GFX + rnd(g, P_GFX_N) : P_STORE, 3);
@@ -2216,7 +2244,7 @@ static void pass(NvnQueueHost *q, uint32_t draws, uint32_t mesh_share)
             replay(q, OP_DRAW, &r);
         }
         if (count) {
-            one(q, OP_COUNTER, pair(at) + 16);
+            counter(q, pair(at) + 16);
             g_recent[g_gq][g_nrecent[g_gq]++ % 4] = at;
         }
     }
@@ -2409,6 +2437,9 @@ int main(int argc, char **argv)
     const uint32_t frames = argc > 2 ? (uint32_t)atoi(argv[2]) : 40;
     const bool wrong_list = argc > 3 && !strcmp(argv[3], "wrong-list");
     g_learn = argc > 3 && !strcmp(argv[3], "learn-room");
+    /* gpu_mesh_merge: batches go on past targets, clears, barriers and pools. */
+    o2n_nvn_set_mesh_merge(argc > 3 && !strncmp(argv[3], "merge", 5));
+    g_count_read = argc > 3 && strstr(argv[3], "count");
     g_verbose = argc > 3 && !strcmp(argv[3], "log");
     g_trace = argc > 4 && !strcmp(argv[3], "trace") ? (uint64_t)atol(argv[4]) : 0;
     Result_ r[3];

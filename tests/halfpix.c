@@ -19,11 +19,15 @@ int main(void)
         uint32_t n = 64;
         assert(o2n_halfpix((uint8_t *)c, &n) == O2N_HALFPIX_X && n == 64 + O2N_HALFPIX_MORE);
         assert(c[9] == was);
+        const uint64_t r = was & 0xFF;
+        assert((c[10] >> 48) == 0x4C68 && (c[10] >> 34 & 31) == 2 && (c[10] >> 20 & 0x3FFF) == 0xF00 / 4);
+        assert((c[11] >> 48) == 0x4C58 && (c[11] >> 34 & 31) == 2 && (c[11] >> 20 & 0x3FFF) == 0xF04 / 4);
+        assert((c[11] & 0xFFFFF) == (0x70000 | r << 8 | r) && c[14] == nop && c[15] == nop);
         const int64_t to = (int64_t)(c[slot] >> 20 & 0xFFFFFF) + slot * 8 + 8;
         assert(to == 72);
-        int64_t back = (int64_t)(c[11] >> 20 & 0xFFFFFF);
+        int64_t back = (int64_t)(c[13] >> 20 & 0xFFFFFF);
         back = (back ^ 0x800000) - 0x800000;
-        assert(88 + 8 + back == (slot == 3 ? 40 : slot * 8 + 8));
+        assert(104 + 8 + back == (slot == 3 ? 40 : slot * 8 + 8));
         assert((c[0] >> 21 * (slot - 1) & 0x1FFFFF) == (13u | 7u << 5 | 7u << 8 | 5u << 11));
     }
     /* Values from the vertices and 1/w: inside the triangle; y of the position and flat ones: as they were. */

@@ -36,7 +36,7 @@ static void pauses(void)
     CHECK(o2n_cardq_pause(1, false, 0, O2N_CARDQ_RUN_PAUSE_NS) == 0);
     /* A run of 2 MiB in pieces of 512 KiB pauses three times: at most the run's limit. */
     uint64_t run = 0;
-    for (int p = 0; p < 3; p++) {
+    for (int p = 0; p < 4; p++) {
         uint64_t waited = 0;
         while (o2n_cardq_pause(1, false, waited, run + waited)) {
             waited += O2N_CARDQ_STEP_NS;
@@ -44,6 +44,17 @@ static void pauses(void)
         run += waited;
     }
     CHECK(run == O2N_CARDQ_RUN_PAUSE_NS);
+}
+
+static void grace(void)
+{
+    O2nCardQ q = {0};
+    CHECK(!o2n_cardq_readers(&q, 5000000)); /* none yet */
+    q.read_end = 5000000;
+    CHECK(o2n_cardq_readers(&q, 5000000) && o2n_cardq_readers(&q, 5000000 + 95999));
+    CHECK(!o2n_cardq_readers(&q, 5000000 + 96000)); /* 5 ms */
+    q.readers = 2;
+    CHECK(o2n_cardq_readers(&q, 9000000) == 2);
 }
 
 static void reads(void)
@@ -120,10 +131,25 @@ static void nears(void)
     CHECK(q.behind[O2N_CARDQ_ROMFS] == 1 && q.behind_max == 60);
 }
 
+static void reading(void)
+{
+    O2nCardQ q = {0};
+    const uint64_t t = 100u * O2N_CARDQ_TICK_HZ;
+    CHECK(!o2n_cardq_reading(&q, t));
+    q.readers = 1;
+    CHECK(o2n_cardq_reading(&q, t));
+    q.readers = 0;
+    q.read_end = t;
+    CHECK(o2n_cardq_reading(&q, t + O2N_CARDQ_BUSY_TICKS - 1));
+    CHECK(!o2n_cardq_reading(&q, t + O2N_CARDQ_BUSY_TICKS));
+}
+
 int main(void)
 {
+    reading();
     pieces();
     pauses();
+    grace();
     reads();
     nears();
     printf("cardq: ok\n");

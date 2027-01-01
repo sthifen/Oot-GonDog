@@ -37,12 +37,19 @@ enum { O2N_CARDQ_PACK, O2N_CARDQ_SHADER, O2N_CARDQ_ROMFS, O2N_CARDQ_KINDS };
 #define O2N_CARDQ_PIECE_KIB 512u
 #define O2N_CARDQ_PIECE_MIN_KIB 64u
 #define O2N_CARDQ_PIECE_MAX_KIB 2048u
+/* A thread that needs several chunks reads them one after the other, with a
+   moment between two for the unpacking: a read seen that lately counts as one
+   in flight, or a piece slips in between and the next read waits behind it
+   (prueba162 to 165: 8 to 11 ms a read there in place of 3 to 4, for a quarter of
+   the time all reads took). */
+#define O2N_CARDQ_GRACE_NS 5000000ull
 /* Between two pieces the writer looks at the readers every STEP, waits at most
    PAUSE, and at most RUN_PAUSE in all for one run. A run of 2 MiB takes some
-   100 ms on a card that keeps up; the pauses add at most 3/4 of that. */
+   100 to 200 ms; the pauses at most double that, and none while memory is
+   waited for. */
 #define O2N_CARDQ_STEP_NS 1000000ull
-#define O2N_CARDQ_PAUSE_NS 25000000ull
-#define O2N_CARDQ_RUN_PAUSE_NS 75000000ull
+#define O2N_CARDQ_PAUSE_NS 40000000ull
+#define O2N_CARDQ_RUN_PAUSE_NS 160000000ull
 
 /* Where a read stood against the runtime's SD writes when it began (the bits
    o2n_cardq_begin gives): a store piece in flight, a write of the runtime's own
@@ -82,6 +89,7 @@ typedef struct {
     /* When the last store piece and the last file write ended (ticks, 0: none
        yet). */
     uint64_t store_end, file_end;
+    uint64_t read_end; /* the last read of any kind (ticks, 0: none yet) */
     /* Reads of every kind by class (O2N_CARDQ_NEAR_*): count, ticks, and the
        longest since the SD status line last took it. */
     uint64_t near_reads[O2N_CARDQ_NEARS], near_ticks[O2N_CARDQ_NEARS];
@@ -102,6 +110,15 @@ static inline uint32_t o2n_cardq_begin(O2nCardQ *q, uint64_t now)
     b |= se && now >= se && now - se < O2N_CARDQ_AFTER_TICKS ? O2N_CARDQ_AFTER_STORE : 0u;
     b |= fe && now >= fe && now - fe < O2N_CARDQ_AFTER_TICKS ? O2N_CARDQ_AFTER_FILE : 0u;
     return b;
+}
+
+/* A read of any kind is in flight or ended less than O2N_CARDQ_BUSY_TICKS ago. */
+#define O2N_CARDQ_BUSY_TICKS (O2N_CARDQ_TICK_HZ / 20u) /* 50 ms */
+static inline bool o2n_cardq_reading(const O2nCardQ *q, uint64_t now)
+{
+    const uint64_t end = __atomic_load_n(&q->read_end, __ATOMIC_RELAXED);
+    return __atomic_load_n(&q->readers, __ATOMIC_ACQUIRE) != 0 ||
+           (end && (now < end || now - end < O2N_CARDQ_BUSY_TICKS));
 }
 
 /* The class of a read that began with bits b. */
@@ -154,6 +171,15 @@ static inline void o2n_cardq_file_end(O2nCardQ *q, uint64_t now)
 {
     __atomic_store_n(&q->file_end, now, __ATOMIC_RELAXED);
     __atomic_store_n(&q->file_writing, 0u, __ATOMIC_RELEASE);
+}
+
+/* The readers the writer yields to at tick now: those in flight, or one that
+   ended a moment ago. */
+static inline uint32_t o2n_cardq_readers(const O2nCardQ *q, uint64_t now)
+{
+    const uint32_t n = __atomic_load_n(&q->readers, __ATOMIC_ACQUIRE);
+    const uint64_t e = __atomic_load_n(&q->read_end, __ATOMIC_RELAXED);
+    return n ? n : e && now - e < O2N_CARDQ_GRACE_NS * O2N_CARDQ_TICK_HZ / 1000000000ull;
 }
 
 /* The next piece of a write with left bytes to go: piece bytes (0: all of it). */

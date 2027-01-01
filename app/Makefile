@@ -277,6 +277,13 @@ endif
 O2N_UAM := $(abspath $(TOPDIR)/../external/bin/o2n-uam)
 UAM := $(DEVKITPRO)/tools/bin/uam
 up%.dksh: UAM := $(if $(wildcard $(O2N_UAM)),$(O2N_UAM),$(DEVKITPRO)/tools/bin/uam)
+# The upscaler's compute passes, one in every frame, and the mesh passes are
+# scheduled for their latency (--o2n-fast: the same operations and results).
+UAM_FAST :=
+ifneq ($(wildcard $(O2N_UAM)),)
+upnn%.dksh meshfix%.dksh meshcull%.dksh: UAM := $(O2N_UAM)
+upnn%.dksh meshfix%.dksh meshcull%.dksh: UAM_FAST := --o2n-fast
+endif
 # Frame generation's (nvn_framegen.c) too.
 fg%.dksh: UAM := $(if $(wildcard $(O2N_UAM)),$(O2N_UAM),$(DEVKITPRO)/tools/bin/uam)
 # The bench's hardware pass-through geometry shaders (benchfast*) need it
@@ -318,10 +325,49 @@ $(patsubst %.glsl,%.dksh,$(notdir $(wildcard $(TOPDIR)/../src/runtime/shaders/be
 	@$(UAM) -s geom -o $@ $<
 %_csh.dksh: %_csh.glsl
 	@echo $(notdir $<)
-	@$(UAM) -s comp -o $@ $<
+	@$(UAM) $(UAM_FAST) -s comp -o $@ $<
 %.dksh.o %_dksh.h : %.dksh
 	@echo $(notdir $<)
 	@$(bin2o)
+
+# limitlessNX (nvn_lossless.c), from Ounce2NX 0.1.8's app/Makefile. Its shaders
+# need the uam of that version: the network pack was made with it.
+LFG_UAM := $(abspath $(TOPDIR)/../external/bin/o2n-uam-018)
+LFG_DIR      := $(TOPDIR)/../third_party/limitlessnx
+nvn_lossless.o: CFLAGS += -I$(LFG_DIR)/include
+ifneq ($(and $(wildcard $(LFG_UAM)),$(wildcard $(LFG_DIR)/src/fg.cpp)),)
+LFG_GLSL     := $(wildcard $(LFG_DIR)/src/shaders/*.comp.glsl)
+LFG_DKSH     := $(patsubst $(LFG_DIR)/src/shaders/%.comp.glsl,lfg/dksh/%.dksh,$(LFG_GLSL))
+LFG_CXXFLAGS := -g -Wall -O2 -ffunction-sections -fdata-sections $(ARCH) -D__SWITCH__ \
+                -std=gnu++20 -fno-exceptions -fno-rtti -I$(LFG_DIR)/include -Ilfg \
+                $(foreach dir,$(LIBDIRS),-I$(dir)/include)
+lfg/dksh/%.dksh: $(LFG_DIR)/src/shaders/%.comp.glsl $(LFG_UAM)
+	@mkdir -p $(dir $@)
+	@$(LFG_UAM) -s comp -o $@ $<
+lfg/limitless_shader_blobs.cpp: $(LFG_DKSH) $(LFG_DIR)/tools/embed_shaders.py
+	@echo limitlessNX shaders: $(words $(LFG_DKSH))
+	@python3 -I $(LFG_DIR)/tools/embed_shaders.py --files $(LFG_DKSH) \
+	    --out-cpp $@ --out-hpp lfg/limitless_shader_blobs.hpp
+lfg/limitless_network_abi.h: $(LFG_DIR)/tools/lsfg_convert.py $(wildcard $(LFG_DIR)/tools/lsfg_convert/*.py)
+	@mkdir -p $(dir $@)
+	@python3 -I $(LFG_DIR)/tools/lsfg_convert/abi.py --header $@
+lfg/limitless_shader_blobs.hpp: lfg/limitless_shader_blobs.cpp
+	@:
+lfg/fg.o: $(LFG_DIR)/src/fg.cpp lfg/limitless_shader_blobs.hpp lfg/limitless_network_abi.h
+	@echo $(notdir $<)
+	@$(CXX) $(LFG_CXXFLAGS) -MMD -MP -c $< -o $@
+lfg/limitless_shader_blobs.o: lfg/limitless_shader_blobs.cpp
+	@$(CXX) $(LFG_CXXFLAGS) -c $< -o $@
+libo2nlfg.a: lfg/fg.o lfg/limitless_shader_blobs.o
+	@echo $(notdir $@)
+	@rm -f $@
+	@$(AR) rcs $@ $^
+$(OUTPUT).elf: libo2nlfg.a
+LIBS         := -lo2nlfg $(LIBS)
+-include lfg/fg.d
+else
+nvn_lossless.o: CFLAGS += -DO2N_NO_LFG
+endif
 
 -include $(DEPENDS)
 

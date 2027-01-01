@@ -15,7 +15,7 @@
  		m_ctrlChunkFree = m_ctrlChunkCur;
  		m_ctrlChunkCur = nullptr;
  	}
-@@ -363,3 +369,64 @@
+@@ -363,3 +369,86 @@
  		cmd->fence = fence;
  	}
  }
@@ -79,4 +79,26 @@
 +	CmdBufWriter w{obj};
 +	w.reserve(1);
 +	w << MakeInlineCmd(Subchannel3D, 0x0da4/4, 0x1010);
++}
++
++// Ounce2NX: the same from the compute engine (its method 0x1698): going to the
++// 3D engine's for it between two dispatches makes the GPU end the first one.
++extern "C" void o2n_dkCmdBufInvalidateDataCompute(DkCmdBuf obj)
++{
++	DK_ENTRYPOINT(obj);
++	CmdBufWriter w{obj};
++	w.reserve(1);
++	w << MakeInlineCmd(SubchannelCompute, 0x1698/4, 0x1010);
++}
++
++// Ounce2NX: a report of the runtime's own number instead of a counter's: 16
++// bytes as a counter's report (the number, the time), once the work before it
++// is done, with no wait of the channel.
++extern "C" void o2n_dkCmdBufReportNumber(DkCmdBuf obj, uint32_t value, DkGpuAddr iova)
++{
++	DK_ENTRYPOINT(obj);
++	CmdBufWriter w{obj};
++	w.reserve(5);
++	w << MakeIncreasingCmd(Subchannel3D, 0x1b00/4, uint32_t(iova >> 32), uint32_t(iova), value,
++		0x0000f014);
 +}

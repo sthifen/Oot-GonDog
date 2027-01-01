@@ -180,7 +180,16 @@ int32_t o2n_gate_vcore_of(uint64_t tid);
    and the time the timed sleeps asked for, in ns; all only grow. */
 typedef struct {
     uint64_t yields, sleeps, sleep_ns;
+    uint64_t slept; /* yields made a sleep with g_o2n_yield_spinning */
 } O2nGateSleeps;
+/* yield_sleep on (o2n/yield.h): may change at any time. */
+extern bool g_o2n_yield_spinning;
+/* far_cores (o2n/farcore.h): mode 0 off, 1 on, 2 in turns, before the game
+   starts; turn: puts every such thread where it goes now (service thread). */
+extern uint32_t g_o2n_far_mode;
+void o2n_gate_far_cores(uint32_t mode);
+void o2n_gate_far_turn(bool on);
+bool o2n_gate_far_count(uint32_t *threads);
 /* What a game yield becomes (gate.c, case 0x0B). */
 #define O2N_GATE_YIELD_SLEEP_NS 20000ULL
 extern O2nGateSleeps g_o2n_gate_sleeps;

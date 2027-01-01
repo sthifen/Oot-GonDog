@@ -60,6 +60,9 @@ void o2n_reclaim_set_keep(uint32_t mib);
    the core. */
 bool o2n_reclaim_set_core3(bool on);
 
+/* memory_pack_gentle on now (o2n/config.h); may change at any time. */
+extern bool g_o2n_pack_gentle;
+void o2n_reclaim_slot_log(void);
 /* Times the game's threads were paused for a reclaim so far (any thread). */
 uint64_t o2n_reclaim_pauses(void);
 /* Nanoseconds the game's threads were held for reclaim batches so far. */
@@ -73,6 +76,8 @@ uint64_t o2n_reclaim_waited_passes(void);
 /* Whether the free memory has read under the reclaim mark at a tick since
    boot. */
 bool o2n_reclaim_ran_short(void);
+/* The free memory the supervisor's last tick saw, bytes (all ones: none yet). */
+uint64_t o2n_reclaim_left(void);
 /* Bytes the passes gave back so far (any thread; log figures). */
 uint64_t o2n_reclaim_bytes(void);
 

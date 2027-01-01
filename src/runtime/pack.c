@@ -110,7 +110,7 @@ static uint8_t g_scratch[MAX_PACKED + 1024];
    one and crashed), so it is copied by the safe reader and packed from the
    copy. */
 static uint8_t g_copy[CHUNK] __attribute__((aligned(64)));
-static uint32_t g_ht[4096];
+static uint16_t g_ht[8192] __attribute__((aligned(8))); /* lz_enc: where 4 bytes with this hash were last */
 
 /* A waiter sleeps for real after a few yields: svcSleepThread(0) yields to
    threads of the same priority only, so a higher-priority waiter on the
@@ -298,51 +298,97 @@ static uint32_t emit_len(uint8_t *d, uint32_t o, uint32_t cap, uint32_t v)
     return o;
 }
 
-/* Greedy LZ4: the packed size, or 0 if it does not fit cap. */
+static inline uint64_t rd64(const uint8_t *p)
+{
+    uint64_t v;
+    __builtin_memcpy(&v, p, 8);
+    return v;
+}
+
+static inline void cp8(uint8_t *d, const uint8_t *s)
+{
+    uint64_t v;
+    __builtin_memcpy(&v, s, 8);
+    __builtin_memcpy(d, &v, 8);
+}
+
+static inline uint32_t lz_hash(uint32_t v)
+{
+    return (v * 2654435761u) >> 19;
+}
+
+/* Greedy LZ4: the packed size, or 0 if it does not fit cap (which leaves 8
+   bytes after it for the copies by words). n is 64 KiB at most.
+
+   prueba175: a word at a time, and with steps that grow where nothing
+   matches. Byte by byte it took some 0.8 ms a chunk, most of a packing stage,
+   while threads waited for the memory (prueba174: 45 MiB/s as a world is
+   entered). The format is the same. */
 static uint32_t lz_enc(const uint8_t *s, uint32_t n, uint8_t *d, uint32_t cap)
 {
-    for (uint32_t i = 0; i < 4096; i++) {
-        g_ht[i] = 0;
+    static const uint8_t zero[8];
+    for (uint32_t i = 0; i < sizeof(g_ht) / 2; i += 4) {
+        cp8((uint8_t *)&g_ht[i], zero);
     }
-    uint32_t i = 0, anchor = 0, o = 0;
+    uint32_t i = 1, anchor = 0, o = 0, miss = 1u << 5;
+    const uint32_t mend = n - 5; /* the last five bytes are literals */
     while (i + 12 <= n) {
-        uint32_t v = rd32(s + i);
-        uint32_t h = (v * 2654435761u) >> 20;
-        uint32_t c = g_ht[h];
-        g_ht[h] = i + 1;
-        if (c && i - (c - 1) <= 65535 && rd32(s + c - 1) == v) {
-            uint32_t m = c - 1, len = 4;
-            while (i + len < n - 5 && s[m + len] == s[i + len]) {
-                len++;
-            }
-            uint32_t lit = i - anchor, ml = len - 4;
-            if (o + 1 + lit + 8 > cap) {
-                return 0;
-            }
-            uint32_t tok = o++;
-            d[tok] = (uint8_t)((lit >= 15 ? 15 : lit) << 4 | (ml >= 15 ? 15 : ml));
-            if (lit >= 15 && (o = emit_len(d, o, cap, lit - 15)) == UINT32_MAX) {
-                return 0;
-            }
-            if (o + lit + 2 > cap) {
-                return 0;
-            }
-            for (uint32_t k = 0; k < lit; k++) {
-                d[o++] = s[anchor + k];
-            }
-            uint32_t off = i - m;
-            d[o++] = (uint8_t)off;
-            d[o++] = (uint8_t)(off >> 8);
-            if (ml >= 15 && (o = emit_len(d, o, cap, ml - 15)) == UINT32_MAX) {
-                return 0;
-            }
-            i += len;
-            anchor = i;
+        const uint32_t v = rd32(s + i), h = lz_hash(v);
+        uint32_t m = g_ht[h];
+        g_ht[h] = (uint16_t)i;
+        if (m >= i || rd32(s + m) != v) {
+            i += miss++ >> 5;
             continue;
         }
-        i++;
+        uint32_t e = i + 4, me = m + 4;
+        for (;;) {
+            if (e + 8 > mend) {
+                while (e < mend && s[me] == s[e]) {
+                    me++;
+                    e++;
+                }
+                break;
+            }
+            const uint64_t x = rd64(s + e) ^ rd64(s + me);
+            if (x) {
+                e += (uint32_t)__builtin_ctzll(x) >> 3;
+                break;
+            }
+            e += 8;
+            me += 8;
+        }
+        while (i > anchor && m && s[i - 1] == s[m - 1]) {
+            i--;
+            m--;
+        }
+        const uint32_t lit = i - anchor, ml = e - i - 4, off = i - m;
+        if (o + 1 + lit + 8 > cap) {
+            return 0;
+        }
+        const uint32_t tok = o++;
+        d[tok] = (uint8_t)((lit >= 15 ? 15 : lit) << 4 | (ml >= 15 ? 15 : ml));
+        if (lit >= 15 && (o = emit_len(d, o, cap, lit - 15)) == UINT32_MAX) {
+            return 0;
+        }
+        if (o + lit + 2 > cap) {
+            return 0;
+        }
+        for (uint32_t k = 0; k < lit; k += 8) { /* i + 12 <= n: no read past the end */
+            cp8(d + o + k, s + anchor + k);
+        }
+        o += lit;
+        d[o++] = (uint8_t)off;
+        d[o++] = (uint8_t)(off >> 8);
+        if (ml >= 15 && (o = emit_len(d, o, cap, ml - 15)) == UINT32_MAX) {
+            return 0;
+        }
+        i = anchor = e;
+        miss = 1u << 5;
+        if (e + 12 <= n) {
+            g_ht[lz_hash(rd32(s + e - 2))] = (uint16_t)(e - 2);
+        }
     }
-    uint32_t lit = n - anchor;
+    const uint32_t lit = n - anchor;
     if (o + 1 + lit + lit / 255 + 1 > cap) {
         return 0;
     }
@@ -375,8 +421,16 @@ static int32_t lz_dec(const uint8_t *s, uint32_t n, uint8_t *d, uint32_t cap)
         if (i + lit > n || o + lit > cap) {
             return -1;
         }
-        for (uint32_t k = 0; k < lit; k++) {
-            d[o++] = s[i++];
+        if (i + lit + 8 <= n && o + lit + 8 <= cap) { /* room to copy by words */
+            for (uint32_t k = 0; k < lit; k += 8) {
+                cp8(d + o + k, s + i + k);
+            }
+            o += lit;
+            i += lit;
+        } else {
+            for (uint32_t k = 0; k < lit; k++) {
+                d[o++] = s[i++];
+            }
         }
         if (i >= n) {
             break;
@@ -412,7 +466,16 @@ static int32_t lz_dec(const uint8_t *s, uint32_t n, uint8_t *d, uint32_t cap)
                 d[o + k] = m[k];
             }
         } else {
-            for (uint32_t k = 0; k < ml; k++) {
+            /* A pattern of off bytes: it repeats every k0 >= 8 bytes too. */
+            const uint32_t k0 = off * ((7 + off) / off);
+            uint32_t k = 0;
+            for (; k < ml && k < k0; k++) {
+                d[o + k] = m[k];
+            }
+            for (; k + 8 <= ml; k += 8) {
+                cp8(d + o + k, d + o + k - k0);
+            }
+            for (; k < ml; k++) {
                 d[o + k] = m[k];
             }
         }
@@ -776,6 +839,8 @@ static bool plain_chunk(uint64_t chunk)
            chunk + CHUNK <= mi.addr + mi.size;
 }
 
+static uint64_t g_enc_ticks, g_enc_n; /* time in lz_enc, chunks */
+
 int o2n_pack_prepare(uint64_t chunk, uint64_t *hash)
 {
     Where w;
@@ -817,7 +882,12 @@ int o2n_pack_prepare(uint64_t chunk, uint64_t *hash)
     }
     /* Not tried again on bytes that did not compress (one that waits for the
        card comes by every RAW_LATER_S). */
+    const u64 enc0 = armGetSystemTick();
     uint32_t n = s->len == REJECTED ? 0 : lz_enc(g_copy, CHUNK, g_scratch, MAX_PACKED);
+    if (s->len != REJECTED) {
+        g_enc_ticks += armGetSystemTick() - enc0;
+        g_enc_n++;
+    }
     lock();
     if (!n) {
         const RawRoom room = raw_room();
@@ -1260,6 +1330,9 @@ static bool card_fetch(uint64_t chunk, const Slot *s, bool again)
 /* Full pages that took nothing for CARD_FULL_S: the chunks in them stayed
    packed that long. Others later. With memory short, what is there. */
 static const O2nPackWriteRule k_card_steady = {O2N_PSTORE_UPP * 3 / 4, 10, 60};
+/* The title and the menus (o2n/cardwhen.h): they last some 15 s, so nothing had
+   lain still for as long as k_card_steady wants, and nothing was written. */
+static const O2nPackWriteRule k_card_opening = {O2N_PSTORE_UPP * 3 / 4, 1, 5};
 static const O2nPackWriteRule k_card_urgent = {O2N_PSTORE_UPP * 3 / 4, 0, 5};
 static const O2nPackWriteRule k_card_test = {0, 0, 0}; /* whatever is there */
 /* A card takes some hundred TiB over its life; a run should still not write
@@ -1278,6 +1351,13 @@ void o2n_pack_card_rest(bool on)
     g_card_rest = on;
 }
 
+static bool g_card_opening;
+
+void o2n_pack_card_opening(bool on)
+{
+    g_card_opening = on;
+}
+
 uint64_t o2n_pack_card_write(bool urgent)
 {
     if (!o2n_pack_card_on() || g_card_fails >= CARD_GIVE_UP ||
@@ -1288,6 +1368,7 @@ uint64_t o2n_pack_card_write(bool urgent)
     const uint32_t most = (g_card_hurry ? O2N_PACK_CARD_RUN_HURRY : O2N_PACK_CARD_RUN) / CHUNK;
     const O2nPackWriteRule *rule = g_testing ? &k_card_test
                                    : urgent  ? &k_card_urgent
+                                   : g_card_opening ? &k_card_opening
                                              : &k_card_steady;
     /* log: up to most pages from anywhere in the store, at the write head. */
     static O2nPackIo io[O2N_PACK_CARD_RUN_HURRY / CHUNK];
@@ -2565,26 +2646,28 @@ void o2n_pack_log(bool final)
              (unsigned)g_room.spare);
 }
 
-void o2n_pack_log_stage(uint64_t ns, uint64_t scanned, uint64_t read, uint32_t ready,
+void o2n_pack_log_stage(uint64_t ns, uint64_t scanned, uint64_t own_scanned, uint64_t read, uint32_t ready,
                         uint64_t packed_bytes, uint32_t pauses, bool store_full)
 {
     uint64_t k = ++g_st.stages;
     if (k > 40 && k % 25) {
         return;
     }
-    O2N_INFO_LONG("memory packing: stage %lu: %lu ms, %lu chunks passed, %lu read, %u ready, %lu MiB "
+    O2N_INFO_LONG("memory packing: stage %lu: %lu ms, %lu chunks passed, %lu own, %lu read, %u ready, %lu MiB "
              "packed in %u pauses%s; now %lu MiB packed (%lu own) in %lu MiB of store; in all "
              "%lu first reads or changed, %lu not cold yet, %lu not worth it, %lu changed "
-             "before the pause, %lu unreadable, %lu came back (%lu by touch)",
+             "before the pause, %lu unreadable, %lu came back (%lu by touch); compressing took %lu us a chunk (%lu chunks)",
              (unsigned long)k, (unsigned long)(ns / 1000000ull), (unsigned long)scanned,
-             (unsigned long)read, ready, (unsigned long)(packed_bytes >> 20), pauses,
+             (unsigned long)own_scanned, (unsigned long)read, ready, (unsigned long)(packed_bytes >> 20), pauses,
              store_full ? " (the store refused room)" : "",
              (unsigned long)((g_st.packed_now * CHUNK) >> 20),
              (unsigned long)((g_st.own_now * CHUNK) >> 20),
              (unsigned long)((g_room.pages * CHUNK) >> 20), (unsigned long)g_st.noted,
              (unsigned long)g_st.young, (unsigned long)g_st.rejects,
              (unsigned long)g_st.changed, (unsigned long)g_st.unreadable,
-             (unsigned long)(g_st.faults + g_st.ranges), (unsigned long)g_st.faults);
+             (unsigned long)(g_st.faults + g_st.ranges), (unsigned long)g_st.faults,
+             (unsigned long)(g_enc_n ? armTicksToNs(g_enc_ticks) / g_enc_n / 1000ull : 0),
+             (unsigned long)g_enc_n);
 }
 
 /* ---- drops against pack pauses (seq_cst: each side sets its flag, then

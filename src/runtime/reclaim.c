@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "o2n/cardq.h"
 #include "o2n/cardwhen.h"
 #include "o2n/blockkeep.h"
 #include "o2n/commit.h"
@@ -105,6 +106,7 @@ extern uint64_t g_o2n_unpin_count; /* commit_asm.s: pinned threads let go at the
 static bool g_core3;
 static uint64_t g_pack_keep_skips;
 static uint64_t g_keep; /* memory_pack_keep, bytes; 0: none */
+static bool pack_thrash(void); /* what is packed keeps coming back (policy_tick) */
 
 bool o2n_reclaim_set_core3(bool on)
 {
@@ -322,6 +324,61 @@ static bool skipped(uint64_t addr)
 {
     uint64_t idx = (addr - g_o2n_commit.base) >> g_o2n_commit.shift;
     return (g_skip[idx / 64] >> (idx % 64)) & 1;
+}
+
+/* memory_pack_gentle (o2n/config.h). The console held the game 4 to 8 ms at a
+   time, up to 13 times in 310 ms with 2 ms between them, often for one or two
+   chunks (prueba197: 100 to 317 pauses in 550 frames, 5 ms each). Gentle: the
+   chunks of a stage are kept together until SLOT_FEW are ready, a pause packs
+   for SLOT_CAP_NS at most, and it waits for the sleep of fps_limit, where the
+   game's frame is done; one pause a sleep. With no such sleep (a frame that
+   takes all its time) it goes after SLOT_WAIT_NS. A thread that waits for
+   memory, or little left, ends all that. */
+#define SLOT_FEW 16u
+#define SLOT_LEAST 6u
+#define SLOT_CAP_NS (2000ull * 1000ull)
+#define SLOT_ROOM_NS (3000ull * 1000ull)
+#define SLOT_WAIT_NS (50ull * 1000000ull)
+#define SLOT_WAIT_LONG_NS (120ull * 1000000ull)
+#define SLOT_LONG_FREE (128ull << 20)
+#define SLOT_FREE (48ull << 20)
+#define SLOT_STAGE_NS (450ull * 1000000ull)
+bool g_o2n_pack_gentle;
+static bool g_slots; /* this pass's pauses wait for a slot (reclaim run) */
+static struct {
+    uint64_t hit, miss, cut; /* pauses in a sleep, after the wait, for a thread waiting */
+    uint64_t n[2], ns[2], chunks[2], threads_ns, lists_ns, few, whole;
+} g_slot;
+
+static bool slots_on(void)
+{
+    return __atomic_load_n(&g_o2n_pack_gentle, __ATOMIC_RELAXED) &&
+           !__atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE) && free_bytes() >= SLOT_FREE;
+}
+
+static void slot_wait(void)
+{
+    static uint64_t last;
+    const u64 t0 = armGetSystemTick();
+    const uint64_t most = free_bytes() >= SLOT_LONG_FREE ? SLOT_WAIT_LONG_NS : SLOT_WAIT_NS;
+    for (;;) {
+        const u64 now = armGetSystemTick();
+        const uint64_t until = __atomic_load_n(&g_o2n_gfx.limit_until, __ATOMIC_ACQUIRE);
+        if (until != last && (int64_t)(until - now) > (int64_t)armNsToTicks(SLOT_ROOM_NS)) {
+            last = until;
+            g_slot.hit++;
+            return;
+        }
+        if (__atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE)) {
+            g_slot.cut++;
+            return;
+        }
+        if (armTicksToNs(now - t0) >= most) {
+            g_slot.miss++;
+            return;
+        }
+        svcSleepThread(1000000);
+    }
 }
 
 static void add_run(void *ctx, uint64_t addr, uint64_t size)
@@ -865,6 +922,10 @@ static bool batch(uint32_t *next, uint64_t want, uint64_t *got, uint64_t pause_n
     u64 self = 0;
     svcGetThreadId(&self, CUR_THREAD_HANDLE);
     uint32_t later[O2N_GATE_MAX_THREADS], nlater = 0;
+    if (g_slots && slots_on()) {
+        slot_wait();
+        pause_ns = pause_ns < SLOT_CAP_NS ? pause_ns : SLOT_CAP_NS;
+    }
     g_o2n_reclaim_step = "the pause lock";
     o2n_pause_lock();
     g_o2n_reclaim_step = "pausing the game's threads";
@@ -1075,10 +1136,9 @@ static struct {
     uint64_t addr, hash;
 } g_pack_cand[PACK_BATCH];
 
-static uint32_t pack_pick(uint64_t *scanned, uint64_t total, uint64_t prep_ns)
+static uint32_t pack_pick(uint64_t *scanned, uint64_t total, uint64_t prep_ns, uint32_t n)
 {
     const O2nCommit *c = &g_o2n_commit;
-    uint32_t n = 0;
     u64 t0 = armGetSystemTick();
     while (n < PACK_BATCH && *scanned < total) {
         uint64_t idx = g_pack_cursor < total ? g_pack_cursor : 0;
@@ -1110,19 +1170,44 @@ static uint32_t pack_pick(uint64_t *scanned, uint64_t total, uint64_t prep_ns)
 /* The same over the memory the game maps itself: plain blocks found by
    QueryMemory, outside every NVN pool (own_spans, made by the stage), not
    given back, not data a finalized pool left (O2nGbKeep). */
-static uint32_t pack_pick_own(uint64_t *scanned, uint64_t total, uint64_t prep_ns)
+/* prueba174: a stage goes round the game's own memory once, however many lazy
+   chunks passed. Both counted against the lazy heap's 110016 chunks (most of
+   them not mapped, passed in no time), so 21 of the 63 stages logged in
+   prueba172 ended after 0.1 s with 667 MiB of own memory never read and 0 MiB
+   free. */
+static struct {
+    uint64_t start;
+    bool wrapped, done;
+} g_own_round;
+static bool g_pack_new_only; /* only chunks never read (own_ahead) */
+
+static void own_round_begin(void)
 {
-    uint32_t n = 0;
+    g_own_round.start = g_pack_own_cursor >= g_own_lo && g_pack_own_cursor < g_own_hi
+                            ? g_pack_own_cursor
+                            : g_own_lo;
+    g_own_round.wrapped = g_own_round.done = false;
+}
+
+static uint32_t pack_pick_own(uint64_t *scanned, uint64_t prep_ns, uint32_t n)
+{
     u64 t0 = armGetSystemTick();
     uint64_t at = g_pack_own_cursor >= g_own_lo && g_pack_own_cursor < g_own_hi
                       ? g_pack_own_cursor
                       : g_own_lo;
-    uint64_t wraps = 0;
-    while (n < PACK_BATCH && *scanned < total && wraps < 2 && !g_pack_full) {
+    while (n < PACK_BATCH && !g_pack_full) {
         if (at >= g_own_hi) {
             at = g_own_lo;
-            wraps++;
+            if (g_own_round.wrapped) { /* never twice round */
+                g_own_round.done = true;
+                break;
+            }
+            g_own_round.wrapped = true;
             continue;
+        }
+        if (g_own_round.wrapped && at >= g_own_round.start) {
+            g_own_round.done = true;
+            break;
         }
         MemoryInfo mi;
         u32 pi;
@@ -1138,14 +1223,16 @@ static uint32_t pack_pick_own(uint64_t *scanned, uint64_t total, uint64_t prep_n
         uint64_t c = (at + OWN_CHUNK - 1) & ~(OWN_CHUNK - 1);
         bool early = false;
         for (; c + OWN_CHUNK <= bend; c += OWN_CHUNK) {
-            if (n >= PACK_BATCH || g_pack_full) {
+            if (n >= PACK_BATCH || g_pack_full ||
+                (g_pack_new_only && __atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE))) {
                 early = true;
                 break;
             }
             (*scanned)++;
             if (in_spans(c, OWN_CHUNK) || o2n_gb_is_out(&g_o2n_gb, c) ||
                 o2n_gb_kept_check(&g_o2n_gb_keep, &g_o2n_gb, c, OWN_CHUNK) ||
-                !o2n_pack_candidate(c) || (g_pack_seen_only && !o2n_pack_seen(c))) {
+                !o2n_pack_candidate(c) || (g_pack_seen_only && !o2n_pack_seen(c)) ||
+                (g_pack_new_only && o2n_pack_why(c) != O2N_PACK_WHY_NEW)) {
                 continue;
             }
             uint64_t h;
@@ -1166,6 +1253,9 @@ static uint32_t pack_pick_own(uint64_t *scanned, uint64_t total, uint64_t prep_n
             }
         }
         at = early && c < bend ? c : bend;
+        if (g_pack_new_only && __atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE)) {
+            break; /* a thread waits for memory: it comes first */
+        }
         if (armTicksToNs(armGetSystemTick() - t0) >= prep_ns) {
             break;
         }
@@ -1174,10 +1264,82 @@ static uint32_t pack_pick_own(uint64_t *scanned, uint64_t total, uint64_t prep_n
     return n;
 }
 
-/* One pause: packs the prepared chunks. False if the game could not be
-   paused safely. */
-static bool pack_batch(uint32_t n, uint64_t *got)
+/* The prepared chunks a pool or an SVC in flight holds. Up to prueba197 a pause
+   made the whole heap's marks and sorted every pool's span (some 3800) for
+   them, the game standing still; these are 48 at most, sorted before it. */
+static struct {
+    uint64_t a, e;
+    uint32_t i;
+} g_pk[PACK_BATCH];
+static uint32_t g_npk;
+static uint64_t g_pk_held; /* a bit a chunk, by its place in g_pack_cand */
+_Static_assert(PACK_BATCH <= 64, "g_pk_held");
+
+static void pk_sort(uint32_t n)
 {
+    g_npk = 0;
+    g_pk_held = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint64_t a = g_pack_cand[i].addr;
+        const uint64_t e = a + (o2n_commit_inside(&g_o2n_commit, a) ? 1ull << g_o2n_commit.shift : OWN_CHUNK);
+        uint32_t k = g_npk++;
+        for (; k && g_pk[k - 1].a > a; k--) {
+            g_pk[k] = g_pk[k - 1];
+        }
+        g_pk[k].a = a;
+        g_pk[k].e = e;
+        g_pk[k].i = i;
+    }
+}
+
+static void pk_hold(void *ctx, uint64_t addr, uint64_t size)
+{
+    (void)ctx;
+    if (!size || !g_npk) {
+        return;
+    }
+    const uint64_t end = addr + size < addr ? UINT64_MAX : addr + size;
+    if (addr >= g_pk[g_npk - 1].e || end <= g_pk[0].a) {
+        return;
+    }
+    uint32_t lo = 0, hi = g_npk;
+    while (lo < hi) { /* the first chunk that ends after addr */
+        const uint32_t mid = (lo + hi) / 2;
+        if (g_pk[mid].e <= addr) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    for (; lo < g_npk && g_pk[lo].a < end; lo++) {
+        g_pk_held |= 1ull << g_pk[lo].i;
+    }
+}
+
+/* Whether a range holds one of them (before the pause). */
+static bool pk_hit(uint64_t addr, uint64_t size)
+{
+    const uint64_t had = g_pk_held;
+    g_pk_held = 0;
+    pk_hold(NULL, addr, size);
+    const bool hit = g_pk_held != 0;
+    g_pk_held = had;
+    return hit;
+}
+
+#define PK_POOLS 256u
+static uint16_t g_pk_pool[PK_POOLS];
+
+/* One pause: packs the prepared chunks, for cap_ns at most (0: all of them);
+   *left: those it did not come to, now the first of g_pack_cand. False if the
+   game could not be paused safely. */
+static bool pack_batch(uint32_t n, uint64_t *got, uint64_t cap_ns, uint32_t *left)
+{
+    *left = 0;
+    pk_sort(n);
+    uint32_t npool = 0;
+    const uint32_t gen = o2n_nvn_pool_gen();
+    const bool few = o2n_nvn_pools_over(pk_hit, g_pk_pool, PK_POOLS, &npool);
     uint32_t handles[O2N_GATE_MAX_THREADS];
     uint8_t at[O2N_GATE_MAX_THREADS];
     bool paused[O2N_GATE_MAX_THREADS];
@@ -1221,26 +1383,32 @@ static bool pack_batch(uint32_t n, uint64_t *got)
         }
     }
     bool done[PACK_BATCH] = {0};
+    uint32_t seen = n;
+    const u64 t1 = armGetSystemTick();
     if (ok) {
-        memset(g_skip, 0, g_skip_words * sizeof(uint64_t));
-        o2n_nvn_pool_spans_pack(skip_range, NULL);
-        g_nheld_own = 0;
-        g_held_full = false;
-        if (!o2n_gate_inflight(held_range, NULL)) {
+        if (few && gen == o2n_nvn_pool_gen()) {
+            o2n_nvn_pool_spans_some(g_pk_pool, npool, pk_hold, NULL);
+        } else {
+            g_slot.whole++;
+            o2n_nvn_pool_spans_pack(pk_hold, NULL);
+        }
+        if (!o2n_gate_inflight(pk_hold, NULL)) {
             g_stat.refused++;
             ok = false;
         }
     }
     if (ok) {
         g_stat.pauses++;
-        g_spans_for_pack = true;
-        bool own_ok = g_pack_own && own_spans() && !g_held_full;
-        g_spans_for_pack = false;
+        const u64 t2 = armGetSystemTick();
+        g_slot.threads_ns += armTicksToNs(t1 - t0);
+        g_slot.lists_ns += armTicksToNs(t2 - t1);
         for (uint32_t i = 0; i < n; i++) {
+            if (cap_ns && i && armTicksToNs(armGetSystemTick() - t2) >= cap_ns) {
+                seen = i;
+                break;
+            }
             uint64_t a = g_pack_cand[i].addr;
-            if (o2n_commit_inside(&g_o2n_commit, a) ? skipped(a)
-                                                    : !own_ok || in_spans(a, OWN_CHUNK) ||
-                                                          held_by_svc(a, OWN_CHUNK)) {
+            if ((g_pk_held >> i & 1u) || (!g_pack_own && !o2n_commit_inside(&g_o2n_commit, a))) {
                 continue;
             }
             done[i] = o2n_pack_commit(a, g_pack_cand[i].hash);
@@ -1267,11 +1435,19 @@ static bool pack_batch(uint32_t n, uint64_t *got)
     if (ns > g_stat.pause_ns_max) {
         g_stat.pause_ns_max = ns;
     }
-    for (uint32_t i = 0; i < n; i++) {
+    const uint32_t kind = cap_ns != 0;
+    g_slot.n[kind]++;
+    g_slot.ns[kind] += ns;
+    for (uint32_t i = 0; i < seen; i++) {
+        g_slot.chunks[kind] += done[i];
         if (!done[i]) {
             o2n_pack_cancel(g_pack_cand[i].addr);
         }
     }
+    for (uint32_t i = seen; i < n; i++) {
+        g_pack_cand[i - seen] = g_pack_cand[i];
+    }
+    *left = n - seen;
     return ok || section;
 }
 
@@ -1353,11 +1529,14 @@ static void census(uint64_t total, bool own)
              (unsigned long)(armTicksToNs(armGetSystemTick() - t0) / 1000ull));
 }
 
+static bool stage_burst(void); /* the free memory falls fast: a scene loads */
+
 static uint64_t pack_stage(uint64_t want, uint64_t gap_ns, bool low_prio, bool *stopped)
 {
     const O2nCommit *c = &g_o2n_commit;
-    uint64_t total = c->limit >> c->shift, scanned = 0, got = 0;
-    uint32_t ready = 0, pauses = 0;
+    uint64_t total = c->limit >> c->shift, scanned = 0, own_scanned = 0, got = 0;
+    uint32_t ready = 0, pauses = 0, have = 0;
+    const bool gentle = slots_on() && !stage_burst();
     if (want > PACK_MAX_PASS) {
         want = PACK_MAX_PASS;
     }
@@ -1395,38 +1574,66 @@ static uint64_t pack_stage(uint64_t want, uint64_t gap_ns, bool low_prio, bool *
                                                : RECLAIM_CORE3_HURRY_CORES)
                            : low_prio ? RECLAIM_SCAN_CORES
                                       : RECLAIM_HURRY_CORES;
+    own_round_begin();
     u64 t0 = armGetSystemTick();
-    while (got < want && scanned < total && !g_pack_full &&
+    while (got < want && !g_pack_full &&
+           ((lazy_stage && scanned < total) || (own_stage && !g_own_round.done)) &&
            resource_left() > RECLAIM_RESOURCE_SPARE &&
-           armTicksToNs(armGetSystemTick() - t0) < PACK_STAGE_NS &&
+           armTicksToNs(armGetSystemTick() - t0) < (gentle ? SLOT_STAGE_NS : PACK_STAGE_NS) &&
            !(g_pack_yields && __atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE))) {
         bool prio_set = have_prio &&
                         R_SUCCEEDED(svcSetThreadPriority(CUR_THREAD_HANDLE, read_prio));
         bool core_set = have_mask && R_SUCCEEDED(svcSetThreadCoreMask(CUR_THREAD_HANDLE,
                                                                       read_core, read_cores));
-        bool own = own_stage && (!lazy_stage || (g_pack_turn++ & 1));
+        bool own = own_stage && !g_own_round.done &&
+                   (!lazy_stage || scanned >= total || (g_pack_turn++ & 1));
         const uint64_t prep_ns = low_prio && prio_set ? PACK_PREP_LOW_NS : PACK_PREP_NS;
-        uint32_t n = own ? pack_pick_own(&scanned, total, prep_ns)
-                         : pack_pick(&scanned, total, prep_ns);
+        const uint32_t had = have;
+        have = own ? pack_pick_own(&own_scanned, prep_ns, had)
+                   : pack_pick(&scanned, total, prep_ns, had);
+        const uint32_t n = have - had;
         if (core_set) {
             svcSetThreadCoreMask(CUR_THREAD_HANDLE, ideal, (u32)mask);
         }
         if (prio_set) {
             svcSetThreadPriority(CUR_THREAD_HANDLE, (u32)prio);
         }
-        if (!n) {
-            svcSleepThread((s64)gap_ns); /* nothing found: the game runs all the same */
+        ready += n;
+        const bool slot = gentle && slots_on();
+        if (!have || (slot && have < SLOT_FEW)) {
+            if (!n) {
+                svcSleepThread((s64)gap_ns); /* nothing found: the game runs all the same */
+            }
             continue;
         }
-        ready += n;
+        if (slot) {
+            slot_wait();
+        }
         pauses++;
-        if (!pack_batch(n, &got)) {
+        if (!pack_batch(have, &got, slot ? SLOT_CAP_NS : 0, &have)) {
             *stopped = true;
             break;
         }
         svcSleepThread(gap_ns);
     }
-    o2n_pack_log_stage(armTicksToNs(armGetSystemTick() - t0), scanned, g_pack_read, ready, got,
+    if (have) { /* the rest: one more pause where it pays */
+        const bool slot = slots_on();
+        if (!*stopped && (!slot || have >= SLOT_LEAST)) {
+            if (slot) {
+                slot_wait();
+            }
+            pauses++;
+            if (!pack_batch(have, &got, slot ? SLOT_CAP_NS : 0, &have)) {
+                *stopped = true;
+            }
+        } else {
+            g_slot.few++;
+        }
+        for (uint32_t i = 0; i < have; i++) {
+            o2n_pack_cancel(g_pack_cand[i].addr);
+        }
+    }
+    o2n_pack_log_stage(armTicksToNs(armGetSystemTick() - t0), scanned, own_scanned, g_pack_read, ready, got,
                        pauses, g_pack_full);
     census(total, own_stage);
     g_pack_last_got = got;
@@ -1830,6 +2037,7 @@ static uint64_t pass(uint64_t want, bool background, bool light, bool failed, bo
     }
     const u64 p_scan = armGetSystemTick();
     light = light && background;
+    g_slots = background && !service && !failed;
     uint64_t pause_ns = light        ? RECLAIM_LIGHT_PAUSE_NS
                         : background ? RECLAIM_BG_PAUSE_NS
                                      : RECLAIM_PAUSE_NS;
@@ -1874,11 +2082,11 @@ static uint64_t pass(uint64_t want, bool background, bool light, bool failed, bo
             pack_ask(want - got); /* the supervisor packs it */
         } else if (!failed && quiet_now(&g_pack_quiet_until)) {
             g_pack_skips++;
-        } else if (!failed && !o2n_pack_keep_ask(want - got, free_bytes(), g_keep)) {
+        } else if (!failed && !o2n_pack_keep_ask(want - got, free_bytes(), g_keep, pack_thrash())) {
             g_pack_keep_skips++; /* zero pages were enough */
         } else {
             uint64_t asked = failed ? want - got
-                                    : o2n_pack_keep_ask(want - got, free_bytes(), g_keep);
+                                    : o2n_pack_keep_ask(want - got, free_bytes(), g_keep, pack_thrash());
             uint64_t packed = pack_stage(asked, gap_ns, !failed && !pack_hurry(free_bytes()),
                                          &stopped);
             got += packed;
@@ -1982,6 +2190,71 @@ static uint64_t pass(uint64_t want, bool background, bool light, bool failed, bo
 #define PACK_EARLY_EVERY_NS (2000ull * 1000000ull)
 static u64 g_pack_early_last;
 
+/* Reading ahead (prueba174). A chunk is packed at its second read, a second or
+   more after the first, so own memory never read before a scene loads gives
+   nothing when a map fails. While less than PACK_EARLY is free the chunks never
+   read are, some at a time, at the low priority and with no pause. */
+#define OWN_AHEAD_NS (25ull * 1000000ull)
+#define OWN_AHEAD_REST_NS (100ull * 1000000ull)
+#define OWN_AHEAD_DONE_NS (3000ull * 1000000ull) /* after a round that read little */
+#define OWN_AHEAD_LITTLE 64u
+
+static void own_ahead(uint64_t left)
+{
+    static u64 next;
+    static bool open;
+    static uint64_t in_round, all, runs, ns, told;
+    if (!g_ready || !g_pack_own || !g_o2n_commit.enabled || !o2n_pack_on() || left >= PACK_EARLY ||
+        (next && (int64_t)(armGetSystemTick() - next) < 0) ||
+        __atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    const u64 t0 = armGetSystemTick();
+    g_spans_for_pack = true;
+    const bool ok = own_spans();
+    g_spans_for_pack = false;
+    if (ok) {
+        const uint64_t cursor = g_pack_own_cursor; /* the stages keep their own */
+        static uint64_t mine;
+        static __typeof__(g_own_round) round;
+        g_pack_own_cursor = mine;
+        if (open) {
+            g_own_round = round;
+        } else {
+            own_round_begin();
+            in_round = 0;
+        }
+        uint64_t passed = 0;
+        g_pack_read = 0;
+        g_pack_full = false;
+        g_pack_new_only = true;
+        LowPrio lp;
+        low_enter(&lp);
+        (void)pack_pick_own(&passed, OWN_AHEAD_NS, 0);
+        low_leave(&lp);
+        g_pack_new_only = false;
+        mine = g_pack_own_cursor;
+        round = g_own_round;
+        open = !round.done;
+        g_pack_own_cursor = cursor;
+        in_round += g_pack_read;
+        all += g_pack_read;
+    }
+    runs++;
+    ns += armTicksToNs(armGetSystemTick() - t0);
+    next = armGetSystemTick() + armNsToTicks(ok && (open || in_round >= OWN_AHEAD_LITTLE)
+                                                 ? OWN_AHEAD_REST_NS
+                                                 : OWN_AHEAD_DONE_NS);
+    __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
+    if (all - told >= 1600u) { /* every 100 MiB */
+        told = all;
+        O2N_INFO("memory packing: read ahead %lu MiB of own memory never read, in %lu turns, "
+                 "%lu ms (%lu MiB free)",
+                 (unsigned long)(all >> 4), (unsigned long)runs, (unsigned long)(ns / 1000000ull),
+                 (unsigned long)(left >> 20));
+    }
+}
+
 static void pack_early(uint64_t left)
 {
     if (!g_ready || !g_o2n_commit.enabled || !o2n_pack_on() || left >= PACK_EARLY) {
@@ -2026,18 +2299,35 @@ static uint64_t g_steady_stages, g_steady_bytes, g_steady_ns;
 static O2nPackPolicy g_policy;
 static uint64_t g_steady_rests;
 
+static bool pack_thrash(void)
+{
+    return g_policy.thrash;
+}
+/* The title and the menus, until memory first runs short (o2n/cardwhen.h). */
+/* Over from the start since prueba172: the sessions whose title packed most (484
+   MiB in prueba171, 196 in 168) entered the world slowest (17.8 and 14.8 s in
+   long frames), the one that packed nothing there (170) fastest (8.7 s). */
+static bool g_opening_over = true;
+static uint64_t g_opening_stages, g_opening_bytes, g_opening_writes;
+
+static bool opening(void)
+{
+    return g_keep && !g_opening_over;
+}
+
 static void pack_steady(uint64_t left)
 {
     if (o2n_pack_keep_rest(&g_policy, left, g_keep)) {
         g_steady_rests++;
         return;
     }
-    if (left >= g_steady_below || !g_pack_paid || !g_ready || !g_o2n_commit.enabled ||
+    const bool open = opening();
+    if (left >= (open && g_steady_below ? O2N_OPENING_BELOW : g_steady_below) || !g_pack_paid || !g_ready || !g_o2n_commit.enabled ||
         !o2n_pack_on() || quiet_now(&g_pack_quiet_until)) {
         return;
     }
     u64 now = armGetSystemTick();
-    if (armTicksToNs(now - g_pack_stage_end) < PACK_STEADY_REST_NS) {
+    if (armTicksToNs(now - g_pack_stage_end) < (open ? O2N_OPENING_REST_NS : PACK_STEADY_REST_NS)) {
         return;
     }
     if (__atomic_exchange_n(&g_busy, 1, __ATOMIC_ACQUIRE)) {
@@ -2052,6 +2342,8 @@ static void pack_steady(uint64_t left)
     g_stat.bytes += got;
     g_steady_stages++;
     g_steady_bytes += got;
+    g_opening_stages += open;
+    g_opening_bytes += open ? got : 0;
     g_steady_ns += armTicksToNs(armGetSystemTick() - now);
     __atomic_store_n(&g_busy, 0, __ATOMIC_RELEASE);
 }
@@ -2073,6 +2365,11 @@ typedef struct {
 static MemNow g_mem_ring[BURST_WINDOW];
 static uint32_t g_mem_n;
 static bool g_burst;
+
+static bool stage_burst(void)
+{
+    return g_burst;
+}
 static MemNow g_burst_from, g_burst_low;
 static uint32_t g_bursts;
 
@@ -2356,6 +2653,8 @@ static void policy_tick(u64 now, bool oom)
 #define CARD_IDLE_NS (1000ull * 1000000ull) /* nothing to write: looked again after this */
 static u64 g_card_next;
 static uint64_t g_card_drops;
+static uint64_t g_card_held; /* ticks whose packing made the write needless */
+static uint64_t g_card_yields; /* ticks that left the card to a load's reads */
 static uint64_t g_card_below; /* memory_pack_card_below, bytes; 0: none */
 static uint64_t g_card_rests, g_card_shorts; /* ticks, with that limit */
 
@@ -2371,17 +2670,34 @@ void o2n_reclaim_set_card_below(uint32_t mib)
     g_card_below = (uint64_t)mib << 20;
 }
 
-static uint64_t card_tick(bool oom, uint64_t left)
+static uint64_t g_left = ~0ull; /* the free memory the last tick saw */
+
+uint64_t o2n_reclaim_left(void)
 {
+    return __atomic_load_n(&g_left, __ATOMIC_RELAXED);
+}
+
+/* held (or NULL): with memory short, pages that are on the card already go, but
+   none is written; *held says that more would have been. */
+static uint64_t card_tick(bool oom, uint64_t left, bool *held)
+{
+    __atomic_store_n(&g_left, left, __ATOMIC_RELAXED);
     if (!o2n_pack_card_on()) {
         return 0;
     }
     const u64 t0 = armGetSystemTick();
     const bool fast = o2n_pack_card_fast(g_burst_pack, g_burst, left < PACK_HURRY, oom_recent(t0));
     uint64_t to;
-    const O2nCardDo what = o2n_card_when_keep(left, g_card_below, oom, fast, g_keep, &to);
+    O2nCardDo what = o2n_card_when_keep(left, g_card_below, oom, fast, g_keep, &to);
+    const bool open = opening();
+    o2n_pack_card_opening(open);
+    if (open && what == O2N_CARD_REST && left < O2N_OPENING_BELOW) {
+        what = O2N_CARD_AHEAD;
+    }
     o2n_pack_card_hurry(oom || fast);
-    o2n_pack_card_rest(what == O2N_CARD_REST);
+    /* Ahead of need in play: only what is packed by the rules of a card at rest. */
+    o2n_pack_card_rest(what == O2N_CARD_REST ||
+                       (what == O2N_CARD_AHEAD && g_keep && g_card_below && !fast));
     /* A thread that waits for memory waits for these writes: no room for reads
        between their pieces then (o2n/cardq.h). */
     o2n_packcard_urgent(oom || __atomic_load_n(&g_o2n_commit.oom_want, __ATOMIC_ACQUIRE) != 0);
@@ -2394,18 +2710,30 @@ static uint64_t card_tick(bool oom, uint64_t left)
         if (g_card_next && (int64_t)(t0 - g_card_next) < 0) {
             return 0;
         }
+        /* An area that loads reads all it can from the card, and these writes
+           are for later: not while it reads (prueba169: frames of 0.3 to 0.7 s
+           at an area's border, with 0.3 s of reads and 0.5 s of writes). */
+        if (!open && g_keep && o2n_cardq_reading(&g_o2n_cardq, t0)) {
+            g_card_yields++;
+            return 0;
+        }
         const bool wrote = o2n_pack_card_write(false) != 0;
+        g_opening_writes += open && wrote;
         if (wrote && left < RECLAIM_BELOW) {
             (void)o2n_pack_card_write(false);
         }
         const u64 t1 = armGetSystemTick();
-        g_card_next = t1 + (wrote ? (t1 - t0) * (left < RECLAIM_BELOW ? CARD_REST_SHORT : CARD_REST)
-                                  : armNsToTicks(CARD_IDLE_NS));
+        g_card_next = t1 + (wrote ? (t1 - t0) * (open || left < RECLAIM_BELOW ? CARD_REST_SHORT : CARD_REST)
+                                  : armNsToTicks(open ? O2N_OPENING_REST_NS : CARD_IDLE_NS));
         return 0;
     }
     uint64_t want = left < to ? to - left : 0;
     want = oom && want < CARD_DROP_OOM ? CARD_DROP_OOM : want;
     uint64_t got = o2n_pack_card_drop(want), wrote = 0;
+    if (held && got < want) {
+        *held = true;
+        want = got;
+    }
     for (uint32_t i = 0; i < CARD_SHORT_WRITES && got < want &&
                          armTicksToNs(armGetSystemTick() - t0) < CARD_SHORT_NS;
          i++) {
@@ -2765,15 +3093,35 @@ void o2n_reclaim_tick(void)
     bool oom = __atomic_exchange_n(&g_o2n_commit.oom_want, 0, __ATOMIC_ACQ_REL) != 0;
     policy_tick(t, oom);
     oom_note(oom, left, frame);
+    if (opening() && o2n_opening_over(false, oom, left)) {
+        g_opening_over = true;
+        O2N_INFO("memory opening: over at present %u, %lu MiB free%s: %lu stages packed %lu MiB, "
+                 "%lu writes to the card ahead of need",
+                 frame, (unsigned long)(left >> 20), oom ? " and a map failed" : "",
+                 (unsigned long)g_opening_stages, (unsigned long)(g_opening_bytes >> 20),
+                 (unsigned long)g_opening_writes);
+    }
     reserve_tick(oom, &left, frame);
     /* EVT168: the quick ways first (the card's copy of the store, then a burst
        of packing). What they gave is a failed map's answer, and the pass over
        all zero pages is left out then. */
     {
-        const uint64_t card = card_tick(oom, left);
+        /* Packing before writing: it gives back some 25 MiB a second, the
+           card 5 to 17. In prueba171 a frame of 4.7 s had 2.9 s of writes in
+           it, with threads waiting for memory all along. Written is what
+           packing leaves short. */
+        bool held = false;
+        uint64_t card = card_tick(oom, left, &held);
         left = card ? free_bytes() : left;
         const uint64_t packed = pack_burst(oom, left);
         left = packed ? free_bytes() : left;
+        if (held && card + packed < OOM_ENOUGH) {
+            const uint64_t more = card_tick(oom, left, NULL);
+            left = more ? free_bytes() : left;
+            card += more;
+        } else if (held) {
+            g_card_held++;
+        }
         if (oom) {
             g_oom.card += card;
             g_oom.pack += packed;
@@ -2784,6 +3132,7 @@ void o2n_reclaim_tick(void)
         }
     }
     if (!oom) {
+        own_ahead(left);
         pack_asked();
         left = free_bytes();
         pack_steady(left);
@@ -3056,9 +3405,10 @@ void o2n_reclaim_log_status(bool final)
     }
     if (g_card_below && (g_card_rests || g_card_shorts)) {
         O2N_INFO("memory pack card: left alone in %lu ticks (memory_pack_card_below, %lu MiB "
-                 "or more free), memory short in %lu",
+                 "or more free), memory short in %lu, left to a load's reads in %lu, needless after packing in %lu",
                  (unsigned long)g_card_rests, (unsigned long)(g_card_below >> 20),
-                 (unsigned long)g_card_shorts);
+                 (unsigned long)g_card_shorts, (unsigned long)g_card_yields,
+                 (unsigned long)g_card_held);
     }
     if (g_burst_stages) {
         O2N_INFO("memory packing: %lu burst stages (memory_pack_burst, below %lu MiB free) packed "
@@ -3352,4 +3702,23 @@ bool o2n_reclaim_init(void)
         o2n_commit_set_pack(c, &g_o2n_pack_bits, o2n_pack_restore_one, o2n_pack_discard);
     }
     return true;
+}
+
+/* The pauses of these frames (frame pacing report). */
+void o2n_reclaim_slot_log(void)
+{
+    const uint64_t n = g_slot.n[0] + g_slot.n[1];
+    if (n || g_slot.few) {
+        O2N_INFO("frame pacing: packing pauses: plain %lu (%lu chunks, %lu us each), gentle %lu (%lu chunks, %lu us each); "
+                 "of a pause %lu us stop the threads, %lu us look at the pools; %lu in the sleep of fps_limit, %lu after the "
+                 "wait, %lu for a thread waiting; %lu stages left a few chunks; %lu looked at every pool",
+                 (unsigned long)g_slot.n[0], (unsigned long)g_slot.chunks[0],
+                 (unsigned long)(g_slot.n[0] ? g_slot.ns[0] / g_slot.n[0] / 1000u : 0), (unsigned long)g_slot.n[1],
+                 (unsigned long)g_slot.chunks[1],
+                 (unsigned long)(g_slot.n[1] ? g_slot.ns[1] / g_slot.n[1] / 1000u : 0),
+                 (unsigned long)(n ? g_slot.threads_ns / n / 1000u : 0), (unsigned long)(n ? g_slot.lists_ns / n / 1000u : 0),
+                 (unsigned long)g_slot.hit, (unsigned long)g_slot.miss, (unsigned long)g_slot.cut, (unsigned long)g_slot.few,
+                 (unsigned long)g_slot.whole);
+    }
+    memset(&g_slot, 0, sizeof(g_slot));
 }

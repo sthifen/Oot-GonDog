@@ -26,6 +26,7 @@ enum { REGULAR, BOLD, SMALL };
 #define INK 0x3E2412u
 #define RED 0x802216u
 #define FAINT 0x785430u
+#define GREEN 0x2F5A1Eu
 #define ARROW_L 0x2190u
 #define ARROW_R 0x2192u
 #define DIAMOND 0x25C6u
@@ -180,8 +181,11 @@ bool o2n_menu_draw(uint32_t *px, const void *art, size_t size, const O2nMenuView
     for (uint32_t i = 0; i < v->n; i++) {
         heads += v->item[i].head;
     }
-    int step = v->n > heads ? (int)((500u - heads * 34u) / (v->n - heads)) : 0;
-    step = step > 34 ? 34 : step;
+    const bool foot = v->hint[0] || v->cost[0];
+    int step = v->n > heads ? (int)(((foot ? 428u : 500u) - heads * 34u) / (v->n - heads)) : 0;
+    const bool few = foot && v->n < 9u; /* room for bigger words */
+    const int most = few ? 44 : 34;
+    step = step > most ? most : step;
     int y = TOP;
     for (uint32_t i = 0; i < v->n; i++) {
         const O2nMenuItem *t = &v->item[i];
@@ -220,6 +224,13 @@ bool o2n_menu_draw(uint32_t *px, const void *art, size_t size, const O2nMenuView
             put(p, BOLD, glyph(p, BOLD, ARROW_R), VALUE + 84, y + 7, INK, a);
         }
         y += step;
+    }
+    if (foot) {
+        const int at = few ? 404 : TOP + 424, gap = few ? 42 : 21;
+        const uint32_t f = few ? REGULAR : SMALL;
+        line(p, LEFT, RIGHT, at, INK, 110);
+        text(p, f, (int)N / 2, at + gap, v->hint, INK, 255, 1);
+        text(p, f, (int)N / 2, at + gap + (few ? 36 : 23), v->cost, v->good > 0 ? GREEN : v->good < 0 ? RED : FAINT, 255, 1);
     }
     return true;
 }

@@ -13,6 +13,7 @@
  */
 
 #include "o2n/every.h"
+#include "o2n/overlap.h"
 #include "o2n/hold.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -67,6 +68,7 @@ typedef struct {
     bool draw_dump_sticks; /* draw_dump_sticks setting: both sticks start a draw dump */
     uint64_t record_buf; /* video_capture: the recording buffer set aside at boot, 0 if none */
     uint64_t limit_ticks; /* fps_limit: ticks the presenting thread slept so far */
+    uint64_t limit_until; /* the tick its sleep now, or its last one, ends at */
     /* present_pacing: ticks the presenting thread slept after presents so
        far (in limit_ticks too), the presents it slept after, its sleep now
        (microseconds) and how many times it halved the sleep so far. */
@@ -235,6 +237,13 @@ void o2n_nvn_pool_spans(void (*fn)(void *ctx, uint64_t addr, uint64_t size), voi
    is left out (the GPU never reads it; the CPU reads it to key a shader,
    which brings packed chunks back). */
 void o2n_nvn_pool_spans_pack(void (*fn)(void *ctx, uint64_t addr, uint64_t size), void *ctx);
+/* The same for a few ranges, in two steps: the pools in use over any of them
+   (hit) before the game is paused, and then, paused, those pools' spans as they
+   are now. A pool made in between (o2n_nvn_pool_gen) makes the list void. */
+uint32_t o2n_nvn_pool_gen(void);
+bool o2n_nvn_pools_over(bool (*hit)(uint64_t addr, uint64_t size), uint16_t *slots, uint32_t max, uint32_t *n);
+void o2n_nvn_pool_spans_some(const uint16_t *slots, uint32_t n,
+                             void (*fn)(void *ctx, uint64_t addr, uint64_t size), void *ctx);
 /* memory_pack_pools (o2n/config.h). Boot, before the game. With it, a pool of
    lazy memory the GPU sees through 2 MiB window blocks is left out of packing
    only in those windows, and window blocks without a live texture go while
@@ -366,8 +375,28 @@ void o2n_nvn_raw_on(bool on);
 void o2n_nvn_set_mesh_hidden(uint32_t mode, const uint64_t *keys, uint32_t n);
 /* gpu_mesh_light (o2n/config.h, O2N_MESH_LIGHT_*). Boot, before the game. */
 void o2n_nvn_set_mesh_light(uint32_t mode);
+/* gpu_subtiling (o2n/config.h), 0 for each shader's own. Boot, before
+   gpu_tune and before any shader is loaded. */
+void o2n_nvn_set_subtiling(uint32_t value);
+/* gpu_compression (o2n/config.h). Boot, before gpu_tune and any pool. */
+void o2n_nvn_set_compression(uint32_t mode);
+void o2n_nvn_set_mesh_hidden_tune(uint32_t n); /* gpu_mesh_hidden_tune, the same */
+void o2n_nvn_set_mesh_merge(uint32_t mode);    /* gpu_mesh_merge, the same */
+void o2n_nvn_set_mesh_unlist(uint32_t mode);   /* gpu_mesh_unlist, the same */
+void o2n_nvn_set_count_known(uint32_t mode); /* gpu_count_known */
+void o2n_nvn_set_yield_sleep(uint32_t mode); /* yield_sleep */
+void o2n_nvn_set_far_cores(uint32_t mode);    /* far_cores */
+void o2n_nvn_set_service_core(uint32_t mode); /* service_core */
+void o2n_nvn_set_pack_gentle(uint32_t mode);  /* memory_pack_gentle */
+bool o2n_gfx_service_core3(bool on);          /* the service thread's cores; false: refused */
+void o2n_nvn_set_cond_known(uint32_t mode);  /* gpu_cond_known */
+void o2n_nvn_ramp_less(uint32_t bits);       /* O2N_LESS_AT's, between two frames */
+void o2n_nvn_set_once_key(uint64_t key);     /* gpu_piece_once */
+void o2n_nvn_set_once(uint32_t px);          /* O2N_LIVE_ONCE */
+void o2n_nvn_set_barrier_code(uint32_t mode); /* gpu_barrier_code (o2n/config.h) */
+void o2n_nvn_set_barrier_elide(uint32_t mode); /* gpu_barrier_elide, the same */
 /* gpu_tune (o2n/config.h). Boot, after the two above. */
-void o2n_nvn_set_gpu_tune(bool on);
+void o2n_nvn_set_gpu_tune(uint32_t mode);
 /* gpu_queue_prio (o2n/config.h). Boot, before gpu_tune. */
 void o2n_nvn_set_queue_prio(uint32_t mode);
 /* gpu_mesh_bench (o2n/config.h). Boot, before the self-test. */
@@ -466,8 +495,20 @@ void o2n_nvn_set_smooth(uint32_t profile); /* o2n/fpsblock.h o2n_fg_profile */
    leaves, more of it fewer and larger ones far away. */
 #define O2N_LEAN_AT 0xF08u
 void o2n_nvn_set_lean(uint32_t bits);
+/* The same from the next frame on, whole: no frame sees both values. */
+void o2n_nvn_ramp_lean(uint32_t bits);
+/* Whether ZL is held and the game blurs what is far (O2N_FIGHT_BLUR), as of
+   the last present: a fight. */
+bool o2n_nvn_fighting(void);
+/* The word behind it: the part of the leaves and blades left out at every
+   distance (a float under 1, 0 none; tools/shaders/o2n_lean.py). */
+#define O2N_LESS_AT 0xF0Cu
+void o2n_nvn_set_less(uint32_t bits);
+void o2n_nvn_set_fog(uint32_t percent); /* O2N_LIVE_FOG */
 /* gpu_dispatch_every (o2n/config.h, o2n/every.h). */
 void o2n_nvn_set_every(const O2nEvery *lines, uint32_t n);
+/* gpu_dispatch_overlap (o2n/config.h, o2n/overlap.h). */
+void o2n_nvn_set_overlap(const O2nOverlap *o);
 /* gpu_log_textures (o2n/config.h). */
 void o2n_nvn_set_log_textures(const uint64_t *keys, uint32_t n);
 /* gpu_dispatch_hold (o2n/config.h, o2n/hold.h). */
@@ -516,6 +557,7 @@ void o2n_nvn_set_early_make(uint32_t ms);
    that thread. */
 void o2n_nvn_set_block_thread(bool on);
 bool o2n_nvn_request_held(void);
+bool o2n_nvn_end_begin(void);
 /* gpu_mesh_learn_room (o2n/config.h). */
 void o2n_nvn_set_mesh_learn_room(bool on);
 /* gpu_guard (o2n/config.h). Boot, before the device. */
@@ -548,7 +590,7 @@ void o2n_nvn_set_bisect(const uint64_t *keys, uint32_t n, uint32_t phase_ms);
    draw, or the graphics service thread between frames (the per-mode
    profiles, src/runtime/modeprof.c): the replay that reads the list runs
    on that thread. */
-#define O2N_SKIP_MAX 128u /* O2N_SKIP_KEYS */
+#define O2N_SKIP_MAX 256u /* O2N_SKIP_KEYS */
 /* Waits up to ms while the replay thread writes a GPU fault report, so a
    game that stops on the failed GPU work does not cut it off. */
 void o2n_nvn_fault_report_wait(uint32_t ms);
@@ -653,6 +695,10 @@ void o2n_nvn_channel_brief(char *out, size_t n);
 void o2n_nvn_set_texture_size(uint32_t size);
 /* texture_astc_min (o2n/config.h, o2n/texlimit.h). Before the game runs. */
 void o2n_nvn_set_texture_astc_min(uint32_t size);
+/* texture_dynamic (o2n/config.h), MiB; 0: off. */
+void o2n_nvn_set_texture_dynamic(uint32_t mib);
+/* frame_record (o2n/config.h): recordings to make; 0: none. */
+void o2n_nvn_set_frame_record(uint32_t n);
 /* gpu_max_anisotropy (o2n/config.h): 0 for the game's own. Boot. */
 void o2n_nvn_set_max_anisotropy(uint32_t max);
 

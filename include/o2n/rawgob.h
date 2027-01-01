@@ -20,16 +20,45 @@
 #define O2N_RAWGOB 512u
 #define O2N_RAWGOB_RUN 64u /* hashes are handed out in runs of this many */
 
+/* CRC-32C of the 8 bytes w after c: an instruction on the console. */
+static inline uint32_t o2n_rawgob_crc(uint32_t c, uint64_t w)
+{
+#if defined(__aarch64__)
+    uint32_t r;
+    __asm__(".arch_extension crc\n\tcrc32cx %w0, %w1, %x2" : "=r"(r) : "r"(c), "r"(w));
+    return r;
+#else
+    uint64_t v = w ^ c;
+    for (uint32_t i = 0; i < 64; i++) {
+        v = v >> 1 ^ (v & 1 ? 0x82F63B78u : 0);
+    }
+    return (uint32_t)v;
+#endif
+}
+
+/* Four sums side by side, then one of them: a multiplication after the other
+   took some seven cycles for 8 bytes, and an area's new textures, 42 MiB in a
+   few frames (prueba170), go through it twice and more. n: a multiple of 8. */
 static inline uint32_t o2n_rawgob_hash(const uint8_t *p, uint32_t n)
 {
-    uint64_t h = 0, any = 0;
-    for (uint32_t i = 0; i < n; i += 8) {
-        uint64_t w = *(const volatile uint64_t *)(p + i);
-        any |= w;
-        h = (h << 9 | h >> 55) ^ w;
-        h *= 0x9E3779B97F4A7C15ull;
+    const volatile uint64_t *w = (const volatile uint64_t *)p;
+    uint32_t c0 = 0, c1 = 0, c2 = 0, c3 = 0, i = 0;
+    const uint32_t k = n / 8;
+    uint64_t any = 0;
+    for (; i + 4 <= k; i += 4) {
+        const uint64_t a = w[i], b = w[i + 1], c = w[i + 2], d = w[i + 3];
+        any |= a | b | c | d;
+        c0 = o2n_rawgob_crc(c0, a);
+        c1 = o2n_rawgob_crc(c1, b);
+        c2 = o2n_rawgob_crc(c2, c);
+        c3 = o2n_rawgob_crc(c3, d);
     }
-    uint32_t r = (uint32_t)(h >> 32);
+    for (; i < k; i++) {
+        const uint64_t a = w[i];
+        any |= a;
+        c0 = o2n_rawgob_crc(c0, a);
+    }
+    const uint32_t r = o2n_rawgob_crc(o2n_rawgob_crc(0, (uint64_t)c1 << 32 | c0), (uint64_t)c3 << 32 | c2);
     return any ? (r ? r : 1) : 0;
 }
 

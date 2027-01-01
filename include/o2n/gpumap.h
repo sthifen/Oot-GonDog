@@ -55,6 +55,18 @@ static inline uint64_t o2n_gpu_map_early_ns(bool tight, uint64_t early_ns)
     return tight ? 0 : early_ns;
 }
 
+/* How long a map waits for memory at most, base_ns for a small one. A large
+   block waits ten times as long: refused, the game's buffer keeps address 0
+   for its life. prueba138: the 97 MiB of the world's light were 24 MiB short
+   after 2 s, with 43 MiB given back in them, and the whole run was drawn with
+   black plants and wrong light. The wait ends as soon as the memory is there. */
+#define O2N_GPU_MAP_LARGE (8ull << 20)
+
+static inline uint64_t o2n_gpu_map_limit_ns(uint64_t size, uint64_t base_ns)
+{
+    return size >= O2N_GPU_MAP_LARGE ? 10u * base_ns : base_ns;
+}
+
 /* gpu_map_first: a GPU map that must wait for memory holds the game's own
    maps of lazy memory back until it is made: until the tick in
    g_o2n_gpu_first, a fault's map in the exception entry, and a compressed

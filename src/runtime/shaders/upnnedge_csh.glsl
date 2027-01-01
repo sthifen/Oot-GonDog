@@ -20,7 +20,7 @@ layout(binding = 0) uniform sampler2D src;
 layout(binding = 0, rgba8) uniform writeonly image2D dst;
 layout(binding = 0, std140) uniform Par {
     vec4 map;  // xy: 1 / the image's size; z: strength along the edge (0 to 1); w: sharpening (0 to 1.5)
-    uvec4 xfer; // x: output transfer mode (0 identity, 1 sqrt->linear c*c, 2 sRGB->linear, 3 sqrt->sRGB)
+    uvec4 xfer; // y: 1 when the 3D was worked out once for each two columns (nvn_dk.c half_set); x: output transfer mode (0 identity, 1 sqrt->linear c*c, 2 sRGB->linear, 3 sqrt->sRGB)
 };
 
 vec3 apply_xfer(vec3 c, uint mode)
@@ -43,12 +43,36 @@ vec3 apply_xfer(vec3 c, uint mode)
     return c;
 }
 
+// Between the middles of two pairs of columns, both of a pair alike: the place
+// between the columns that touch where the texture's own filter gives the same
+// share of each pair. x in texels.
+float pair_x(float x)
+{
+    float t = 0.5 * (x - 1.0), k = floor(t);
+    return 2.0 * k + 1.5 + (t - k);
+}
+
 void main()
 {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy); // outside the image the store does nothing
     vec2 px = 1.0 / vec2(textureSize(src, 0));
     vec2 uv = vec2(p) * map.xy + 0.5 * map.xy;
+    // A pair whose columns differ is a shape's edge, drawn at the whole width:
+    // it stays as it is.
+    bool pair = false;
+    if (xfer.y != 0u) {
+        ivec2 a = ivec2(uv / px);
+        a.x &= ~1;
+        vec3 dif = abs(texelFetch(src, a, 0).rgb - texelFetch(src, a + ivec2(1, 0), 0).rgb);
+        pair = max(max(dif.r, dif.g), dif.b) < 2.5 / 255.0;
+    }
+    float x0 = uv.x / px.x;
     vec2 hi = uv + px, lo = uv - px;
+    if (pair) {
+        uv.x = pair_x(x0) * px.x;
+        hi.x = pair_x(x0 + 2.0) * px.x;
+        lo.x = pair_x(x0 - 2.0) * px.x;
+    }
     vec3 c = textureLod(src, uv, 0.0).rgb;
     vec3 r = textureLod(src, vec2(hi.x, uv.y), 0.0).rgb;
     vec3 l = textureLod(src, vec2(lo.x, uv.y), 0.0).rgb;
@@ -63,7 +87,13 @@ void main()
         vec2 e = min(abs(g) / (m + 1.0 / 1024.0), vec2(1.0));
         float len = dot(e, e) * 0.5;
         vec2 t = vec2(-g.y, g.x) * px * inversesqrt(dot(g, g) + 1.0 / 65536.0);
-        vec3 a = textureLod(src, uv + t, 0.0).rgb + textureLod(src, uv - t, 0.0).rgb;
+        vec2 ua = uv + t, ub = uv - t;
+        if (pair) {
+            float w = 2.0 * t.x / px.x;
+            ua.x = pair_x(x0 + w) * px.x;
+            ub.x = pair_x(x0 - w) * px.x;
+        }
+        vec3 a = textureLod(src, ua, 0.0).rgb + textureLod(src, ub, 0.0).rgb;
         o += (0.5 * a - c) * (map.z * len * len);
     }
     imageStore(dst, p, vec4(apply_xfer(min(max(o, mn), mx), xfer.x), 1.0));

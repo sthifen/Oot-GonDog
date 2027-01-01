@@ -89,6 +89,13 @@ typedef struct {
     uint32_t pages, chunks, full, odd; /* put by page and by chunk; found no room; not of whole pages */
 } O2nGmemQuick;
 void o2n_gmem_quick(uint32_t *words, O2nGmemQuick *stats);
+/* The same index, kept from the table before: words holds the new rows and
+ * that table's index, was its was_n ranges (in order, disjoint), map the new
+ * ones. Only the 2 MiB chunks that a range which came, went or changed lies in
+ * are made again (a whole index took two thirds of a build, at every GPU block
+ * made or freed). What found no room before is not looked at again, so now and
+ * then a whole one is due. false, with the index unchanged: too much changed. */
+bool o2n_gmem_quick_fix(uint32_t *words, const O2nGmemRange *was, uint32_t was_n, const O2nGmemMap *map);
 
 /* The table's pieces kept from build to build, sorted: a change to one pool
  * replaces that pool's pieces only, and the map comes out of one pass over
