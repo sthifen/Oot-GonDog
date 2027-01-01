@@ -83,7 +83,6 @@ when it loads a shader; a slot of 0xff leaves that binding unbound.
 """
 import json
 import os
-import re
 import struct
 import sys
 
@@ -593,8 +592,7 @@ def main():
     main_pack = os.path.basename(out) != FIX_NAME
     chosen = {}
     for p in pairs:
-        # On Windows a drive has a colon of its own (C:\\...).
-        dk, meta = re.split(r":(?![\\/])", p, maxsplit=1) if os.name == "nt" else p.split(":", 1)
+        dk, meta = p.split(":", 1)
         for name in sorted(os.listdir(dk)):
             if not name.endswith(".dksh"):
                 continue

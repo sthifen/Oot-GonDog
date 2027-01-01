@@ -3,6 +3,8 @@
  * Built with -mgeneral-regs-only.
  */
 
+#include "o2n/yield.h"
+#include "o2n/farcore.h"
 #include "o2n/gate.h"
 
 #include <switch/types.h>
@@ -38,6 +40,8 @@
 /* What a game yield (svcSleepThread 0, -1, -2) becomes; see case 0x0B. */
 #define YIELD_SLEEP_NS O2N_GATE_YIELD_SLEEP_NS
 static bool g_yield_told;
+bool g_o2n_yield_spinning;
+static O2nYielder g_yielders[O2N_YIELD_PLACES];
 O2nGateSleeps g_o2n_gate_sleeps;
 
 #define STATE_CODE 0x03
@@ -142,6 +146,12 @@ static uint32_t g_threads_full; /* a game thread the list could not hold */
    the id cleared before the slot is free again. */
 static uint64_t g_thread_id[O2N_GATE_MAX_THREADS];
 static int32_t g_thread_prio[O2N_GATE_MAX_THREADS];
+/* 1 + the core it folds onto, for a thread the game pins to a core from 3 on
+   (o2n/farcore.h); 0: any other. Written under g_far_lock. */
+static uint8_t g_far[O2N_GATE_MAX_THREADS];
+static void far_lock(void);
+static void far_unlock(void);
+static int32_t far_prio(uint32_t at);
 /* SetThreadCoreMask calls of each game thread: the first MASK_LINES are
    logged, then the 32nd, 64th... (EVT217: 11449 such lines, 0.9 MB, most of
    them one thread hopping between cores). A call that fails is always logged. */
@@ -345,6 +355,11 @@ static void forget_thread(uint32_t handle)
     for (uint32_t i = 0; handle && i < O2N_GATE_MAX_THREADS; i++) {
         uint32_t h = handle;
         if (__atomic_load_n(&g_threads[i], __ATOMIC_ACQUIRE) == handle) {
+            if (__atomic_load_n(&g_far[i], __ATOMIC_RELAXED)) {
+                far_lock();
+                __atomic_store_n(&g_far[i], 0, __ATOMIC_RELAXED);
+                far_unlock();
+            }
             __atomic_store_n(&g_thread_id[i], 0, __ATOMIC_RELEASE);
         }
         if (__atomic_compare_exchange_n(&g_threads[i], &h, 0, false, __ATOMIC_ACQ_REL,
@@ -376,7 +391,7 @@ int32_t o2n_gate_own_priority(uint64_t *tid)
         *tid = id;
     }
     uint32_t i = thread_place(id);
-    return i < O2N_GATE_MAX_THREADS ? __atomic_load_n(&g_thread_prio[i], __ATOMIC_ACQUIRE) : -1;
+    return i < O2N_GATE_MAX_THREADS ? far_prio(i) : -1;
 }
 
 bool o2n_gate_thread_at(uint32_t at, uint32_t *handle, uint64_t *tid, int32_t *own_prio)
@@ -426,6 +441,7 @@ void o2n_gate_reset(void)
     o2n_memset(g_threads, 0, sizeof(g_threads));
     o2n_memset(g_thread_id, 0, sizeof(g_thread_id));
     o2n_memset(g_thread_prio, 0, sizeof(g_thread_prio));
+    o2n_memset(g_far, 0, sizeof(g_far));
     o2n_memset(g_mask_calls, 0, sizeof(g_mask_calls));
     o2n_memset(g_thread_arg, 0, sizeof(g_thread_arg));
     o2n_memset(g_thread_tls, 0, sizeof(g_thread_tls));
@@ -856,6 +872,154 @@ static int32_t fold_core(int32_t core, int32_t prio)
         }
     }
     return c;
+}
+
+/* Threads the game pins to its cores 3 and up (o2n/farcore.h). */
+uint32_t g_o2n_far_mode;
+static bool g_far_on;
+static uint32_t g_far_lock;
+
+static O2nFarPlace far_place(uint32_t at)
+{
+    return o2n_far_place(__atomic_load_n(&g_far_on, __ATOMIC_RELAXED),
+                         __atomic_load_n(&g_far[at], __ATOMIC_RELAXED) - 1,
+                         __atomic_load_n(&g_thread_prio[at], __ATOMIC_ACQUIRE),
+                         (uint32_t)own_cores(), g_o2n_gate.main_core, g_o2n_gate.main_prio);
+}
+
+/* The priority a listed thread is to run at. */
+static int32_t far_prio(uint32_t at)
+{
+    return __atomic_load_n(&g_far[at], __ATOMIC_RELAXED)
+               ? far_place(at).prio
+               : __atomic_load_n(&g_thread_prio[at], __ATOMIC_ACQUIRE);
+}
+
+/* Taken for a pin, a priority or a switch of all of them, which are rare. A
+   short sleep, not a yield: a yielding thread can lose its core for good. */
+static void far_lock(void)
+{
+    while (__atomic_exchange_n(&g_far_lock, 1, __ATOMIC_ACQUIRE)) {
+        svcSleepThread(YIELD_SLEEP_NS);
+    }
+}
+
+static void far_unlock(void)
+{
+    __atomic_store_n(&g_far_lock, 0, __ATOMIC_RELEASE);
+}
+
+/* Under the lock: a listed thread's cores and priority as they are to be. */
+static void far_apply(uint32_t at, uint32_t handle)
+{
+    const O2nFarPlace p = far_place(at);
+    /* Its ideal core stays (-3): a later call of the game's can name it. One
+       without an ideal core, or with one it is to keep off, has none (-1). */
+    Result rc = svcSetThreadCoreMask(handle, -3, p.mask);
+    if (R_FAILED(rc)) {
+        rc = svcSetThreadCoreMask(handle, -1, p.mask);
+    }
+    if (R_SUCCEEDED(rc) && p.prio >= 0) {
+        rc = svcSetThreadPriority(handle, (u32)p.prio);
+    }
+    static bool told;
+    if (R_FAILED(rc) && !__atomic_exchange_n(&told, true, __ATOMIC_RELAXED)) {
+        O2N_ERR("far_cores: thread %lu keeps its cores or its priority (cores 0x%x, priority %d "
+                "refused: 0x%x)",
+                (unsigned long)g_thread_id[at], p.mask, (int)p.prio, rc);
+    }
+}
+
+/* The game has just pinned a thread to one core of the Switch 2's, or given
+   it several (core -1). The kernel has the folded one by then. */
+static void far_set(uint32_t handle, int32_t core)
+{
+    u64 tid = 0;
+    if (g_o2n_far_mode == 0u || R_FAILED(svcGetThreadId(&tid, handle))) {
+        return;
+    }
+    const uint32_t at = thread_place(tid);
+    if (at == O2N_GATE_MAX_THREADS) {
+        return;
+    }
+    far_lock();
+    const int32_t prio = __atomic_load_n(&g_thread_prio[at], __ATOMIC_ACQUIRE);
+    if (core >= 3) {
+        __atomic_store_n(&g_far[at], (uint8_t)(1 + fold_core(core, prio)), __ATOMIC_RELAXED);
+        far_apply(at, handle);
+    } else if (g_far[at]) {
+        const bool lower = far_prio(at) != prio;
+        __atomic_store_n(&g_far[at], 0, __ATOMIC_RELAXED);
+        if (lower) {
+            svcSetThreadPriority(handle, (u32)prio);
+        }
+    }
+    far_unlock();
+}
+
+/* The priority the game gave a thread, for the choice of its cores: one that
+   runs a step lower (o2n_far_place) says so to the kernel. */
+static int32_t given_prio(uint32_t handle)
+{
+    int32_t prio = -1;
+    u64 tid = 0;
+    if (g_o2n_far_mode != 0u && R_SUCCEEDED(svcGetThreadId(&tid, handle))) {
+        const uint32_t at = thread_place(tid);
+        if (at < O2N_GATE_MAX_THREADS && __atomic_load_n(&g_far[at], __ATOMIC_RELAXED)) {
+            return __atomic_load_n(&g_thread_prio[at], __ATOMIC_ACQUIRE);
+        }
+    }
+    svcGetThreadPriority(&prio, handle);
+    return prio;
+}
+
+/* What the game reads back of such a thread: the priority it gave it, and the
+   core it folds onto alone, as with far_cores = pinned. */
+static void far_answer(uint32_t nr, uint32_t handle, uint64_t *r)
+{
+    u64 tid = 0;
+    const uint32_t at = R_SUCCEEDED(svcGetThreadId(&tid, handle)) ? thread_place(tid)
+                                                                  : O2N_GATE_MAX_THREADS;
+    const uint8_t far = at < O2N_GATE_MAX_THREADS
+                            ? __atomic_load_n(&g_far[at], __ATOMIC_RELAXED)
+                            : 0;
+    if (!far) {
+        return;
+    }
+    if (nr == 0x0E) {
+        r[2] = 1ULL << (far - 1);
+    } else if ((int32_t)r[1] == far_prio(at)) {
+        r[1] = (uint32_t)__atomic_load_n(&g_thread_prio[at], __ATOMIC_ACQUIRE);
+    }
+}
+
+void o2n_gate_far_cores(uint32_t mode)
+{
+    g_o2n_far_mode = mode;
+    __atomic_store_n(&g_far_on, mode == 1u, __ATOMIC_RELAXED);
+}
+
+void o2n_gate_far_turn(bool on)
+{
+    far_lock();
+    __atomic_store_n(&g_far_on, on, __ATOMIC_RELAXED);
+    for (uint32_t i = 0; i < O2N_GATE_MAX_THREADS; i++) {
+        const uint32_t h = __atomic_load_n(&g_threads[i], __ATOMIC_ACQUIRE);
+        if (h && g_far[i] && __atomic_load_n(&g_thread_id[i], __ATOMIC_ACQUIRE)) {
+            far_apply(i, h);
+        }
+    }
+    far_unlock();
+}
+
+bool o2n_gate_far_count(uint32_t *threads)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < O2N_GATE_MAX_THREADS; i++) {
+        n += __atomic_load_n(&g_far[i], __ATOMIC_RELAXED) != 0;
+    }
+    *threads = n;
+    return __atomic_load_n(&g_far_on, __ATOMIC_RELAXED);
 }
 
 /* The game's core numbers. A thread the game pins to one of the Switch 2's
@@ -2032,6 +2196,23 @@ void o2n_gate_event_read(volatile uint32_t *p, uint32_t value, bool flush)
     }
 }
 
+/* A game yield (r[0] is 0, -1 or -2) with yield_sleep = spinning
+   (o2n/yield.h). */
+static void yield_spinning(uint64_t *r)
+{
+    const O2nYieldTimes t = {armNsToTicks(O2N_YIELD_WORK_NS), armNsToTicks(O2N_YIELD_AWAKE_NS),
+                             armNsToTicks(O2N_YIELD_STALE_NS)};
+    const uint64_t now = armGetSystemTick();
+    O2nYielder *y = o2n_yield_place(g_yielders, &t, tls_base(), now);
+    const bool sleeps = o2n_yield_sleeps(y, &t, now);
+    if (sleeps) {
+        r[0] = YIELD_SLEEP_NS;
+        __atomic_fetch_add(&g_o2n_gate_sleeps.slept, 1, __ATOMIC_RELAXED);
+    }
+    o2n_svc_invoke(r, 0x0B);
+    o2n_yield_done(y, armGetSystemTick(), sleeps);
+}
+
 /* SleepThread right after such a read: in steps, until the word changes.
    False: not such a sleep, nothing done. */
 static bool event_sleep(uint64_t *r)
@@ -2236,6 +2417,7 @@ static void dispatch(O2nGateFrame *f, uint64_t game_fp, const uint64_t *in)
             note_thread_arg((uint32_t)r[1], in[2]);
             if (core >= 3) {
                 vcore_set((uint32_t)r[1], 1ULL << core);
+                far_set((uint32_t)r[1], core);
             }
             /* -2: the process's default core, which the kernel makes the
                thread's only core. The game's main thread is pinned there
@@ -2264,6 +2446,11 @@ static void dispatch(O2nGateFrame *f, uint64_t game_fp, const uint64_t *in)
            lower-priority lock holder on its core for good. A short sleep
            lets every thread on the core run. */
         if ((int64_t)r[0] <= 0) {
+            if (__atomic_load_n(&g_o2n_yield_spinning, __ATOMIC_RELAXED)) {
+                __atomic_fetch_add(&g_o2n_gate_sleeps.yields, 1, __ATOMIC_RELAXED);
+                yield_spinning(r);
+                break;
+            }
             if (__atomic_exchange_n(&g_yield_told, true, __ATOMIC_RELAXED) == false) {
                 O2N_INFO("game yields (svcSleepThread %ld) become %u us sleeps, so a spinning "
                          "thread cannot starve lower-priority threads on its core",
@@ -2280,6 +2467,13 @@ static void dispatch(O2nGateFrame *f, uint64_t game_fp, const uint64_t *in)
             o2n_svc_invoke(r, 0x0B);
         }
         break;
+    case 0x0C: /* GetThreadPriority */
+    case 0x0E: /* GetThreadCoreMask */
+        o2n_svc_invoke(r, n);
+        if (g_o2n_far_mode && (uint32_t)r[0] == 0) {
+            far_answer(n, (uint32_t)in[n == 0x0C ? 1 : 2], r);
+        }
+        break;
     case 0x0D: { /* SetThreadPriority */
         /* Noted before the call: a thread that puts its own priority back at
            this moment (gfx.c unboost_caller) reads the new one, or reads it
@@ -2289,6 +2483,10 @@ static void dispatch(O2nGateFrame *f, uint64_t game_fp, const uint64_t *in)
         if (R_SUCCEEDED(svcGetThreadId(&tid, (Handle)in[0]))) {
             at = thread_place(tid);
         }
+        const bool far = at < O2N_GATE_MAX_THREADS && __atomic_load_n(&g_far[at], __ATOMIC_RELAXED) != 0;
+        if (far) {
+            far_lock();
+        }
         int32_t was = at < O2N_GATE_MAX_THREADS
                           ? __atomic_exchange_n(&g_thread_prio[at], (int32_t)in[1],
                                                 __ATOMIC_ACQ_REL)
@@ -2297,14 +2495,19 @@ static void dispatch(O2nGateFrame *f, uint64_t game_fp, const uint64_t *in)
         if ((uint32_t)r[0] != 0 && at < O2N_GATE_MAX_THREADS) {
             __atomic_store_n(&g_thread_prio[at], was, __ATOMIC_RELEASE);
         }
+        if (far) {
+            if (g_far[at]) {
+                far_apply(at, (uint32_t)in[0]); /* its cores go by its priority too */
+            }
+            far_unlock();
+        }
         break;
     }
     case 0x0F: { /* SetThreadCoreMask */
         int32_t core = (int32_t)r[1];
         uint64_t mask = r[2];
         if (core >= 3 || (mask >> 3) != 0) {
-            int32_t prio = -1;
-            svcGetThreadPriority(&prio, (Handle)in[0]);
+            const int32_t prio = given_prio((uint32_t)in[0]);
             uint64_t nm = fold_mask(mask, prio);
             core = fold_core(core, prio);
             if (core >= 0) {
@@ -2322,6 +2525,7 @@ static void dispatch(O2nGateFrame *f, uint64_t game_fp, const uint64_t *in)
             o2n_svc_invoke(r, 0x0F);
             if ((uint32_t)r[0] == 0) {
                 vcore_set((uint32_t)in[0], in[2]);
+                far_set((uint32_t)in[0], in[2] && !(in[2] & (in[2] - 1)) ? __builtin_ctzll(in[2]) : -1);
             }
             u64 tid = 0;
             svcGetThreadId(&tid, (Handle)in[0]);

@@ -246,12 +246,16 @@ static inline bool o2n_pack_hot_held(uint32_t since, uint32_t backn, bool hot)
 /* What a pass that no thread waits for may pack of the ask bytes it still wants:
  * no further than keep and O2N_PACK_KEEP_MORE of free memory. Passes want 512 MiB
  * and more free; in that field they packed twice what the bursts did. */
-static inline uint64_t o2n_pack_keep_ask(uint64_t ask, uint64_t left, uint64_t keep)
+#define O2N_PACK_THRASH_MORE (16ull << 20)
+/* While what is packed keeps coming back, O2N_PACK_THRASH_MORE above keep is
+ * enough: prueba169 stood between 228 and 275 MiB free, its passes packed 4 to 5
+ * MiB a second up to 256, and four to nine tenths of that came back in 30 s. */
+static inline uint64_t o2n_pack_keep_ask(uint64_t ask, uint64_t left, uint64_t keep, bool thrash)
 {
     if (!keep) {
         return ask;
     }
-    const uint64_t to = keep + O2N_PACK_KEEP_MORE;
+    const uint64_t to = keep + (thrash ? O2N_PACK_THRASH_MORE : O2N_PACK_KEEP_MORE);
     const uint64_t room = left < to ? to - left : 0;
     return ask < room ? ask : room;
 }
@@ -310,7 +314,10 @@ static inline void o2n_near_brought(O2nNear *n, uint32_t chunks, uint32_t now)
  * and the passes do. In calm play it goes on, for what is cold then stays so. */
 static inline bool o2n_pack_keep_rest(const O2nPackPolicy *p, uint64_t left, uint64_t keep)
 {
-    return keep && p->thrash && left >= keep + O2N_PACK_KEEP_MORE;
+    /* 16 MiB, not O2N_PACK_KEEP_MORE: prueba168 stood at 217 to 268 MiB free with
+       keep at 192, packed 5 MiB a second there and had half to nine tenths of
+       it back within 30 s. */
+    return keep && p->thrash && left >= keep + O2N_PACK_THRASH_MORE;
 }
 
 typedef struct {

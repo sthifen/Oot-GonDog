@@ -72,7 +72,7 @@ def compile_one(uam, out, name, text, stage, fast=False, regs=0):
     open(g, "w").write(text)
     r = subprocess.run([uam] + (["--o2n-fast"] if fast else []) +
                        ["-s", stage, "-o", os.path.join(out, "dksh", name + ".dksh"), g],
-                       capture_output=True, text=True, errors="replace",
+                       capture_output=True, text=True,
                        env=dict(os.environ, O2N_UAM_MAXREG=str(regs)) if regs else None)
     if r.returncode != 0:
         raise ValueError("uam (%s): %s" % (stage, (r.stdout + r.stderr).strip().replace("\n", " | ")[:400]))

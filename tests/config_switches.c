@@ -161,13 +161,15 @@ int main(int argc, char **argv)
         const uint64_t M = 1ull << 20;
         uint64_t to = 0;
         CHECK(o2n_card_when_keep(160 * M, 160 * M, false, true, 160 * M, &to) == O2N_CARD_AHEAD);
-        CHECK(o2n_card_when_keep(320 * M, 160 * M, false, true, 160 * M, &to) == O2N_CARD_REST);
+        CHECK(o2n_card_when_keep(520 * M, 160 * M, false, true, 160 * M, &to) == O2N_CARD_REST);
         CHECK(o2n_card_when_keep(159 * M, 160 * M, false, true, 160 * M, &to) == O2N_CARD_SHORT);
         CHECK(to == 224 * M);
         /* No memory found, in play, and without the key: as before. */
         CHECK(o2n_card_when_keep(300 * M, 160 * M, true, true, 160 * M, &to) == O2N_CARD_SHORT);
         CHECK(to == 384 * M);
         CHECK(o2n_card_when_keep(200 * M, 160 * M, false, false, 160 * M, &to) == O2N_CARD_REST);
+        CHECK(o2n_card_when_keep(352 * M, 160 * M, false, false, 160 * M, &to) == O2N_CARD_REST);
+        CHECK(o2n_card_when_keep(159 * M, 160 * M, false, false, 160 * M, &to) == O2N_CARD_SHORT);
         CHECK(o2n_card_when_keep(255 * M, 160 * M, false, true, 0, &to) == O2N_CARD_SHORT);
     }
 

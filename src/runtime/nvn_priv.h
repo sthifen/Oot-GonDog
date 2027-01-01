@@ -673,6 +673,8 @@ typedef struct {
     uint8_t raw;
     uint32_t raw_i;
     uint32_t raw_seen;
+    uint32_t tile_seen; /* o2n_nvn_raw_tile: the last present it looked, and how often */
+    uint8_t tile_looks;
     uint8_t tbuf_bpp; /* a texel buffer's bytes per texel (0: unknown) */
     /* ReadTexels on the CPU (nvn.c bl_cpu_read): 0 not checked yet, 1 read
        on the CPU with blocks of 1 << bl_tile_h GOBs, 2 GPU copies only;
@@ -716,6 +718,7 @@ typedef struct {
        has had (nvn_dk.c tex_init), so a record that names the slot can tell
        when the slot has been given to another texture since. */
     uint32_t gen;
+    uint32_t whole_at; /* the present in which all its depth was last written over (cp_whole) */
 } NvnTexHost;
 
 typedef struct {
@@ -775,6 +778,10 @@ typedef struct {
 
 typedef struct {
     DkShader shader;
+    /* gpu_subtiling (nvn_dk.c sub_set): the word of shader that deko3d writes
+       to the GPU's subtiling register with each bind, 0 none (not a pixel
+       shader, or not found), and the module's own value. */
+    uint32_t sub_at, sub_own;
     uint32_t dk_stage;
     uint32_t scratch; /* per_warp_scratch_sz of the module */
     /* From the module's program header (deko3d's dksh.h), for the mesh cost
@@ -834,6 +841,9 @@ typedef struct {
     /* gpu_mesh_batch (nvn_dk.c mb_tight): a task shader in the profile's
        gpu_mesh_batch_tasks: 0 not looked up yet, 1 not listed, 2 listed. */
     uint8_t mb_tight;
+    /* nvn_dk.c aim_note: the last present it was bound in, and in how many
+       with ZL held and without, since the last summary. */
+    uint32_t aim_at, aim_n, free_n;
     /* gpu_mesh_hidden (nvn_dk.c mh_draw): a mesh shader in the profile's
        gpu_mesh_hidden_shaders: 0 not looked up yet, 1 not listed, 2 listed. */
     uint8_t mh_listed;
@@ -1129,6 +1139,10 @@ typedef struct {
        barriers since that work. Service thread. */
     bool l2_new; /* gpu_barrier_l2 = writes: shader writes since its last L2 flush */
     bool cs_open;
+    /* gpu_barrier_elide: its last game barrier, while nothing but state was
+       replayed since (bar_near: or target binds). */
+    bool bar_ok, bar_near;
+    uint32_t bar_mode, bar_inv;
     uint32_t cs_bits;
     uint64_t cs_keys[8]; /* the open stretch's distinct compute shaders (the first 8) */
     uint8_t cs_nkeys;
@@ -1542,6 +1556,8 @@ struct NvnXImg;
 uint64_t o2n_nvn_ximg_premap(DkMemBlock mb, const void *cpu, uint64_t size, uint32_t flags);
 void o2n_nvn_ximg_give(struct NvnXImg *x, uint32_t slot, uint64_t iova);
 void o2n_nvn_ximg_unmap(uint64_t iova);
+void o2n_nvn_ximg_note_gone(const struct NvnXImg *x);
+void o2n_nvn_ximg_free(struct NvnXImg *x);
 struct NvnXImg *o2n_nvn_ximg_create(uint32_t slot, DkMemBlock mb, uint8_t *cpu, uint64_t size,
                                     uint32_t flags);
 void o2n_nvn_ximg_destroy(struct NvnXImg *x);
@@ -1587,6 +1603,9 @@ extern uint8_t g_nvn_vp_mode;
    (the texture keeps the kind of the game's mapping), 3 the self-test runs
    (a texture that cannot get its kind fails). */
 extern uint8_t g_nvn_vp_rekind;
+/* gpu_compression (nvn_vpool.c): in use now; possible. */
+extern bool g_nvn_cp, g_nvn_cp_can;
+bool o2n_nvn_vtex_compress(uint32_t slot, uint64_t off, uint64_t size, bool on);
 
 uint32_t o2n_nvn_service(void *call);
 /* Service thread only: a guarded dkMemBlockCreate (NULL on a deko3d error),
@@ -1689,11 +1708,40 @@ void o2n_up_fini(void);
    pictures are there. o2n_fg_send: shows one of them, scaled from sr of it to
    w x h of a swapchain image (img_w x img_h; sharp: through O2N_UP_SHARP). o2n_fg_idle: waits for all of that. o2n_fg_forget: the next frame follows none.
    o2n_fg_failed: off after a deko3d error. */
+/* What the profile "sharp" knows of a frame besides its picture: the picture
+   before the game drew its signs on it (NULL: it drew none), the distances
+   and the camera. */
+typedef struct {
+    float view[3][4], proj[3][4]; /* rows; proj: x, y and w */
+    float span, near;             /* distance = span * value + near */
+} O2nFgCam;
+typedef struct {
+    const DkImage *scene, *dist;
+    bool linear; /* scene holds linear light, not the window's encoding */
+    O2nFgCam cam;
+} O2nFgView;
+/* Whether what stands still can be moved from one camera to the other: false
+   for a cut or numbers that make no sense. back: (u z, v z, z, 1) of the
+   newer picture to (u z, v z, z) of the older; ahead: the other way. */
+bool o2n_fg_between(const O2nFgCam *newer, const O2nFgCam *older, float back[3][4],
+                    float ahead[3][4]);
 bool o2n_fg_frame(const DkFence *before, const DkImage *now, const DkImage *last,
                   uint32_t nvn_format, uint32_t w, uint32_t h, const O2nFgProfile *p,
+                  const O2nFgView *vnow, const O2nFgView *vlast,
                   const float *at, uint32_t n_at, uint32_t set, DkFence *done,
                   const DkImage **out, bool *made);
 #define O2N_FG_SETS 2u
+/* limitlessNX behind it (nvn_lossless.c). o2n_ll_ready: the generator for
+   w x h is there. o2n_ll_frame: as o2n_fg_frame, onto out[]; follows: the
+   frame before this one was taken in too. True: pictures were made. */
+void o2n_ll_load(const char *dir);
+uint32_t o2n_ll_queue_memory(void);
+void o2n_ll_drop(void);
+void o2n_ll_failed(void);
+bool o2n_ll_ready(uint32_t w, uint32_t h, uint32_t quality, DkQueue q);
+bool o2n_ll_frame(DkQueue q, const DkFence *before, const DkImage *now, const DkImage *last,
+                  uint32_t nvn_format, bool follows, const float *at, uint32_t n_at,
+                  const DkImage *out, DkFence *done, uint64_t *ticks, uint32_t *timed);
 void o2n_fg_send(DkSwapchain sc, const DkImage *images, uint32_t img_w, uint32_t img_h,
                  const DkImage *pic, const DkImageRect *sr, uint32_t w, uint32_t h, bool sharp);
 void o2n_fg_idle(void);
@@ -1740,6 +1788,7 @@ void o2n_nvn_nocpu_sweep(void);
 extern bool g_nvn_raw_bind;
 void o2n_nvn_raw_on(bool on);
 bool o2n_nvn_raw_bound(uint32_t slot, NvnTexHost *t, uint64_t n);
+bool o2n_nvn_raw_tile(uint32_t slot, NvnTexHost *t, uint64_t n);
 void o2n_nvn_raw_image(uint32_t slot, NvnTexHost *t);
 /* Service thread, pool_block of a finalized pool after its GPU blocks are
    gone: its converted ranges go back to the Switch 2's order (nvn.c). */
@@ -1809,8 +1858,20 @@ bool o2n_nvn_vpool_gmem(uint32_t slot, O2nGmemList *map);
 extern uint64_t g_o2n_gmem_gen;
 extern uint64_t g_o2n_gmem_dirty[];
 /* slot: the pool whose blocks changed; its pieces alone are read again. */
+/* The service thread's while it answers a call in the middle of a submit's
+   replay (o2n_nvn_serve_early), else 0: a block made then is for commands the
+   game records after the answer, so the table with it can wait for the next
+   submit (o2n_nvn_gmem_late). */
+extern uint64_t g_o2n_gmem_early;
+uint64_t o2n_nvn_this_tls(void);
+extern bool g_o2n_gmem_late;
 static inline void o2n_nvn_gmem_changed(uint32_t slot)
 {
     __atomic_or_fetch(&g_o2n_gmem_dirty[slot / 64], 1ull << (slot % 64), __ATOMIC_RELEASE);
+    const uint64_t early = __atomic_load_n(&g_o2n_gmem_early, __ATOMIC_RELAXED);
+    if (early && early == o2n_nvn_this_tls()) {
+        g_o2n_gmem_late = true;
+        return;
+    }
     __atomic_add_fetch(&g_o2n_gmem_gen, 1, __ATOMIC_RELEASE);
 }

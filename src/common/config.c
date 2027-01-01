@@ -416,6 +416,62 @@ static bool parse_option_prefix(const O2nGameInfo *gi, const char **v, uint8_t *
     return true;
 }
 
+/* "zone = <width> <option>... [lean:<x>] [ms:<x>]" after the key (o2n/config.h). */
+static bool parse_zone(O2nGameInfo *gi, const char *v)
+{
+    char *end;
+    if (gi->zone_n >= O2N_ZONE_MAX) {
+        return false;
+    }
+    const uint32_t at = gi->zone_n;
+    memset(&gi->zone[at], 0, sizeof(gi->zone[at]));
+    const unsigned long w = strtoul(v, &end, 10);
+    if (end == v || w < 512u || w > 1024u || (w & 15u)) {
+        return false;
+    }
+    gi->zone[at].width = (uint16_t)w;
+    gi->zone[at].over_us = 29500u;
+    for (v = end;;) {
+        v += strspn(v, " \t");
+        const size_t n = strcspn(v, " \t");
+        if (!n) {
+            break;
+        }
+        if (strncmp(v, "lean:", 5) == 0) {
+            const float f = strtof(v + 5, &end);
+            if (end != v + n || !(f >= 0.0f && f <= 6.0f)) {
+                return false;
+            }
+            gi->zone[at].lean = f;
+        } else if (strncmp(v, "ms:", 3) == 0) {
+            const float f = strtof(v + 3, &end);
+            if (end != v + n || !(f >= 20.0f && f <= 45.0f)) {
+                return false;
+            }
+            gi->zone[at].over_us = (uint32_t)(f * 1000.0f);
+        } else {
+            uint32_t k = 0;
+            while (k < gi->option_count && (strncmp(gi->option[k].name, v, n) || gi->option[k].name[n])) {
+                k++;
+            }
+            if (k == gi->option_count || gi->zone[at].n >= O2N_ZONE_OPTS) {
+                return false;
+            }
+            gi->zone[at].opt[gi->zone[at].n++] = (uint8_t)k;
+            if (at && strncmp(v, "pla:", 4) == 0) {
+                bool same = false;
+                for (uint32_t i = 0; i < gi->zone[at - 1u].n; i++) {
+                    same |= gi->zone[at - 1u].opt[i] == k;
+                }
+                gi->zone[at].hard = !same;
+            }
+        }
+        v += n;
+    }
+    gi->zone_n++;
+    return true;
+}
+
 /* "live = @<option> 0x<offset> 0x<value>" after the key (o2n/livemenu.h). */
 static bool parse_live(O2nGameInfo *gi, const char *v)
 {
@@ -444,8 +500,16 @@ static bool parse_live(O2nGameInfo *gi, const char *v)
         gi->live[gi->live_n++] = (O2nLive){opt, (uint16_t)off, 3u};
         return true;
     }
+    if (strcmp(word, "hold20") == 0 && off == 0x804u) { /* O2N_LIVE_HOLD */
+        gi->live[gi->live_n++] = (O2nLive){opt, (uint16_t)off, 6u};
+        return true;
+    }
     if (strcmp(word, "rise") == 0 && off == 0x804u) { /* O2N_LIVE_RISE */
         gi->live[gi->live_n++] = (O2nLive){opt, (uint16_t)off, 4u};
+        return true;
+    }
+    if (strcmp(word, "zone") == 0 && off == 0x804u) { /* O2N_LIVE_ZONE */
+        gi->live[gi->live_n++] = (O2nLive){opt, (uint16_t)off, 7u};
         return true;
     }
     if (strcmp(word, "rise640") == 0 && off == 0x804u) { /* O2N_LIVE_RISE_640 */
@@ -501,6 +565,22 @@ static bool parse_menu_part(O2nGameInfo *gi, const char *v)
     }
     gi->menu_part_n += m->n != 0;
     return m->n != 0;
+}
+
+/* "hint = <group or quality> <text>" after the key. */
+static bool parse_hint(O2nGameInfo *gi, const char *v)
+{
+    const size_t n = word_len(v);
+    const char *t = v + n + strspn(v + n, " \t");
+    if (gi->hint_n >= O2N_HINT_MAX || !n || n >= sizeof(gi->hint[0].of) || !*t ||
+        strlen(t) >= sizeof(gi->hint[0].text)) {
+        return false;
+    }
+    O2nHint *h = &gi->hint[gi->hint_n++];
+    memset(h, 0, sizeof(*h));
+    memcpy(h->of, v, n);
+    memcpy(h->text, t, strlen(t));
+    return true;
 }
 
 /* "quality = <name> <option> ..." after the key: a choice of each row. */
@@ -1613,7 +1693,17 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
     gi->cpu_mhz = 0;
     gi->gpu_mhz = 0;
     gi->gpu_mhz_docked = 0;
-    gi->gpu_tune = false;
+    gi->gpu_tune = 0;
+    gi->gpu_compression = 0;
+    gi->gpu_barrier_elide = 0;
+    gi->gpu_barrier_code = 0;
+    gi->gpu_cond_known = 0;
+    gi->gpu_count_known = 0;
+    gi->yield_sleep = gi->far_cores = gi->service_core = gi->memory_pack_gentle = 0;
+    gi->gpu_piece_once = 0;
+    gi->zone_n = 0;
+    gi->mesh_merge = gi->mesh_unlist = gi->mesh_hidden_late = 0;
+    gi->gpu_subtiling = 0;
     gi->gpu_queue_prio = 0;
     gi->gpu_mesh_bench = false;
     gi->memory_pack_card_piece_kib = O2N_CARDQ_PIECE_KIB;
@@ -1828,8 +1918,66 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
                 gi->mem_bad_line = lineno;
             }
         } else if (strcmp(key, "gpu_tune") == 0) {
-            if (strcmp(val, "on") == 0 || strcmp(val, "off") == 0) {
-                gi->gpu_tune = val[1] == 'n';
+            if (strcmp(val, "on") == 0 || strcmp(val, "off") == 0 || strcmp(val, "passes") == 0) {
+                gi->gpu_tune = val[0] == 'p' ? 2 : val[1] == 'n';
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "zone") == 0) {
+            if (!parse_zone(gi, val) && !gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_piece_once") == 0) {
+            char *end = NULL;
+            const unsigned long long v = strtoull(val, &end, 16);
+            if (end == val + 16 && !*end) {
+                gi->gpu_piece_once = v;
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_cond_known") == 0 || strcmp(key, "gpu_count_known") == 0 ||
+               strcmp(key, "yield_sleep") == 0 || strcmp(key, "far_cores") == 0 ||
+               strcmp(key, "service_core") == 0 || strcmp(key, "memory_pack_gentle") == 0) {
+            static const char *const k_ck[] = {"off", "on", "tune"};
+            const int c2 = lookup(val, k_ck, 3);
+            if (c2 >= 0) {
+                *(key[0] == 'm' ? &gi->memory_pack_gentle : key[0] == 'y' ? &gi->yield_sleep : key[0] == 'f' ? &gi->far_cores : key[0] == 's' ? &gi->service_core : key[6] == 'u' ? &gi->gpu_count_known : &gi->gpu_cond_known) = (uint8_t)c2;
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_compression") == 0 || strcmp(key, "gpu_barrier_elide") == 0 ||
+                   strcmp(key, "gpu_barrier_code") == 0 ||
+                   strcmp(key, "gpu_mesh_merge") == 0 || strcmp(key, "gpu_mesh_unlist") == 0) {
+            static const char *const k_cp[] = {"off", "on", "tune"};
+            const int c2 = lookup(val, k_cp, 3);
+            if (c2 >= 0) {
+                if (key[4] == 'm') {
+                    *(key[9] == 'm' ? &gi->mesh_merge : &gi->mesh_unlist) = (uint8_t)c2;
+                } else if (key[4] == 'c') {
+                    gi->gpu_compression = (uint8_t)c2;
+                } else if (key[12] == 'c') {
+                    gi->gpu_barrier_code = (uint8_t)c2;
+                } else {
+                    gi->gpu_barrier_elide = (uint8_t)c2;
+                }
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_mesh_hidden_tune") == 0) {
+            char *end = NULL;
+            const unsigned long v = strtoul(val, &end, 10);
+            if (end != val && !*end && v <= O2N_MESH_HIDDEN_MAX) {
+                gi->mesh_hidden_late = (uint8_t)v;
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_subtiling") == 0) {
+            char *end = NULL;
+            const unsigned long v = strtoul(val, &end, 16);
+            if (strcmp(val, "shader") == 0) {
+                gi->gpu_subtiling = 0;
+            } else if (val[0] == '0' && val[1] == 'x' && end && !*end && v && v <= 0xFFFFFFFFul) {
+                gi->gpu_subtiling = (uint32_t)v;
             } else if (!gi->mem_bad_line) {
                 gi->mem_bad_line = lineno;
             }
@@ -1854,6 +2002,22 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
         } else if (strcmp(key, "gpu_block_thread") == 0) {
             if (strcmp(val, "on") == 0 || strcmp(val, "off") == 0) {
                 gi->block_thread = val[1] == 'n';
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "texture_dynamic") == 0) {
+            const char *v = val;
+            uint8_t opt = 0;
+            if (parse_option_prefix(gi, &v, &opt) && opt && parse_u64(v, &u) && u >= 16 &&
+                u <= 1024) {
+                gi->texture_dynamic = (uint32_t)u;
+                gi->texture_dynamic_opt = opt;
+            } else if (!gi->mem_bad_line) {
+                gi->mem_bad_line = lineno;
+            }
+        } else if (strcmp(key, "frame_record") == 0) {
+            if (parse_u64(val, &u) && u <= 20) {
+                gi->frame_record = (uint32_t)u;
             } else if (!gi->mem_bad_line) {
                 gi->mem_bad_line = lineno;
             }
@@ -2140,8 +2304,8 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
                 gi->render_cond_bad_line = lineno;
             }
         } else if (strcmp(key, "gpu_tiled_cache") == 0) {
-            static const char *const k_tc[] = {"off", "on", "alternate"};
-            int i2 = lookup(val, k_tc, 3);
+            static const char *const k_tc[] = {"off", "on", "alternate", "tune"};
+            int i2 = lookup(val, k_tc, 4);
             if (i2 >= 0) {
                 gi->tiled_cache = (uint32_t)i2;
             } else if (!gi->tiled_cache_bad_line) {
@@ -2150,10 +2314,10 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
         } else if (strcmp(key, "gpu_zcull") == 0) {
             /* on | off, and all | main | off: on is all (o2n/config.h
                zcull_off, zcull). */
-            static const char *const k_zc[] = {"all", "main", "off", "on"};
-            int i2 = lookup(val, k_zc, 4);
+            static const char *const k_zc[] = {"all", "main", "off", "on", "keep"};
+            int i2 = lookup(val, k_zc, 5);
             if (i2 >= 0) {
-                gi->zcull = i2 == 3 ? 0u : (uint32_t)i2;
+                gi->zcull = i2 == 3 ? 0u : i2 == 4 ? 3u : (uint32_t)i2;
                 gi->zcull_off = gi->zcull == 2;
             } else if (!gi->zcull_bad_line) {
                 gi->zcull_bad_line = lineno;
@@ -2799,6 +2963,10 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
             if (!parse_menu_part(gi, val) && !gi->menu_bad_line) {
                 gi->menu_bad_line = lineno;
             }
+        } else if (strcmp(key, "hint") == 0) {
+            if (!parse_hint(gi, val) && !gi->menu_bad_line) {
+                gi->menu_bad_line = lineno;
+            }
         } else if (strcmp(key, "quality") == 0) {
             if (!parse_quality(gi, val) && !gi->menu_bad_line) {
                 gi->menu_bad_line = lineno;
@@ -2841,6 +3009,19 @@ bool o2n_game_info_load(O2nGameInfo *gi, const char *path)
                 gi->every_n++;
             } else if (!gi->every_bad_line) {
                 gi->every_bad_line = lineno;
+            }
+        } else if (strcmp(key, "gpu_dispatch_overlap") == 0) {
+            /* <slot> <bytes a workgroup> <key> ... */
+            char *end = NULL, *end2 = NULL;
+            const unsigned long slot = strtoul(val, &end, 10);
+            const unsigned long by = end && end != val && *end == ' ' ? strtoul(end, &end2, 10) : 0;
+            O2nOverlap *o = &gi->overlap;
+            if (!o->n && by >= 4 && by <= 0x100000 && slot < 16 && end2 && *end2 == ' ' &&
+                o2n_bisect_add_keys(end2, o->key, &o->n, O2N_OVERLAP_KEYS) && o->n) {
+                o->slot = (uint32_t)slot;
+                o->bytes = (uint32_t)by;
+            } else if (!gi->overlap_bad_line) {
+                gi->overlap_bad_line = lineno;
             }
         } else if (strcmp(key, "gpu_log_textures") == 0) {
             if ((!o2n_bisect_add_keys(val, gi->log_tex, &gi->log_tex_n, 8) || !*val) &&

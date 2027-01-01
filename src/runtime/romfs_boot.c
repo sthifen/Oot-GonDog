@@ -16,6 +16,8 @@
 #include "o2n/reclaim.h"
 #include "o2n/romfs_io.h"
 #include "o2n/util.h"
+#include "o2n/cardq.h"
+#include "o2n/loadfast.h"
 
 /* Files and folders; files past O2N_ROMFS_OPEN_AT_BOOT are opened when first
    read, so this bounds only the walk's and the image's memory (some MiB). */
@@ -442,12 +444,39 @@ static uint32_t image_read(uint64_t off, uint64_t addr, uint64_t size)
     return 0;
 }
 
+O2nGameRead g_o2n_game_read[O2N_GAME_READS];
+uint32_t g_o2n_game_read_n;
+uint64_t g_o2n_game_read_bytes, g_o2n_game_read_ticks, g_o2n_game_reads;
+
 /* image_read as the O2nIpcRomStorage read (o2n/ipc.h), which has a context
    since v0.1.6 (DLC images); the game's image needs none. */
 static uint32_t image_storage_read(void *ctx, uint64_t off, uint64_t addr, uint64_t size)
 {
     (void)ctx;
-    return image_read(off, addr, size);
+    /* prueba177: counted among the card's reads, as o2n_romfs_io_read's are
+       (o2n/cardq.h says so): a pack store write between its pieces waits for
+       them. Nothing did for the image, so the store wrote all through a load. */
+    const uint64_t t0 = armGetSystemTick();
+    const uint32_t behind = o2n_cardq_begin(&g_o2n_cardq, t0);
+    const uint32_t at = __atomic_load_n(&g_o2n_game_read_n, __ATOMIC_RELAXED) < O2N_GAME_READS
+                            ? __atomic_fetch_add(&g_o2n_game_read_n, 1u, __ATOMIC_RELAXED)
+                            : O2N_GAME_READS;
+    const uint32_t rc = image_read(off, addr, size);
+    const uint64_t t1 = armGetSystemTick();
+    __atomic_store_n(&g_o2n_cardq.read_end, t1, __ATOMIC_RELAXED);
+    o2n_cardq_end(&g_o2n_cardq, O2N_CARDQ_ROMFS, behind, t1 - t0);
+    if (at < O2N_GAME_READS) {
+        O2nGameRead *r = &g_o2n_game_read[at];
+        r->off = off;
+        r->size = size < UINT32_MAX ? (uint32_t)size : UINT32_MAX;
+        r->ms = (uint32_t)(armTicksToNs(t0) / 1000000ull);
+        r->us = (uint32_t)(armTicksToNs(t1 - t0) / 1000ull);
+        __atomic_store_n(&r->done, 1u, __ATOMIC_RELEASE);
+    }
+    __atomic_add_fetch(&g_o2n_game_read_bytes, size, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&g_o2n_game_read_ticks, t1 - t0, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&g_o2n_game_reads, 1u, __ATOMIC_RELAXED);
+    return rc;
 }
 
 static uint32_t image_read_raw(uint64_t off, uint64_t addr, uint64_t size)
@@ -1298,7 +1327,7 @@ void o2n_romfs_mods_start(const char *dir, const char *const *packs, uint32_t np
     }
     uint8_t h[8];
     const uint32_t base = g_image_novl;
-    ImageOvl *ov = calloc(base + 2u * O2N_MODF_FILES * O2N_MOD_MAX, sizeof(*ov));
+    ImageOvl *ov = calloc(base + 2u * O2N_MODF_FILES * (npacks < O2N_MOD_MAX ? npacks : O2N_MOD_MAX), sizeof(*ov));
     if (!ov || image_read_raw(0x38, (uint64_t)(uintptr_t)h, sizeof(h)) != 0) {
         O2N_ERR("mods: no memory for their files; none is used");
         free(ov);

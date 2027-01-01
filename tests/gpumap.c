@@ -53,6 +53,10 @@ int main(void)
     /* Nothing needed, or more than the process holds: never at once. */
     CHECK(!now(1, 0, 5000) && !now(1, 4096, 1024));
 
+    /* The world's light (0x61ec000 bytes) waits 20 s, a small block 2 s. */
+    CHECK(o2n_gpu_map_limit_ns(0x61ec000, 2000000000ull) == 20000000000ull);
+    CHECK(o2n_gpu_map_limit_ns(MIB(8) - 1, 2000000000ull) == 2000000000ull);
+
     if (g_fail) {
         printf("gpumap: %d failures\n", g_fail);
         return 1;

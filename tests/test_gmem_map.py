@@ -119,6 +119,100 @@ class GmemMap(unittest.TestCase):
                     if known:
                         self.assertLessEqual(steps, deepest)
 
+    def quick_lookup(self, words, a):
+        """Mirrors o2n_wait.py quick: the host address, None when it must search the table."""
+        if a >> 40:
+            return None
+        lo, hi = a & 0xFFFFFFFF, a >> 32
+        found = None
+        for n, shift, at, sets in ((a >> 21, 11, 65536 + 16384 * 4, 2048), (a >> 16, 14, 65536, 16384)):
+            t = n >> shift
+            s = at + ((n ^ t * 0x9E5) & (sets - 1)) * 4
+            for k in (0, 2):
+                if words[s + k + 1] >> 18 == t | 0x400:
+                    found = words[s + k], words[s + k + 1]
+        if not found:
+            return None
+        d, w = found
+        first, last = w & 511, w >> 9 & 511
+        s0 = (lo & 0xFFE00000) + (first << 12)
+        size = (last - first + 1) << 12
+        if d >> 28:  # the range covers the chunk
+            s0 = (a & ~0x1FFFFF) - (first << 21)
+            size = (last + first + 1) << 21
+            r = next(q for q in self.ranges[:self.map.count] if q.start <= a < q.end)
+            self.assertGreaterEqual(s0, r.start)
+            self.assertLessEqual(s0 + size, r.end)
+        d0 = d << 12 & 0xFFFFFFFF
+        l = lo + d0
+        d1 = ((hi + (d >> 20) + (l >> 32)) & 0xFF) - hi - (l >> 32)
+        if not (lo - s0) & 0xFFFFFFFF < size:
+            return None
+        return (l & 0xFFFFFFFF) | ((hi + d1 + (l >> 32)) & 0xFFFFFFFF) << 32
+
+    def test_quick_index(self):
+        rng = random.Random(27)
+        self.lib.o2n_gmem_quick.argtypes = [c.POINTER(c.c_uint32), c.POINTER(c.c_uint32 * 4)]
+        self.lib.o2n_gmem_quick.restype = None
+        served = asked = 0
+        for round_ in range(60):
+            self.setUp()
+            size = rng.choice((0x1000, 0x10000, 0x200000))
+            base = rng.choice((0x500000000, 0x3FFE00000, 0x1AC3800000, 0xFFF0000000, 0x91200000000))
+            for _ in range(rng.randrange(1, 60)):
+                self.add(base + rng.randrange(96) * size + (0x10 if rng.random() < .03 else 0), rng.randrange(1, 9) * size,
+                         rng.randrange(1 << 27) << 12)
+            if round_ % 3 == 0:
+                self.add(0x600000000, rng.choice((0x600000, 0x480000000)), 0x100000000)
+            words, _ = self.indexed()
+            whole = (c.c_uint32 * (65536 + 73728))(*words)
+            for i in range(65536, 65536 + 73728):
+                whole[i] = 0xEEEEEEEE
+            self.lib.o2n_gmem_quick(whole, c.byref((c.c_uint32 * 4)()))
+            whole = list(whole)
+            self.assertEqual(whole[:65536], words)
+            for i in range(self.map.count):
+                r = self.ranges[i]
+                for a in (r.start, r.start - 1, r.end - 1, r.end, (r.start + r.end) // 2, rng.randrange(r.start, r.end),
+                          r.start + 0x200000, 0, 0x10):
+                    want = next((a - q.start + q.host for q in self.ranges[:self.map.count] if q.start <= a < q.end), None)
+                    got = self.quick_lookup(whole, a)
+                    if got is not None:
+                        self.assertEqual(got, want, hex(a))
+                    if want is not None and base < 1 << 40:
+                        asked += 1
+                        served += got is not None
+        self.assertGreater(served, asked * .5)
+        self.assertLess(served, asked)
+
+    def test_quick_index_has_room_for_a_game(self):
+        """As many pages as Zelda's table (some 25000 in chunks of several ranges): 3044 found no room by page alone."""
+        self.lib.o2n_gmem_quick.argtypes = [c.POINTER(c.c_uint32), c.POINTER(c.c_uint32 * 4)]
+        self.lib.o2n_gmem_quick.restype = None
+        rng = random.Random(5)
+        self.ranges = (Range * 8191)()
+        self.map = type(self.map)(self.ranges, 0, 8191)
+        for chunk in range(1650):
+            at = 0x500000000 + (chunk + chunk // 60 * 37) * 0x200000
+            cuts = sorted(rng.sample(range(1, 32), rng.choice((0, 0, 0, 0, 0, 1, 2, 3, 4))))
+            for x, y in zip([0] + cuts, cuts + [32]):
+                self.assertTrue(self.add(at + x * 0x10000, (y - x) * 0x10000, rng.randrange(1 << 27) << 12))
+        words, _ = self.indexed()
+        whole = (c.c_uint32 * (65536 + 73728))(*words)
+        stats = (c.c_uint32 * 4)()
+        self.lib.o2n_gmem_quick(whole, c.byref(stats))
+        whole = list(whole)
+        lost = 0
+        for i in range(self.map.count):
+            r = self.ranges[i]
+            for a in range(r.start, r.end, 0x10000):
+                got = self.quick_lookup(whole, a)
+                lost += got is None
+                if got is not None:
+                    self.assertEqual(got, a - r.start + r.host)
+        print("ranges", self.map.count, "pages, chunks, no room, odd", list(stats), "not served", lost)
+        self.assertLess(lost, 400)
+
     def test_chunk_index_serves_holes(self):
         # 2 MiB with 16 ranges and holes between them: four steps, not thirteen
         for i in range(16):

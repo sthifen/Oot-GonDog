@@ -55,6 +55,9 @@ _ASSIGN = re.compile(r"^([A-Za-z_]\w*)((?:\[[^\]]*\]|\.\w+)*) = (.+);$")
 _DECL = re.compile(r"^(?:precise )?(?:u?int|float|bool|double|[biu]?vec[234]|uint64_t|int64_t) ([A-Za-z_]\w*)((?:\[[^\]]*\])?)(?: = (.+))?;$")
 _NAME = re.compile(r"[A-Za-z_]\w*")
 _CROSS = re.compile(r"\b(?:ballot|anyInvocation|allInvocation|readInvocation|readFirstInvocation|subgroup)\w*")
+# Shuffle(a, b, mask, out ok): the lanes trade values, so it stays in front, and it sets ok as well.
+_SHUFFLE = re.compile(r"\bShuffle\w*\(")
+_SHUFFLE_OUT = re.compile(r"^Shuffle\w*\(.*, ([A-Za-z_]\w*)\)$")
 _ATOMIC = re.compile(r"\batomic\w+\((\w+)\.data\[")
 _BAD = re.compile(r"\b(?:umulExtended|imulExtended|uaddCarry|usubBorrow|frexp|modf|image\w*|barrier|memoryBarrier\w*|discard|while|for|do|switch)\b")
 
@@ -297,7 +300,7 @@ def skip_hidden(text, own, position=(0, 1, 2, 3), light=False):
             order[0] += 1
             s.at = order[0]
             if isinstance(s, If):
-                if _BAD.search(s.cond) or _CROSS.search(s.cond) or "gmem_vec" in s.cond or any(
+                if _BAD.search(s.cond) or _CROSS.search(s.cond) or _SHUFFLE.search(s.cond) or "gmem_vec" in s.cond or any(
                         re.search(r"\b%s\(" % v, s.cond) for v in vec):
                     raise Refused("a condition on %s" % s.cond[:60])
                 s.uses = set(_NAME.findall(s.cond)) & names
@@ -334,6 +337,13 @@ def skip_hidden(text, own, position=(0, 1, 2, 3), light=False):
                         s.kind = "first"
                     else:
                         s.defs.add(a[1])
+            if _SHUFFLE.search(t):
+                o = _SHUFFLE_OUT.match(rhs)
+                if not o or o[1] not in names:
+                    raise Refused("a shuffle it does not take: %s" % t[:80])
+                s.kind = "first"
+                s.uses.discard(o[1])
+                s.defs.add(o[1])
             if _CROSS.search(t) or _ATOMIC.search(t):
                 s.kind = "first"
                 atomics.update((b, s.at) for b in _ATOMIC.findall(t))

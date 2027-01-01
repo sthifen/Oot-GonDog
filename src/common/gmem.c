@@ -399,6 +399,34 @@ static void quick_chunk(uint32_t *pages, uint32_t *chunks, const QuickPart *p, O
     }
 }
 
+/* The part of range [a, b) from x to the end of x's chunk. */
+static inline QuickPart quick_part(uint64_t a, uint64_t b, uint64_t d, uint64_t x, uint64_t low)
+{
+    QuickPart p = {x & ~low, x, 0, (uint32_t)(d >> 12) & 0xFFFFFFFu, 0};
+    p.end = b - p.base > low ? p.base + low + 1 : b;
+    p.ext = (uint32_t)((p.end - 1 - p.base) >> 12) << 9 | (uint32_t)((x - p.base) >> 12);
+    if (p.end - x == low + 1) {
+        const uint64_t pre = (p.base - a) >> O2N_GMEM_HINT_SHIFT, post = (b - p.end) >> O2N_GMEM_HINT_SHIFT;
+        p.delta |= 1u << 28;
+        p.ext = (uint32_t)(post < 511 ? post : 511) << 9 | (uint32_t)(pre < 511 ? pre : 511);
+    }
+    return p;
+}
+
+/* The next part, in order; best: the largest so far of its chunk. */
+static inline void quick_add(uint32_t *pages, uint32_t *chunks, QuickPart *best, QuickPart p, O2nGmemQuick *st)
+{
+    if (p.base != best->base) {
+        quick_chunk(pages, chunks, best, st);
+        *best = p;
+    } else if (p.end - p.x > best->end - best->x) {
+        quick_pages(pages, best, st);
+        *best = p;
+    } else {
+        quick_pages(pages, &p, st);
+    }
+}
+
 void o2n_gmem_quick(uint32_t *words, O2nGmemQuick *stats)
 {
     O2nGmemQuick st = {0, 0, 0, 0};
@@ -416,30 +444,117 @@ void o2n_gmem_quick(uint32_t *words, O2nGmemQuick *stats)
             continue;
         }
         for (uint64_t x = a; x < b;) {
-            QuickPart p = {x & ~low, x, 0, (uint32_t)(d >> 12) & 0xFFFFFFFu, 0};
-            p.end = b - p.base > low ? p.base + low + 1 : b;
-            p.ext = (uint32_t)((p.end - 1 - p.base) >> 12) << 9 | (uint32_t)((x - p.base) >> 12);
-            if (p.end - x == low + 1) {
-                const uint64_t pre = (p.base - a) >> O2N_GMEM_HINT_SHIFT, post = (b - p.end) >> O2N_GMEM_HINT_SHIFT;
-                p.delta |= 1u << 28;
-                p.ext = (uint32_t)(post < 511 ? post : 511) << 9 | (uint32_t)(pre < 511 ? pre : 511);
-            }
+            const QuickPart p = quick_part(a, b, d, x, low);
             x = p.end;
-            if (p.base != best.base) {
-                quick_chunk(pages, chunks, &best, &st);
-                best = p;
-            } else if (p.end - p.x > best.end - best.x) {
-                quick_pages(pages, &best, &st);
-                best = p;
-            } else {
-                quick_pages(pages, &p, &st);
-            }
+            quick_add(pages, chunks, &best, p, &st);
         }
     }
     quick_chunk(pages, chunks, &best, &st);
     if (stats) {
         *stats = st;
     }
+}
+
+static void quick_take(uint32_t *set, uint32_t tag)
+{
+    for (uint32_t k = 0; k < 2; k++) {
+        if (set[2 * k + 1] >> 18 == tag) {
+            set[2 * k] = set[2 * k + 1] = 0;
+        }
+    }
+}
+
+#define FIX_SPANS 64u   /* runs of chunks that changed */
+#define FIX_CHUNKS 384u /* chunks in all; past that a whole index is as fast */
+typedef struct {
+    uint64_t lo[FIX_SPANS], hi[FIX_SPANS]; /* first and last chunk, in order */
+    uint32_t n;
+} FixSpans;
+
+/* r's chunks change too. r comes in order of start, so a run starts no earlier
+   than the last one. false: no room. */
+static bool fix_mark(FixSpans *f, const O2nGmemRange *r)
+{
+    const uint64_t lo = r->start >> O2N_GMEM_HINT_SHIFT, hi = (r->end - 1) >> O2N_GMEM_HINT_SHIFT;
+    if (f->n && lo <= f->hi[f->n - 1] + 1) {
+        if (hi > f->hi[f->n - 1]) {
+            f->hi[f->n - 1] = hi;
+        }
+        return true;
+    }
+    if (f->n == FIX_SPANS) {
+        return false;
+    }
+    f->lo[f->n] = lo;
+    f->hi[f->n++] = hi;
+    return true;
+}
+
+bool o2n_gmem_quick_fix(uint32_t *words, const O2nGmemRange *was, uint32_t was_n, const O2nGmemMap *map)
+{
+    FixSpans f;
+    f.n = 0;
+    const O2nGmemRange *now = map->ranges;
+    for (uint32_t i = 0, j = 0; i < was_n || j < map->count;) {
+        if (i < was_n && j < map->count && was[i].start == now[j].start && was[i].end == now[j].end &&
+            was[i].host == now[j].host) {
+            i++;
+            j++;
+            continue;
+        }
+        const bool old = j == map->count || (i < was_n && was[i].start <= now[j].start);
+        if (!fix_mark(&f, old ? &was[i++] : &now[j++])) {
+            return false;
+        }
+    }
+    uint64_t all = 0;
+    for (uint32_t k = 0; k < f.n; k++) {
+        all += f.hi[k] - f.lo[k] + 1;
+        if (all > FIX_CHUNKS) {
+            return false;
+        }
+    }
+    uint32_t *pages = words + O2N_GMEM_TABLE_WORDS, *chunks = pages + O2N_GMEM_QPAGE * 4u;
+    const uint64_t low = (1u << O2N_GMEM_HINT_SHIFT) - 1, top = 1ull << 40;
+    O2nGmemQuick st = {0, 0, 0, 0};
+    for (uint32_t k = 0; k < f.n; k++) {
+        /* (an index has no chunk from 2^40 on) */
+        for (uint64_t c = f.lo[k]; c <= f.hi[k] && c < top >> O2N_GMEM_HINT_SHIFT; c++) {
+            const uint32_t u = (uint32_t)c >> 11;
+            quick_take(chunks + (((uint32_t)c ^ u * O2N_GMEM_QMIX) & (O2N_GMEM_QCHUNK - 1)) * 4u, 1u << 10 | u);
+            for (uint32_t p = (uint32_t)c << 5; p < ((uint32_t)c << 5) + 32u; p++) {
+                const uint32_t t = p >> 14;
+                quick_take(pages + ((p ^ t * O2N_GMEM_QMIX) & (O2N_GMEM_QPAGE - 1)) * 4u, 1u << 10 | t);
+            }
+        }
+    }
+    for (uint32_t k = 0; k < f.n; k++) {
+        const uint64_t from = f.lo[k] << O2N_GMEM_HINT_SHIFT, to = (f.hi[k] + 1) << O2N_GMEM_HINT_SHIFT;
+        uint32_t lo = 0, hi = map->count; /* the first range that ends after from */
+        while (lo < hi) {
+            const uint32_t mid = (lo + hi) / 2;
+            if (now[mid].end <= from) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        QuickPart best = {UINT64_MAX, 0, 0, 0, 0};
+        for (; lo < map->count && now[lo].start < to; lo++) {
+            const uint64_t a = now[lo].start, b = now[lo].end, d = now[lo].host - a;
+            if (((a | b | d) & 0xFFF) || b > top || a + d >= top || b + d > top) {
+                continue;
+            }
+            const uint64_t end = b < to ? b : to;
+            for (uint64_t x = a > from ? a : from; x < end;) {
+                const QuickPart p = quick_part(a, b, d, x, low);
+                x = p.end;
+                quick_add(pages, chunks, &best, p, &st);
+            }
+        }
+        quick_chunk(pages, chunks, &best, &st);
+    }
+    return true;
 }
 
 static int piece_cmp(const void *a, const void *b)

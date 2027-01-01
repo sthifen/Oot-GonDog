@@ -145,7 +145,7 @@ int main(void)
     CHECK(o2n_pack_hot_held(479, 4, true) && !o2n_pack_hot_held(480, 4, true));
     CHECK(o2n_pack_hot_held(479, 254, true) && !o2n_pack_hot_held(480, 254, true));
     CHECK(!o2n_pack_hot_held(0, 4, false) && !o2n_pack_hot_held(0, 0, true));
-    CHECK(o2n_pack_keep_ask(400 * M, 300 * M, 0) == 400 * M);
+    CHECK(o2n_pack_keep_ask(400 * M, 300 * M, 0, false) == 400 * M);
     CHECK(o2n_pack_keep_below(192 * M, false) == 192 * M && o2n_pack_keep_to(192 * M, false) == 256 * M);
     CHECK(o2n_pack_keep_below(192 * M, true) == 256 * M && o2n_pack_keep_to(192 * M, true) == 320 * M);
     {
@@ -165,12 +165,14 @@ int main(void)
     }
     {
         O2nPackPolicy pt = {.thrash = true}, pc = {.thrash = false};
-        CHECK(o2n_pack_keep_rest(&pt, 256 * M, 192 * M) && !o2n_pack_keep_rest(&pt, 255 * M, 192 * M));
+        CHECK(o2n_pack_keep_rest(&pt, 208 * M, 192 * M) && !o2n_pack_keep_rest(&pt, 207 * M, 192 * M));
         CHECK(!o2n_pack_keep_rest(&pc, 700 * M, 192 * M) && !o2n_pack_keep_rest(&pt, 700 * M, 0));
     }
-    CHECK(o2n_pack_keep_ask(400 * M, 200 * M, 192 * M) == 56 * M);
-    CHECK(o2n_pack_keep_ask(10 * M, 200 * M, 192 * M) == 10 * M);
-    CHECK(!o2n_pack_keep_ask(400 * M, 256 * M, 192 * M) && !o2n_pack_keep_ask(0, 0, 192 * M));
+    CHECK(o2n_pack_keep_ask(400 * M, 200 * M, 192 * M, false) == 56 * M);
+    CHECK(o2n_pack_keep_ask(10 * M, 200 * M, 192 * M, false) == 10 * M);
+    CHECK(o2n_pack_keep_ask(400 * M, 200 * M, 192 * M, true) == 8 * M);
+    CHECK(!o2n_pack_keep_ask(400 * M, 208 * M, 192 * M, true));
+    CHECK(!o2n_pack_keep_ask(400 * M, 256 * M, 192 * M, false) && !o2n_pack_keep_ask(0, 0, 192 * M, false));
 
     /* The guard goes off when a guarded stage finds too little with memory pressed. */
     O2nHotGuard g = {0};

@@ -492,6 +492,9 @@ def alive(lines):
             last[w] = n
         if m and re.fullmatch(r"(?:temp_|%s)\d+" % PREFIX, m[2]):
             first.setdefault(m[2], n)
+        elif not m and re.match(r"^\s*o2n_rb[14]_\d+\(", l):  # a batch of reads (o2n_batch.py): what it gives
+            for w in re.findall(r", ((?:temp_|%s)\d+)(?=[,)])" % PREFIX, l):
+                first.setdefault(w, n)
     count = [0] * (len(lines) + 1)
     for w, a in first.items():
         b = last.get(w, a)

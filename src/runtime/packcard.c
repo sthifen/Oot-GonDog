@@ -220,7 +220,7 @@ uint32_t o2n_packcard_piece(void)
     return g_piece;
 }
 
-/* Before a piece after the first: waits while reads of the card are in flight,
+/* Before a piece: waits while reads of the card are in flight,
    within o2n/cardq.h's limits. The ns it waited. */
 static uint64_t make_room(uint64_t run_ns)
 {
@@ -229,7 +229,7 @@ static uint64_t make_room(uint64_t run_ns)
     uint64_t waited = 0, step;
     uint32_t readers;
     bool paused = false;
-    while ((step = o2n_cardq_pause(readers = __atomic_load_n(&q->readers, __ATOMIC_ACQUIRE),
+    while ((step = o2n_cardq_pause(readers = o2n_cardq_readers(q, armGetSystemTick()),
                                    g_urgent, waited, run_ns + waited))) {
         svcSleepThread((s64)step);
         paused = true;
@@ -274,13 +274,9 @@ uint32_t o2n_packcard_writev(const O2nPackcardIo *v, uint32_t nv)
     fsSetPriority(g_hurry ? FsPriority_Normal : FsPriority_Low);
     Result rc = 0;
     uint64_t run_ns = 0;
-    bool first = true;
     uint32_t k = 0, done = 0; /* the next byte: entry k, done bytes in */
     while (k < nv && R_SUCCEEDED(rc)) {
-        if (!first) {
-            run_ns += make_room(run_ns);
-        }
-        first = false;
+        run_ns += make_room(run_ns);
         const uint64_t at = v[k].off + done;
         uint32_t n = o2n_cardq_piece(v[k].size - done, g_piece);
         const u8 *from = (const u8 *)v[k].from + done;

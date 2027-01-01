@@ -27,7 +27,7 @@
 #include <string.h>
 
 #define O2N_FOG_PAIRS 8u
-#define O2N_FOG_MIN_CELLS 16u
+#define O2N_FOG_MIN_CELLS 8u /* 16 up to prueba181: 36 cells at 33% are 10 */
 
 enum { O2N_FOG_IN_FOG, O2N_FOG_IN_ENV, O2N_FOG_SIDES };
 

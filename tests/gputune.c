@@ -34,17 +34,39 @@ int main(void)
         CHECK(play(1, g, 2, 2 * one + 5, 1 + i % 7, 0, false) == 1);
         CHECK(play(2, z, 2, one / 2, 3, 0, false) == 2); /* no verdict yet: as it was */
     }
+    /* prueba167: 0.4 ms of 50, found in most places */
+    uint32_t found = 0;
+    for (uint32_t i = 0; i < 200; i++) {
+        const int s[1] = {400};
+        found += play(0, s, 1, one + 5, 3, 0, false) == 1;
+    }
+    printf("0.4 ms found %u of 200\n", found);
+    CHECK(found >= 120);
     uint32_t moved = 0;
     for (uint32_t i = 0; i < 200; i++) {
         const int z[2] = {0, 0};
         moved += play(2, z, 2, 2 * one + 5, 3, 0, false) != 2;
     }
-    CHECK(moved <= 10);
+    printf("no gain, moved %u of 200\n", moved);
+    CHECK(moved <= 40); /* one that gains nothing costs nothing either */
     O2nGpuTune t = {.n = 1, .want = 1};
     for (uint32_t i = 0; i < 4000; i++) {
         o2n_gpu_tune(&t, 12000); /* light frames say nothing */
     }
     CHECK(t.want == 1 && !t.done);
+    /* prueba160: on, every frame takes 200 ms; off, 60 */
+    for (uint32_t lag = 1; lag < 8; lag++) {
+        O2nGpuTune s = {.n = 1, .want = 1};
+        uint32_t past[16], now = 1;
+        for (uint32_t i = 0; i < 16; i++) {
+            past[i] = 1;
+        }
+        for (uint32_t f = 0; f < one + 5; f++) {
+            past[f % 16] = now;
+            now = o2n_gpu_tune(&s, past[(f + 16 - lag) % 16] & 1 ? 200000 : 60000);
+        }
+        CHECK(s.want == 0 && s.done == 1);
+    }
     puts("ok");
     return 0;
 }

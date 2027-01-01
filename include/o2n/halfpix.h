@@ -6,8 +6,11 @@
  * wide pixels there, so the shader has to double it. The one instruction that
  * reads it becomes a jump to a few added at the end of the code, which
  * multiply it by a word of the support buffer (O2N_HALFPIX_AT of constant
- * bank O2N_HALFPIX_BANK): 1.0 for whole pixels, 2.0 for half of them, so one
- * build does for both.
+ * bank O2N_HALFPIX_BANK) and add the next: 1.0 and 0.0 for whole pixels, 2.0
+ * and -0.5 for half of them, so one build does for both. Doubled alone, the
+ * middle of a wide pixel is the edge between two columns: a texture of the
+ * picture's size read there gives either one, by rounding, and white dots.
+ * With -0.5 it is the middle of the left column, as with whole pixels.
  *
  * A shader that cuts shapes out (KIL) and does not read the position runs
  * once a sample: its edges stay whole.

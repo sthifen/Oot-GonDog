@@ -370,7 +370,9 @@ static void service_main(void *arg)
             op = O2N_GFX_OP_NONE; /* its GPU block is being made (gpu_block_thread) */
         }
         if (op != O2N_GFX_OP_NONE && o2n_nvn_request_ready()) {
-            o2n_gfx_serve_done(serve(op, a));
+            if (!o2n_nvn_end_begin()) { /* a pool's end is answered by the held look */
+                o2n_gfx_serve_done(serve(op, a));
+            }
         } else if (op != O2N_GFX_OP_NONE && o2n_nvn_serve_early()) {
             /* answered */
         } else if (o2n_nvn_post_step()) {
@@ -812,4 +814,17 @@ bool o2n_gfx_service_start(void)
              (unsigned long)g_aruid, FB_WIDTH, FB_HEIGHT, FB_COUNT, g_boot_fb.fb_size,
              SERVICE_PRIORITY, mask, core);
     return true;
+}
+
+/* service_core: the thread's cores from now on. */
+bool o2n_gfx_service_core3(bool on)
+{
+    const s32 core = on ? 3 : SERVICE_CORE;
+    const Result rc = svcSetThreadCoreMask(g_thread.handle, core, on ? 0xF : SERVICE_CORE_MASK);
+    static bool told;
+    if (R_FAILED(rc) && !told) {
+        told = true;
+        O2N_ERR("gfx: service_core: core %d refused for the service thread: 0x%x", core, rc);
+    }
+    return R_SUCCEEDED(rc);
 }

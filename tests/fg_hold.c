@@ -74,7 +74,9 @@ int main(void)
         }
     }
     if (run(62, 8, 2, 1, 30, 0.08, 0.5) || o2n_fg_profile(0) || o2n_fg_profile(5)->made != 3 ||
-        o2n_fg_profile(99) != o2n_fg_profile(5)) {
+        !o2n_fg_profile(6)->real || o2n_fg_profile(6)->made != 2 ||
+        o2n_fg_profile(99) != o2n_fg_profile(8) || o2n_fg_profile(7)->net != 1 || o2n_fg_profile(8)->net != 2 || o2n_fg_profile(7)->real || run(62, 8, 3, 2, 30, 0.08, 0.5) ||
+        run(75, 8, 3, 2, 30, 0.08, 0.5) || run(88, 6, 3, 2, 30, 0.1, 0.6)) {
         return 2;
     }
     puts("fg hold passed");

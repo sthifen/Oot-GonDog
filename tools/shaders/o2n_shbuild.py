@@ -255,20 +255,12 @@ def file_hash(paths, then=()):
     return h.hexdigest()[:16]
 
 
-def setarch_works():
-    """Whether setarch -R runs here: a container may forbid it."""
-    try:
-        return subprocess.run(["setarch", "-R", "true"], capture_output=True, timeout=60).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
 def uam_source_id(uam):
     """The source id the uam binary prints (o2n-uam --o2n-id, the stamp
     scripts/build-shader-tools.sh built it from); "" for a uam built before
     it printed one."""
     try:
-        r = subprocess.run([uam, "--o2n-id"], capture_output=True, text=True, errors="replace", timeout=60)
+        r = subprocess.run([uam, "--o2n-id"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return ""
     v = r.stdout.strip()
@@ -1170,7 +1162,7 @@ def translate_batch(opts, jobs, fails):
         with open(jp, "w") as f:
             json.dump(chunk, f)
         r = subprocess.run(xlate_argv(opts.xlate) + ["glsl", jp, gd] +
-                           ([opts.host] if opts.host else []), capture_output=True, text=True, errors="replace")
+                           ([opts.host] if opts.host else []), capture_output=True, text=True)
         os.unlink(jp)
         out = {}
         for line in r.stderr.splitlines():
@@ -1419,11 +1411,6 @@ def free_memory():
                     return int(line.split()[1]) * 1024
     except OSError:
         pass
-    if os.name == "nt":
-        import ctypes
-        m = (ctypes.c_ulonglong * 8)(64)  # MEMORYSTATUSEX: length and load, then sizes
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-            return m[2]  # ullAvailPhys
     return 0
 
 
@@ -1488,7 +1475,7 @@ class Compiler:
         self.kept_lock = threading.Lock()
         self.env = dict(os.environ)
         self.env.setdefault("UAM_RA_RETRIES", "16")
-        self.prefix = ["setarch", "-R"] if setarch_works() else []
+        self.prefix = ["setarch", "-R"] if shutil.which("setarch") else []
         self.budget = MemBudget(opts.mem if opts.mem else free_memory() - (2 << 30))
         self.fast = bool(getattr(opts, "fast", False))
         self.flat_raw = bool(getattr(opts, "flat_raw", False))
@@ -1538,7 +1525,7 @@ class Compiler:
             "-o", dst, src]
         try:
             with self.slot(src):
-                r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                r = subprocess.run(cmd, capture_output=True, text=True,
                                    timeout=self.opts.timeout, env=env)
             return r.returncode, (r.stderr + r.stdout).strip()
         except subprocess.TimeoutExpired:
@@ -1989,7 +1976,7 @@ def mesh_build(opts):
     print("o2n_shbuild: %d task and mesh shaders (%d left out, mesh/skipped.txt): translating" % (
         len(jobs), len(skipped)), flush=True)
     r = subprocess.run(xlate_argv(opts.xlate) + ["glsl", jp, gd] +
-                       ([opts.host] if opts.host else []), capture_output=True, text=True, errors="replace")
+                       ([opts.host] if opts.host else []), capture_output=True, text=True)
     failed = [line.split("\t")[1] for line in r.stderr.splitlines() if line.startswith("FAIL\t")]
     if r.returncode not in (0, 1) and not failed:
         die("the translator failed on the task and mesh shaders: %s" % r.stderr.strip()[-500:])
@@ -2004,8 +1991,8 @@ def mesh_build(opts):
         for a in args), flush=True)
     env = dict(os.environ)
     env.setdefault("UAM_RA_RETRIES", "16")
-    r = subprocess.run([sys.executable, "-X", "utf8", "-I", MESHBUILD, opts.uam, jp, gd, out] + args,
-                       capture_output=True, text=True, errors="replace", env=env)
+    r = subprocess.run([sys.executable, "-I", MESHBUILD, opts.uam, jp, gd, out] + args,
+                       capture_output=True, text=True, env=env)
     for line in r.stdout.splitlines():
         if line.startswith(("mesh and task shaders built", "FAIL")):
             print("o2n_shbuild: " + line, flush=True)
@@ -2191,7 +2178,7 @@ def main():
 
     if opts.pack:
         os.makedirs(os.path.dirname(os.path.abspath(opts.pack)), exist_ok=True)
-        cmd = [sys.executable, "-X", "utf8", "-I", SHPACK]
+        cmd = [sys.executable, "-I", SHPACK]
         if opts.part_mib:
             cmd += ["--part-mib", opts.part_mib]
         if "gfx_scratch_max" in opts.build:
@@ -2212,7 +2199,7 @@ def main():
         # The pass-through geometry shaders the replay can fold into plain
         # draws, beside the pack (entries for shaders not in this work dir
         # stay).
-        r = subprocess.call([sys.executable, "-X", "utf8", "-I", GSFOLD, "--update",
+        r = subprocess.call([sys.executable, "-I", GSFOLD, "--update",
                              os.path.join(os.path.dirname(os.path.abspath(opts.pack)), "shaders.gsfold"),
                              gd])
         if r:

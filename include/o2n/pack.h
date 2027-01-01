@@ -175,6 +175,8 @@ void o2n_pack_set_card_near(bool on);
 /* While it is on nothing is written ahead of need (memory_pack_card_below): a
    chunk that does not compress stays where it is, as it wins nothing in memory. */
 void o2n_pack_card_rest(bool on);
+/* The title and the menus (o2n/cardwhen.h): pages are written after a moment. */
+void o2n_pack_card_opening(bool on);
 bool o2n_pack_card_on(void);
 uint64_t o2n_pack_card_write(bool urgent);
 uint64_t o2n_pack_card_drop(uint64_t want);
@@ -270,5 +272,5 @@ uint64_t o2n_pack_take_card_read_max(void);
    packable spaces). Safe in the exception handler: takes no lock. */
 void o2n_pack_crash_note(const char *name, uint64_t addr);
 /* One reclaim pass's packing stage (rate-limited). */
-void o2n_pack_log_stage(uint64_t ns, uint64_t scanned, uint64_t read, uint32_t ready,
+void o2n_pack_log_stage(uint64_t ns, uint64_t scanned, uint64_t own_scanned, uint64_t read, uint32_t ready,
                         uint64_t packed_bytes, uint32_t pauses, bool store_full);

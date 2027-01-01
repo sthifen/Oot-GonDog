@@ -18,7 +18,7 @@ int main(int argc, char **argv)
     assert(n && o2n_menu_quality(&gi, &cfg) == 0); /* the defaults are the first quality */
     /* Every quality sets every word, so switching never leaves an old value. */
     for (uint32_t q = 0; q < gi.quality_n; q++) {
-        assert(gi.quality[q].n == n - (gi.mod_n ? 3 : 0) - 4);
+        assert(gi.quality[q].n == n - (gi.mod_n ? 3 : 0) - (gi.live_n > 38 ? 5 : 4));
         memset(page, 0xff, sizeof(page));
         assert(o2n_menu_set_quality(&gi, &cfg, q) && o2n_menu_quality(&gi, &cfg) == (int)q);
         o2n_menu_words(&gi, &cfg, page);
@@ -59,10 +59,10 @@ int main(int argc, char **argv)
     o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
     assert(o2n_menu_step(&m, &gi, &cfg, L, t += 30) == O2N_MENU_CHANGED && o2n_menu_quality(&gi, &cfg) == -1);
     static O2nMenuView v;
-    o2n_menu_view(&m, &gi, &cfg, 161, 598, &v);
+    o2n_menu_view(&m, &gi, &cfg, 161, 598, NULL, &v);
     assert(strstr(v.fps, "16 reales / 60 FPS"));
     m.dock = true;
-    o2n_menu_view(&m, &gi, &cfg, 273, 0, &v);
+    o2n_menu_view(&m, &gi, &cfg, 273, 0, NULL, &v);
     assert(v.n == n + 1 + gi.menu_part_n && !v.item[v.sel].head && v.dock);
     for (uint32_t i = 0; i < v.n; i++) {
         printf("%c%s%-18s %s\n", i == v.sel ? '*' : ' ', v.item[i].head ? "== " : "   ", v.item[i].name, v.item[i].value);
@@ -87,7 +87,7 @@ int main(int argc, char **argv)
     o2n_menu_step(&m, &gi, &cfg, 0, t += 30);
     assert(!m.closing && !m.open);
     /* The automatic size: a scene of a given cost at the smallest size, half of it by pixels. */
-    const uint32_t px[7] = {129, 168, 230, 279, 332, 452, 590}, bits[7] = {0x3f0888cf, 0x3f0888cf, 0x3f200000, 0x3f300000, 0x3f400000, 0x3f600000, 0x3f800000};
+    const uint32_t px[7] = {129, 168, 230, 279, 332, 452, 590}, bits[7] = {0x3f080000, 0x3f0888cf, 0x3f200000, 0x3f300000, 0x3f400000, 0x3f600000, 0x3f800000};
     for (uint32_t base = 15000; base <= 45000; base += 1000) {
         O2nAutoRes a = {.step = 1};
         uint32_t at = a.step, moves = 0, slow = 0, lag[8] = {0};
@@ -128,6 +128,23 @@ int main(int argc, char **argv)
         assert(a.step == 1 && down <= 3);
         for (f = 0; f < 5000; f++) o2n_auto_res(&a, 40000);
         assert(a.step == 1);
+    }
+    /* 20 a second: scenes of 40 to 80 ms at the whole size, 30 to 70 % of it by pixels. */
+    for (uint32_t part = 20; part <= 65; part += 15) {
+        static const uint32_t hp[8] = {590, 518, 452, 389, 332, 279, 230, 166};
+        for (uint32_t base = 36000; base <= 80000; base += 4000) {
+            O2nHoldRes h = {0};
+            uint32_t at = 0, moves = 0, slow = 0, lag[8] = {0}, low = 0;
+            for (uint32_t f = 0; f < 6000; f++) {
+                const uint32_t us = base * (100 - part) / 100 + (uint32_t)((uint64_t)base * part * hp[at] / hp[0] / 100);
+                slow += us > 47000; low = us;
+                o2n_hold_res(&h, lag[f % 8] ? lag[f % 8] : us);
+                lag[f % 8] = us;
+                moves += h.down != at; at = h.down;
+            }
+            printf("hold: %u ms, %u%% by pixels: %u down, %u us, %u moves, %u slow frames of 6000\n", base / 1000, part, at, low, moves, slow);
+            assert(moves <= 14 && (slow < 400 || at == 7));
+        }
     }
     { /* the television's: never under 640x360 */
         O2nAutoRes a = {.step = 2, .low = 2};
