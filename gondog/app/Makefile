@@ -206,6 +206,9 @@ $(OUTPUT).elf	:	$(OFILES)
 
 $(OFILES_SRC)	: $(HFILES_BIN)
 
+# receta.s los mete con .incbin y make no lo sabe: sin esto se queda la receta vieja.
+receta.o	:	$(TOPDIR)/data/rapidos.bin $(TOPDIR)/data/listas.bin
+
 #---------------------------------------------------------------------------------
 # you need a rule like this for each extension you use as binary data
 #---------------------------------------------------------------------------------

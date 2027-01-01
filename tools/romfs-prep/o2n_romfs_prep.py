@@ -76,6 +76,7 @@ def cmd_textures(romfs, work, jobs):
 
 # --- models ---------------------------------------------------------------------------------
 
+SMALL_TREE = 300 << 10  # a model with such a level stays whole when the cut saves no more than this
 _M = {}
 
 
@@ -92,6 +93,8 @@ def _model_one(rel):
         if new is None and _M["levels"] > 1:
             # a model the deeper cut leaves alone may still take a one-level cut
             new, st = fl.drop_safe(plain, 1)
+        if new is not None and st.get("kept") and len(plain) - len(new) <= SMALL_TREE:
+            new, st = None, {"why": "a pine, hedge or small tree: left whole"}
         if new is None:
             return rel, len(raw), len(raw), len(plain), len(plain), st.get("dropped", 0), st.get("why", ""), None
         comp, _f, _g = db.zs_like(raw, new, db.LEVEL)

@@ -16,7 +16,7 @@ Un juego hecho para una consola con unas 4 veces más gráficos y el triple de R
 > Es un experimento, no una copia fiel. Se recortan vegetación, sombras y niebla, y hay bajones al cargar zonas. Necesitas **tu propia copia del juego** y tus propios shaders: aquí no hay ninguno.
 
 > [!TIP]
-> **¿Tienes PC?** Usa [GonDog para PC](#gondog-para-pc-más-rápido): es lo más rápido, menos de una hora en la nuestra. **¿Solo la consola?** También puedes, con [GonDog](#instalar) en la Switch, pero tarda unas horas.
+> **¿Tienes PC?** Usa [GonDog para PC](#gondog-para-pc-más-rápido): es lo más rápido, menos de una hora en la nuestra. **¿Solo la consola?** También puedes, con [GonDog](#instalar) en la Switch, y tarda alrededor de media hora.
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
@@ -88,6 +88,14 @@ En GonDog 1.4:
 - **Portada** de Zelda en el menú HOME, a tu gusto.
 - **En español e inglés.** El menú de dentro del juego sigue solo en español.
 
+Y en la 1.4.2:
+
+- **¿Tienes Zelda en un solo NSP?** Ya se actualiza a la 202 desde la consola, sin copiar el juego otra vez.
+- **Shaders en menos tiempo:** primero hace solo los que se usan al jugar y los que arreglan algo.
+- **Arbustos que parpadeaban de cerca:** arreglado. Lo tenían todos.
+- **Encuentra tu juego en más sitios:** en `base/`, en otra carpeta o partido en trozos de otro tamaño.
+- **Reportes más claros:** dicen qué falta y qué programas de fondo tienes.
+
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
 ## Calidad gráfica: pulsa + y − a la vez
@@ -122,10 +130,10 @@ En GonDog 1.4:
 **Es lo que más FPS da, y no viene en la descarga:** los shaders salen de tu copia del juego. Desde GonDog 1.4 los hace la propia Switch, sin PC.
 
 1. Abre GonDog con Zelda cerrado y la consola enchufada.
-2. Entra a **Preparar** y pulsa **Preparar todo**. La primera parte tarda alrededor de hora y media, y con ella ya puedes jugar.
-3. Sigue sola con los demás, más o menos lo mismo: son de lugares a los que casi no se entra. Pausa con **B** cuando quieras y otro día sigue donde quedó.
+2. Entra a **Preparar** y pulsa **Preparar todo**. Tarda alrededor de media hora si empiezas de cero, o unos 10 minutos si vienes de otra versión.
+3. Cuando termine, juega. Los demás son opcionales y tardan bastante más: son de lugares a los que casi no se entra. Pausa con **B** cuando quieras y otro día sigue donde quedó.
 
-Esas horas son un cálculo: todavía no lo hemos medido completo en la consola.
+La media hora es un cálculo. En nuestra consola, 2782 shaders tardaron 11 minutos y medio.
 
 **¿Más rápido?** Con [GonDog para PC](#gondog-para-pc-más-rápido) los hace tu computadora en menos de una hora y los pasa a la Switch por el cable.
 
@@ -143,7 +151,7 @@ Un botón deja el juego listo. Todo sale de tu copia, en la propia consola.
 
 - **Preparar:** instala la versión recomendada, aligera las texturas, agrega el suelo nítido y las texturas altas de Link, y hace los shaders rápidos. Si falta algo, lo pide: lo sueltas desde la PC en la página que abre la Switch.
 - **Mods:** 13 mods de [GameBanana](https://gamebanana.com) con un botón: otros Links, espadas, escudos y enemigos. Se bajan de la página de su autor. También puedes subir el tuyo desde el celular o la PC, y usarlos o apagarlos ahí mismo.
-- **Árboles completos:** al preparar el juego en la PC, los pinos y setos de cerca quedan en un triángulo. En **Mods** los recuperas con la carpeta `romfs` de tu copia.
+- **Árboles completos:** al preparar el juego en la PC, los pinos y setos de cerca se quedaban en un triángulo. GonDog los busca en tu tarjeta y los pone solo. Si no los encuentra, los saca de la carpeta `romfs` de tu copia.
 - **Portada:** cambia el icono de Zelda en el menú HOME, con las nuestras o con una imagen tuya.
 - **Versiones:** instala la que quieras, con respaldo de la anterior.
 - **Reportar:** junta los registros y los bajas al celular con un QR.

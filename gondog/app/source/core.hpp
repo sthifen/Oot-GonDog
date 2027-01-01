@@ -40,6 +40,7 @@ struct Release {
     std::vector<Note> notes; // qué trae, sin las instrucciones de instalar
     bool old = false; // el autor avisa que ya no se use
     Asset nsp, game, settings, app;
+    Asset one; // el mismo programa, para quien tiene el juego en un solo NSP
 };
 // Solo las que traen NSP, game.ini y settings.ini con su huella. Orden de GitHub: la más nueva primero.
 bool parse_releases(const Bytes& json, std::vector<Release>& out, std::string& err);
@@ -72,6 +73,7 @@ struct GameCopy {
     enum State { Missing, Good, Other, Broken } state = Missing;
     unsigned update = 0;      // 0: el juego sin actualizar
     std::string id;           // de su exefs/main
+    std::string exefs; // de dónde arranca: su carpeta
 };
 extern const uint8_t kGameMain[16]; // id de exefs/main de esa versión
 GameCopy game_copy(const std::string& game_folder);
@@ -84,6 +86,7 @@ struct Status {
     bool edited = false;      // los .ini no son los de esa versión
     std::string was, was_tag; // la que puso esta app, si otro programa la cambió
     bool title_data = false;  // el juego entero viene en el título (un solo NSP) y es de ahí de donde lee
+    bool from_title = false;  // lee el juego del NSP, pero sus shaders, ajustes y adicionales se hacen en la SD
     bool only_title = false;  // y no hay otra copia en carpetas: una versión que no sepa leerlo no abriría
     bool behind = false;      // el programa es anterior a la 202, diga lo que diga game.ini: con ajustes más nuevos que él no abre
     std::string new_pack;     // cuál archivo
@@ -94,7 +97,7 @@ Status status();
 extern const char* const kUnknown; // etiqueta de una versión que no está en la lista ni publicada
 // La lista de versiones va dentro de la app: una publicada después no estaría. Se busca entre las de GitHub y se recuerda.
 void recognize(const std::vector<Release>& rel, const std::atomic<bool>& cancel);
-const char* needs_nsp(bool behind); // por qué no se cambia de versión con only_title
+const char* needs_nsp(); // por qué no se cambia de versión con only_title
 void accept_change(); // dejar lo que puso el otro programa y no volver a preguntar
 std::vector<Backup> backups(); // el más nuevo primero
 
@@ -108,6 +111,7 @@ std::string sha_hex(const void* p, size_t n);
 bool read_file(const std::string& path, Bytes& out);
 bool write_file(const std::string& path, const Bytes& data); // entera y comprobada, o no cambia
 bool exists(const std::string& path);
+bool fan_tool(); // NX-FanControl encendido: cierra Zelda al abrirlo. Sí, una sola vez
 bool make_dirs(const std::string& path);
 bool update_ini(const std::string& folder); // pone o quita la sección Personaje según lo que haya en mods/
 } // namespace core
@@ -119,6 +123,10 @@ namespace core { extern const char* const kVersion; }
 namespace title {
 void sha256(const void* p, size_t n, uint8_t out[32]);
 std::string installed_cnmt(); // id del .cnmt.nca, "" si no está
+std::string data_root();   // ese juego como carpeta, solo para leer; "" si no se puede
+std::string extra_root();  // y los shaders y adicionales que trae, con su build.txt: de qué programa son
+void read_data(bool yes);  // lo decide core::status()
+std::string reading();     // data_root() si el juego instalado lee de ahí; si no, ""
 bool has_data(int which); // contenido adicional del NSP único: 1 el juego, 2 shaders, ajustes y adicionales
 enum Running { No, Game, Self }; // Self: esta app se abrió desde el icono del juego
 Running running();
@@ -145,6 +153,8 @@ bool found(); // ya venían recortadas de otra herramienta: se reconoció por la
 enum State { Unknown, NoImage, NotNeeded, Ready, Halfway, Done, Outdated, InTitle, Mixed }; // Mixed: partes de antes y de después de comprimir, revueltas
 State check(const std::string& game_folder);
 struct Opened { const O2nDietIo* io = nullptr; std::vector<uint64_t> parts; virtual ~Opened() {} };
+std::string image_dir(const std::string& game); // la que el juego leería: updates/N, base o la raíz; "" si no hay
+bool on_card(const std::string& game_folder); // hay imagen en la SD
 std::shared_ptr<Opened> open_image(const std::string& game_folder); // nullptr si no está
 std::shared_ptr<Opened> open_parts(const std::string& image_folder); // la carpeta con 0, 1, 2…; solo para leer
 uint32_t limit(const std::string& game_folder);                     // texture_size
@@ -173,6 +183,8 @@ struct Info {
     bool fresh = true;      // hechos sobre la tabla de tamaños que tiene el juego ahora
     bool listed = true;     // salen en el menú del juego
     bool keys = false;      // está shaders.prekey
+    bool inside = false;    // Hd y Floor vienen en el NSP instalado y se copian de ahí
+    bool trees_here = false; // y los enteros ya están en algún lado de la consola: se ponen sin preguntar
     bool trees = false;     // al preparar la imagen en la PC se recortaron los árboles, y siguen así
     unsigned have = 0;
 };
@@ -216,6 +228,8 @@ extern const Tree kTrees[];
 extern const size_t kTreesCount;
 constexpr int kTreesPage = 1; // el «número de página» con que se anotan
 Added add(const std::string& game_folder, const std::string& archive, const std::string& name, std::atomic<uint64_t>& done, const std::atomic<bool>& stop, Kind kind = Kind::Any, int page = 0);
+// Los árboles enteros: de otra carpeta de juego de la SD, del NSP instalado o, con dir, de un romfs suelto.
+Added add_trees(const std::string& game, const std::string& name, const std::atomic<bool>& stop, const std::string& dir = "");
 bool remove(const std::string& game_folder, const std::string& id);
 // shaders.prekey: dónde está cada shader en los archivos del juego y con qué nombre lo busca el NSP. Con ella el juego
 // suelta al cargar el código que no usa, unos 250 MB. Se hace aquí con la copia de cada quien. "" si salió bien.

@@ -127,7 +127,7 @@ void list_versions(Model& m) {
 void look(Model& m) {
     core::trace("revisar texturas");
     m.files.clear();
-    if (!m.st.title_data || (m.st.only_title && m.st.behind)) m.files = files::check(m.st.folder); // con el NSP único viejo: lo que hace falta para pasarlo a carpetas
+    if (!m.st.title_data || EN_PC(false, m.st.only_title && m.st.behind)) m.files = files::check(m.st.folder); // un NSP único que no se deja leer: lo que hace falta para pasarlo a carpetas
     m.diet = m.st.title_data ? diet::InTitle : diet::check(m.st.folder);
     core::trace("revisar personaje");
     m.mods = {};
@@ -247,6 +247,7 @@ struct Photos {
 };
 
 // ───────── Trabajo en marcha: todo lo que falte, en orden ─────────
+static const char* trees_name();
 struct Work {
     enum Step { Fix, Make, Squeeze, Keys, Shade, Rest }; // comprimir borra las texturas de las que salen los adicionales: va después
     std::atomic<uint64_t> done{0}, total{0};
@@ -289,9 +290,20 @@ struct Work {
                     fixed = r.rc == 0;
                     d = diet::check(f);
                 } else if (steps[i] == Make) {
+                    total = rapidos::packed(f);
+                    if (!rapidos::unpack(f, done, stop)) { err = tr_ui("No se pudo escribir en la SD. Revisa el espacio.", "Could not write to the SD card. Check the free space."); break; }
+                    done = total = 0;
                     mods::Result r = mods::run(f, d, done, total, stop, orig ? orig : std::shared_ptr<diet::Opened>(pc));
                     err = r.err;
                     if (pc) pc->finish(r.rc == 0 && err.empty() ? tr_ui("Listo. Ya puedes cerrar esta página.", "Done. You can close this page.") : r.rc == 1 ? tr_ui("Se detuvo en la Switch.", "Stopped on the Switch.") : err);
+                    if (err.empty() && !stop) {
+                        const mods::Info m = mods::check(f, d);
+                        std::string dir;
+#ifdef GD_PC
+                        if (m.trees && !m.trees_here) dir = gdpc::busca_arboles(stop);
+#endif
+                        if (m.trees_here || !dir.empty()) mods::add_trees(f, trees_name(), stop, dir); // ya los tiene: se ponen y ya
+                    }
                 } else if (steps[i] == Squeeze) {
                     diet::Result r = diet::run(f, done, total, stop);
                     if (r.rc < 0) err = r.err;
@@ -327,6 +339,8 @@ struct Work {
 #endif
     }
 };
+
+static const char* trees_name() { return gd_en ? kTreesOffer.en : kTreesOffer.es; }
 
 struct Home : Screen {
     int sec = Versions, ver = 0;
@@ -416,7 +430,7 @@ struct Home : Screen {
             },
             [=, this] {
                 core::trace("mostrar");
-                g = *m;
+                take(*m);
                 select_best();
                 if (!g.st.pending.empty())
                     app::dialog(tr_ui("Un cambio quedó a medias", "Version change interrupted"), tr_ui("Puedo dejar el juego como estaba antes.", "Restore the previous version of Zelda?"), {tr_ui("Luego", "Later"), tr_ui("Restaurar", "Restore")},
@@ -434,9 +448,12 @@ struct Home : Screen {
                     app::dialog(tr_ui("El juego no va a abrir así", "Zelda won’t start"), tr_ui("Hay archivos de antes y de después de comprimir revueltos, y así el juego no abre. Se arregla aquí, sin PC.", "Files from before and after compression are mixed, so the game won’t start. GonDog can fix it here, without a computer."), {tr_ui("Luego", "Later"), tr_ui("Reparar", "Repair")},
                                 [this](int b) { if (b == 1) prepare(); });
                 else if (missing()) { sec = Character; in_content = true; } // el dibujo dice cuáles y dónde
-                else if (todo() && !must_update())
+                else if (todo() && (!must_update() || g.st.from_title)) // la 202 de carpetas encima de un NSP único se llama igual y no abre
                     app::dialog(tr_ui("Falta preparar el juego", "The game isn’t ready yet"), tr_ui("Un botón hace todo lo que falta. Tus partidas no se tocan.", "One button does everything that’s left. Your saves stay untouched."),
                                 {tr_ui("Luego", "Later"), tr_ui("Preparar todo", "Set up everything")}, [this](int b) { if (b == 1) prepare(); });
+                else if (core::fan_tool())
+                    app::dialog(tr_ui("Tienes NX-FanControl encendido", "NX-FanControl is turned on"), tr_ui("A alguien le cerraba Zelda al abrirlo, y apagándolo le abrió. Si te pasa, apágalo en su menú y reinicia la consola.", "It made Zelda close at startup for one player, and turning it off fixed it. If that happens to you, turn it off in its menu and restart the console."),
+                                {tr_ui("Entendido", "OK")}, [](int) {});
                 else announce();
             });
     }
@@ -497,14 +514,14 @@ struct Home : Screen {
                 load_local(*m);
             },
             [=, this] {
-                g = *m;
+                take(*m);
                 ver = std::clamp(ver, 0, std::max(0, (int)g.ver.size() - 1));
                 for (size_t i = 0; i < g.ver.size(); i++)
                     if (*ok && g.ver[i].installed) ver = i;
                 if (!*ok) {
                     if (*err == tr_ui("Cancelado.", "Canceled.")) app::toast(*err);
                     else app::dialog(tr_ui("No se pudo", "Something went wrong"), *err);
-                } else if (go_on) prepare();
+                } else if (go_on) prepare(true);
                 else if (todo() && !must_update()) { // quien vuelve a una vieja lo hizo a propósito
                     app::dialog(msg, tr_ui("Falta prepararlo: un botón hace todo lo que falta.", "It still needs setup: one button does everything that’s left."), {tr_ui("Ahora no", "Not now"), tr_ui("Preparar todo", "Set up everything")},
                                 [this](int b) { if (b == 1) prepare(); });
@@ -523,14 +540,8 @@ struct Home : Screen {
             warn_packs([this, v] { install(v, true); });
             return;
         }
-        if (g.st.only_title) {
-            if (g.st.behind) app::dialog(tr_ui("Hay que pasarlo a carpetas", "It has to move to folders"), core::needs_nsp(true), {tr_ui("Ahora no", "Not now"), tr_ui("Pasarlo a carpetas", "Move to folders")}, [this](int b) {
-                if (b != 1) return;
-                sec = Character;
-                in_content = true;
-                open_box();
-            });
-            else app::dialog(tr_ui("No se puede cambiar así", "Can’t switch versions"), core::needs_nsp(false));
+        if (g.st.only_title || (g.st.from_title && !(v.published && v.rel.one))) {
+            app::dialog(tr_ui("No se puede cambiar así", "Can’t switch versions"), core::needs_nsp());
             return;
         }
         if (missing()) { sec = Character; in_content = true; app::toast(tr_ui("Primero faltan archivos de tu juego", "Some of your game files are missing")); return; }
@@ -543,7 +554,7 @@ struct Home : Screen {
                     });
     }
     // El botón único: cada vez hace solo lo que falte, en este orden.
-    void prepare() {
+    void prepare(bool going = false) { // going: viene de instalar, ya dijo que sí
         sec = Character;
         in_content = true;
         if (missing()) { open_box(); return; }
@@ -555,6 +566,7 @@ struct Home : Screen {
             });
             return;
         }
+        if (!todo() && no_trees()) { ask_trees(); return; }
         std::vector<Work::Step> v;
         const bool mixed = g.diet == diet::Mixed;
         if (mixed) v.push_back(Work::Fix);
@@ -562,7 +574,6 @@ struct Home : Screen {
         if (must_squeeze()) v.push_back(Work::Squeeze);
         if (must_key()) v.push_back(Work::Keys);
         if (must_shade()) v.push_back(Work::Shade);
-        if (must_shade() && g.fast.rest) v.push_back(Work::Rest); // al acabar el primero ya se puede jugar
         const bool pc = v.empty() && only_pc();
         if (pc) v.push_back(Work::Make);
         if (v.empty()) return;
@@ -572,7 +583,7 @@ struct Home : Screen {
         auto go = [=, this] { job = std::make_unique<Work>(v, pc); };
         std::string t;
         if (must_squeeze() && g.diet == diet::Ready) t = tr_ui("Guarda antes en tu PC una copia de romfs.o2n-image: aligerar el juego no se deshace desde aquí.", "First, keep a copy of romfs.o2n-image on your computer: making the game lighter can’t be undone from here.");
-        if (must_shade() && g.fast.need > 500) t += std::string(t.empty() ? "" : " ") + (!g.fast.rest ? tr_ui("Los shaders tardan unas tres horas. Déjala enchufada: puedes pausar y seguir otro día.", "Shaders take about three hours. Keep the console plugged in: you can pause and continue another day.") : tr_ui("Los shaders van en dos partes. La primera tarda alrededor de hora y media y con ella ya puedes jugar; la otra, más o menos lo mismo. Déjala enchufada: puedes pausar y seguir otro día.", "Shaders come in two parts. The first takes about an hour and a half, and then you can play; the other takes about as long. Keep the console plugged in: you can pause and continue another day."));
+        if (must_shade() && g.fast.need > 300) t += std::string(t.empty() ? "" : " ") + (g.fast.need < 4000 ? tr_ui("Tus shaders sirven. Solo se rehacen los que hacían temblar hojas y lianas: unos 10 minutos.", "Your shaders work. Only the ones that made leaves and vines shake are made again: about 10 minutes.") : !g.fast.rest ? tr_ui("Sin shaders.pack hay que hacer todos los shaders, y son unas tres horas. Puedes pausar y seguir otro día.", "Without shaders.pack every shader has to be made, and that takes about three hours. You can pause and continue another day.") : tr_ui("Los shaders que más se usan tardan una media hora, y con ellos ya puedes jugar.", "The most used shaders take about half an hour, and then you can play."));
 #ifdef GD_PC
         t = !must_shade() || g.fast.need <= 500 ? "" : cable::modo() != cable::Switch ? tr_ui("Lo hace esta PC con todos sus núcleos, en la misma tarjeta. ", "This computer does it with all its cores, right on the card. ") : tr_ui("Lo hace esta PC con todos sus núcleos y luego lo pasa a la Switch. ", "This computer does it with all its cores and then copies it to your Switch. ");
         if (must_squeeze() && cable::modo() == cable::Switch) {
@@ -602,7 +613,7 @@ struct Home : Screen {
         }
         if (must_squeeze() && g.diet == diet::Ready) t += tr_ui("Guarda antes una copia de romfs.o2n-image: aligerar el juego no se deshace desde aquí.", "First, keep a copy of romfs.o2n-image: making the game lighter can’t be undone from here.");
 #endif
-        if (t.empty()) go();
+        if (t.empty() || (going && !must_squeeze())) go();
         else app::dialog(tr_ui("Preparar el juego", "Set up the game"), t, {tr_ui("Ahora no", "Not now"), tr_ui("Empezar", "Start")}, [go](int b) { if (b == 1) go(); });
     }
 #ifdef GD_PC
@@ -627,7 +638,7 @@ struct Home : Screen {
             load_local(*m);
         }, [=, this] {
             gdpc::ocupado--;
-            g = *m;
+            take(*m);
             if (!e->empty()) app::dialog(tr_ui("No se pudo", "Something went wrong"), *e);
             else if (!missing()) prepare();
         });
@@ -668,7 +679,7 @@ struct Home : Screen {
     // Los que no hacen falta para jugar: uno a uno son pocos segundos, pero son muchos.
     void rest_shaders() {
         if (g.fast.low) { app::dialog(tr_ui("Los demás shaders", "The remaining shaders"), memory_note()); return; }
-        app::dialog(tr_ui("Los demás shaders", "The remaining shaders"), tr_ui("Ya puedes jugar. Faltan ", "You can play already. There are ") + std::to_string(g.fast.rest) + EN_PC(tr_ui(" de lugares a los que casi no se entra. Los hace esta PC y luego los pasa a la Switch. Puedes pausar y seguir otro día.", " left, for places you rarely visit. This computer makes them and then copies them to your Switch. You can pause and continue another day."), tr_ui(" de lugares a los que casi no se entra. Es alrededor de hora y media: déjala enchufada. Puedes pausar y seguir otro día.", " left, for places you rarely visit. It takes about an hour and a half: keep it plugged in. You can pause and continue another day.")),
+        app::dialog(tr_ui("Los demás shaders", "The remaining shaders"), tr_ui("Ya puedes jugar: esto es opcional. Mejora ", "You can play already: this is optional. It improves ") + std::to_string(g.fast.rest) + EN_PC(tr_ui(" shaders que se usan menos. Los hace esta PC y luego los pasa a la Switch. Pausa cuando quieras: lo hecho ya cuenta.", " less used shaders. This computer makes them and then copies them to your Switch. Pause whenever you like: whatever is done already counts."), tr_ui(" shaders que se usan menos, los más usados primero. Pausa cuando quieras: lo hecho ya cuenta.", " less used shaders, the most used first. Pause whenever you like: whatever is done already counts.")),
                     {tr_ui("Ahora no", "Not now"), tr_ui("Empezar", "Start")}, [this](int b) { if (b == 1) job = std::make_unique<Work>(std::vector<Work::Step>{Work::Rest}); });
     }
     void open_box() {
@@ -693,15 +704,15 @@ struct Home : Screen {
     void look_again(bool go_on) {
         auto m = std::make_shared<Model>(g);
         app::run_busy(tr_ui("Revisando el juego…", "Checking the game…"), [=](const std::atomic<bool>&) { app::set_cancelable(false); load_local(*m); },
-                      [=, this] { g = *m; if (go_on) prepare(); });
+                      [=, this] { take(*m); if (go_on) prepare(); });
     }
     void swap_shaders() {
         const bool mine = g.fast.own && g.fast.state == rapidos::Done;
-        app::dialog(mine ? tr_ui("Volver a tus shaders", "Restore your shaders") : tr_ui("Cambiar tus shaders", "Replace your shaders"), mine ? tr_ui("Se BORRAN los de GonDog y quedan los que tenías antes. Volver a hacerlos tarda horas.", "GonDog’s shaders are DELETED and your previous ones come back. Making them again takes hours.") : tr_ui("Hace los de GonDog. Los tuyos se guardan y puedes volver a ellos. Tarda bastante.", "Makes GonDog’s shaders. Yours are saved and you can go back to them. This takes a long time."),
+        app::dialog(mine ? tr_ui("Volver a tus shaders", "Restore your shaders") : tr_ui("Cambiar tus shaders", "Replace your shaders"), mine ? tr_ui("Se BORRAN los de GonDog y quedan los que tenías antes. Volver a hacerlos tarda.", "GonDog’s shaders are DELETED and your previous ones come back. Making them again takes a while.") : tr_ui("Hace los de GonDog. Los tuyos se guardan y puedes volver a ellos.", "Makes GonDog’s shaders. Yours are saved and you can go back to them."),
                     {tr_ui("Cancelar", "Cancel"), mine ? tr_ui("Volver", "Restore") : tr_ui("Cambiar", "Replace")}, [this, mine](int b) {
             if (b != 1) return;
             std::string e;
-            if (!mine) job = std::make_unique<Work>(std::vector<Work::Step>{Work::Shade, Work::Rest});
+            if (!mine) job = std::make_unique<Work>(std::vector<Work::Step>{Work::Shade});
             else if (rapidos::undo(g.st.folder, e)) look_again(false);
             else app::dialog(tr_ui("No se pudo", "Something went wrong"), e);
         });
@@ -740,11 +751,32 @@ struct Home : Screen {
     // Un solo botón para todo, y siempre en el mismo orden: comprimir borra las texturas de las que sale lo demás.
     static bool must_make() {
         const mods::Info& m = g.mods;
-        return m.image && m.version && (!(m.have & mods::Malon) || (m.originals && (m.have & 6) != 6) || !m.fresh || !m.listed);
+        return m.image && m.version && (g.fast.inside || m.trees_here || !(m.have & mods::Malon) || ((m.originals || m.inside) && (m.have & 6) != 6) || !m.fresh || !m.listed);
     }
     static bool must_squeeze() { return g.diet == diet::Halfway || (g.mods.version && (g.diet == diet::Ready || g.diet == diet::Outdated || g.diet == diet::Mixed)); }
     static bool only_pc() {
         return !must_make() && !must_squeeze() && g.mods.image && g.mods.version && (g.diet == diet::Done) && (g.mods.have & 6) != 6;
+    }
+    // La preparación en la PC dejó los pinos y setos de cerca en un triángulo: no se ven. Solo los tiene la copia de cada quien.
+    static bool no_trees() { return g.mods.trees && g.mods.version && !g.st.title_data && g.diet != diet::Halfway && g.diet != diet::Mixed && !must_update(); }
+    void ask_trees() {
+#ifdef GD_PC
+        auto r = std::make_shared<mods::Added>();
+        const std::string f = g.st.folder;
+        gdpc::ocupado++;
+        app::run_busy(tr_ui("Buscando los árboles en esta PC…", "Looking for the trees on this computer…"), [=](const std::atomic<bool>& c) {
+            app::set_cancelable(true);
+            const std::string d = gdpc::busca_arboles(c);
+            if (d.empty()) r->err = "-";
+            else *r = mods::add_trees(f, trees_name(), c, d);
+        }, [=, this] { gdpc::ocupado--; if (r->err.empty()) mod_added(*r); else tell_trees(); });
+#else
+        tell_trees();
+#endif
+    }
+    void tell_trees() {
+        app::dialog(tr_ui("Árboles de cerca (opcional)", "Nearby trees (optional)"), tr_ui("Ya puedes jugar sin esto. Son 38 modelos de pinos y setos que de cerca no se ven: se recortaron al preparar el juego en la PC. GonDog los buscó y no los encontró.\n\nEstán en la carpeta romfs original de tu juego, dentro de Model, con nombres como Land_HrlField_Tree_A_01.bfres.zs. Son 1,3 MB: GonDog los toma de ahí.", "You can play without this. These are 38 pine and hedge models you can’t see up close: they were trimmed when the game was prepared on a computer. GonDog looked for them and didn’t find them.\n\nThey are in your game’s original romfs folder, inside Model, with names like Land_HrlField_Tree_A_01.bfres.zs. They take 1.3 MB: GonDog takes them from there."),
+                    {tr_ui("Ahora no", "Not now"), tr_ui("Tengo esa carpeta", "I have that folder")}, [this](int b) { if (b == 1) open_post(lan::Trees); });
     }
     static bool must_install() { // sin el ícono en HOME también falta, aunque la carpeta esté al día
         return !g.st.label.empty() && (!g.st.installed || (!g.st.title_data && !g.mods.version));
@@ -752,10 +784,23 @@ struct Home : Screen {
     // Con una versión anterior se puede jugar, pero los shaders de ahora no son para ella: «Preparar todo» primero actualiza.
     static bool must_update() { return !must_install() && g.st.installed && !g.st.title_data && !g.st.label.empty() && !g.mods.shaders; }
     static bool must_key() { return g.mods.version && !g.mods.keys && g.diet != diet::Unknown && g.diet != diet::NoImage; }
-    static bool must_shade() { return g.fast.state == rapidos::Ready || g.fast.state == rapidos::Halfway; }
+    static bool must_shade() { return (g.fast.state == rapidos::Ready || g.fast.state == rapidos::Halfway); }
     static bool has_rest() { return !missing() && !must_update() && !g.st.title_data && g.fast.rest && g.fast.state == rapidos::Done; }
     static bool missing() { return files::left(g.files) != 0; }
     static bool todo() { return must_install() || must_make() || must_squeeze() || must_key() || must_shade(); }
+    static void take(const Model& m) { // y se anota lo que GonDog cree que falta: con eso se entiende un reporte
+        g = m;
+        std::string t = "estado: " + (g.st.label.empty() ? "sin instalar" : g.st.label) + (g.st.only_title ? " (NSP solo)" : g.st.title_data ? " (NSP)" : g.st.from_title ? " (datos del NSP)" : "") + " | falta:";
+        for (auto& p : g.files) if (p.state == files::Bad || (p.state == files::Missing && !p.extra)) t += " " + p.name();
+        if (must_install()) t += " instalar";
+        if (must_update()) t += " actualizar";
+        if (must_make()) t += " adicionales";
+        if (must_squeeze()) t += " aligerar";
+        if (must_key()) t += " memoria";
+        if (must_shade()) t += " shaders=" + std::to_string(g.fast.need);
+        if (no_trees()) t += " arboles";
+        core::trace((t + " | shaders opcionales " + std::to_string(g.fast.rest)).c_str());
+    }
     static bool can_swap() { return !missing() && !must_update() && !g.st.title_data && (g.fast.state == rapidos::Other || (g.fast.own && g.fast.state == rapidos::Done)); }
 #ifdef GD_PC
     static const char* kSend() { return tr_ui("Elegir la carpeta del juego", "Choose the game folder"); }
@@ -763,7 +808,7 @@ struct Home : Screen {
     static const char* kSend() { return tr_ui("Enviarlos desde la PC", "Send from computer"); }
 #endif
     static std::string prepare_button() {
-        return missing() ? kSend() : g.diet == diet::Halfway ? tr_ui("Terminar", "Finish") : g.diet == diet::Mixed && must_squeeze() ? tr_ui("Reparar", "Repair") : todo() || must_update() ? tr_ui("Preparar todo", "Set up everything") : only_pc() ? tr_ui("Agregar lo que falta", "Add what’s missing") : "";
+        return missing() ? kSend() : g.diet == diet::Halfway ? tr_ui("Terminar", "Finish") : g.diet == diet::Mixed && must_squeeze() ? tr_ui("Reparar", "Repair") : todo() || must_update() ? tr_ui("Preparar todo", "Set up everything") : no_trees() ? tr_ui("Árboles de cerca (opcional)", "Nearby trees (optional)") : only_pc() ? tr_ui("Agregar lo que falta", "Add what’s missing") : "";
     }
     void press() {
         bool p;
@@ -817,13 +862,14 @@ struct Home : Screen {
         load_own();
         if (!r.err.empty()) { app::dialog(tr_ui("No se pudo", "Something went wrong"), r.err); return; }
         for (size_t i = 0; i < rows.size(); i++) if (rows[i].own >= 0 && own[rows[i].own].id == r.id) mod_at = i;
-        std::string t = r.extra ? tr_ui("Ya está puesto: abre Zelda para verlo. Aquí mismo lo apagas cuando quieras.", "It’s on: open Zelda to see it. You can turn it off right here.")
+        const bool trees = rows[mod_at].own >= 0 && own[rows[mod_at].own].page == mods::kTreesPage;
+        std::string t = trees ? tr_ui("Abre Zelda: los pinos y setos de cerca ya se ven.", "Open Zelda: nearby pines and hedges are back.") : r.extra ? tr_ui("Ya está puesto: abre Zelda para verlo. Aquí mismo lo apagas cuando quieras.", "It’s on: open Zelda to see it. You can turn it off right here.")
                                 : tr_ui("Ya está puesto: abre Zelda para verlo. Para volver al de antes, elígelo aquí mismo.", "It’s on: open Zelda to see it. To go back, choose the previous one right here.");
         if (r.left) t += tr_ui(" Traía también ", " It also had ") + std::to_string(r.left) + (r.left == 1 ? tr_ui(" archivo que aquí no se usa: puede verse incompleto.", " file that is not used here, so it may look incomplete.") : tr_ui(" archivos que aquí no se usan: puede verse incompleto.", " files that are not used here, so it may look incomplete."));
 #ifdef GD_PC
-        gdpc::al_pasar([t] { app::dialog(tr_ui("Mod agregado", "Mod added"), t); });
+        gdpc::al_pasar([t, trees] { app::dialog(trees ? tr_ui("Árboles puestos", "Trees added") : tr_ui("Mod agregado", "Mod added"), t); });
 #else
-        app::dialog(tr_ui("Mod agregado", "Mod added"), t);
+        app::dialog(trees ? tr_ui("Árboles puestos", "Trees added") : tr_ui("Mod agregado", "Mod added"), t);
 #endif
     }
     // ¿Ya lo tiene? Por su número de página, o por el nombre si lo agregó a mano.
@@ -1724,7 +1770,8 @@ struct Home : Screen {
             const mods::Info& m = g.mods;
             const bool light = g.diet == diet::Done || g.diet == diet::Outdated, lost = light && (m.have & 6) != 6, low = g.fast.state == rapidos::LowMemory;
             std::string a = tr_ui("Listo", "Ready"), b = tr_ui("Dentro de Zelda, pulsa + y − a la vez y elige Aventura, la recomendada.", "In Zelda, press + and − together and choose Aventura, the recommended quality.");
-            if (g.diet == diet::InTitle) b = tr_ui("Tienes el juego en un solo NSP: ya viene preparado.", "Your game is a single NSP: it is already set up.");
+            if (g.st.title_data && g.st.behind) { a = tr_ui("Hay una versión nueva", "New version available"); b = core::needs_nsp(); }
+            else if (g.st.title_data) b = tr_ui("Tienes el juego en un solo NSP: ya viene preparado.", "Your game is a single NSP: it is already set up.");
             else if (g.diet == diet::Halfway) { a = tr_ui("Falta terminar", "Not finished yet"); b = tr_ui("Se cortó a la mitad. Termínalo antes de abrir el juego.", "It was interrupted. Finish it before opening the game."); }
             else if (g.diet == diet::Mixed) { a = tr_ui("Hay archivos revueltos", "Some files are mixed"); b = tr_ui("Unos son de antes de comprimir y otros de después: así el juego no abre. Se repara aquí, sin PC.", "Some are from before compression and others from after, so the game won’t start. GonDog can fix it here, without a computer."); }
             else if (must_update()) { a = tr_ui("Hay una versión nueva", "New version available"); b = tr_ui("Primero actualiza a la versión nueva y luego hace lo demás.", "First it updates to the new version, then it does the rest."); }
@@ -1733,27 +1780,29 @@ struct Home : Screen {
             else if (only_pc()) { a = tr_ui("Ya puedes jugar", "You can play now"); b = EN_PC(tr_ui("Las texturas altas y el suelo se borraron al aligerar. Se agregan de tu carpeta original.", "High-resolution textures and the ground were removed to make the game lighter. Add them from your original folder."), tr_ui("Las texturas altas y el suelo se borraron al aligerar. Se agregan con tu PC, por Wi-Fi.", "High-resolution textures and the ground were removed to make the game lighter. Add them from your computer over Wi-Fi.")); }
             rd::text(a, x, y, 30, a == tr_ui("Listo", "Ready") ? T.accent : T.text, rd::Left, w, true);
             rd::text_wrap(b, x, y + 44, 19, T.sub, w, 25);
-            struct Row { const char* name; int is; std::string note; }; // 2 listo, 1 falta, 0 no se puede aún
+            struct Row { const char* name; int is; std::string note; }; // 3 opcional, 2 listo, 1 falta, 0 no se puede aún
             const auto have = [&](unsigned k) { return m.have & k ? 2 : 1; };
             const uint32_t n = g.fast.need;
             const Row rows[] = {
                 {tr_ui("Archivos del juego", "Game files"), 2, ""},
                 {tr_ui("Versión del port", "Port version"), must_install() || must_update() ? 1 : 2, must_update() ? tr_ui("Actualizar", "Update") : ""},
+                {tr_ui("Árboles de cerca", "Nearby trees"), m.trees && !g.st.title_data ? 3 : 2, tr_ui("Opcional", "Optional")},
                 {tr_ui("Jugar con Malon", "Play as Malon"), have(mods::Malon), ""},
-                {tr_ui("Link con texturas altas", "High-resolution Link"), have(mods::Hd), lost && !(m.have & mods::Hd) ? EN_PC(tr_ui("Con la carpeta original", "With original folder"), tr_ui("Con tu PC", "With computer")) : ""},
-                {tr_ui("Suelo nítido", "Sharp ground"), have(mods::Floor), lost && !(m.have & mods::Floor) ? EN_PC(tr_ui("Con la carpeta original", "With original folder"), tr_ui("Con tu PC", "With computer")) : ""},
+                {tr_ui("Link con texturas altas", "High-resolution Link"), have(mods::Hd), g.st.from_title && !m.inside && !(m.have & mods::Hd) ? tr_ui("Solo con carpetas", "Folders only") : lost && !(m.have & mods::Hd) ? EN_PC(tr_ui("Con la carpeta original", "With original folder"), tr_ui("Con tu PC", "With computer")) : ""},
+                {tr_ui("Suelo nítido", "Sharp ground"), have(mods::Floor), g.st.from_title && !m.inside && !(m.have & mods::Floor) ? tr_ui("Solo con carpetas", "Folders only") : lost && !(m.have & mods::Floor) ? EN_PC(tr_ui("Con la carpeta original", "With original folder"), tr_ui("Con tu PC", "With computer")) : ""},
                 {tr_ui("Juego más ligero", "Lighter game"), g.diet == diet::Done || g.diet == diet::InTitle || g.diet == diet::NotNeeded ? 2 : 1, g.diet == diet::Outdated ? tr_ui("Hay una mejora", "Update available") : ""},
                 {tr_ui("Más memoria para el juego", "More memory for the game"), m.keys ? 2 : 1, ""},
                 {tr_ui("Shaders rápidos", "Fast shaders"), g.fast.state == rapidos::Done || g.fast.state == rapidos::Other ? 2 : 1,
                  g.fast.state == rapidos::Other ? tr_ui("Tienes otros", "Using yours") : low ? tr_ui("Falta memoria", "Low memory") : g.fast.state == rapidos::Halfway ? tr_ui("Faltan ", "Missing: ") + std::to_string(n) : n && n < g.fast.total ? tr_ui("Actualizar ", "Update ") + std::to_string(n) : g.fast.failed ? std::to_string(g.fast.failed) + (g.fast.failed == 1 ? tr_ui(" usa el original", " uses the original") : tr_ui(" usan el original", " use the original")) : g.fast.rest && g.fast.state == rapidos::Done ? tr_ui("Listo. Opcionales: ", "Ready. Optional: ") + std::to_string(g.fast.rest) : ""},
             };
-            for (int i = 0; i < 8; i++) {
-                const float ly = y + 104 + i * 34;
+            for (int i = 0; i < 9; i++) {
+                const float ly = y + 102 + i * 31;
                 const Row& r = rows[i];
-                if (r.is == 2) ui::icon(UG_CHECK, x + 14, ly + 14, 24, T.accent);
+                if (r.is == 3) rd::circle(x + 14, ly + 14, 6, T.sub);
+                else if (r.is == 2) ui::icon(UG_CHECK, x + 14, ly + 14, 24, T.accent);
                 else rd::circle(x + 14, ly + 14, 6, warn());
                 rd::text(r.name, x + 42, ly, 20, T.text, rd::Left, w - 260);
-                rd::text(!r.note.empty() ? r.note : r.is == 2 ? tr_ui("Listo", "Ready") : tr_ui("Falta", "Missing"), x + w, ly + 2, 18, r.is == 2 ? T.sub : warn(), rd::Right, 220);
+                rd::text(!r.note.empty() && (r.is != 2 || &r != &rows[2]) ? r.note : r.is == 2 ? tr_ui("Listo", "Ready") : tr_ui("Falta", "Missing"), x + w, ly + 2, 18, r.is >= 2 ? T.sub : warn(), rd::Right, 220);
             }
         }
         if (l.empty() || box) return;

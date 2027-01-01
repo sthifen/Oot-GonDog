@@ -172,23 +172,48 @@ std::string console_info() {
 #endif
 }
 
-// El informe de cierre de Atmosphere más nuevo de este juego.
-std::string crash_file() {
 #ifdef GD_PC
-    const std::string dir = "atmosphere/crash_reports";
+#define GD_ATMOSPHERE "atmosphere/"
 #else
-    const std::string dir = "sdmc:/atmosphere/crash_reports";
+#define GD_ATMOSPHERE "sdmc:/atmosphere/"
 #endif
+
+// El informe de cierre de Atmosphere más nuevo: el del juego o, con `otro`, el de cualquier otro programa (uno de fondo que se cae tumba a Zelda).
+std::string crash_file(bool otro) {
+    const std::string dir = GD_ATMOSPHERE "crash_reports";
     std::string best;
     if (DIR* d = opendir(dir.c_str())) {
         while (dirent* e = readdir(d)) {
             std::string n = e->d_name;
             for (auto& c : n) c = tolower((unsigned char)c);
-            if (n.size() > 21 && n.find("_01003b3f305ea000.log") != std::string::npos && e->d_name > best) best = e->d_name;
+            if (n.size() > 21 && n.compare(n.size() - 4, 4, ".log") == 0 && (n.find("_01003b3f305ea000.log") == std::string::npos) == otro && e->d_name > best) best = e->d_name;
         }
         closedir(d);
     }
     return best.empty() ? "" : dir + "/" + best;
+}
+
+// Los programas de fondo que arrancan con la consola, con su nombre si lo traen.
+std::string background() {
+    const std::string dir = GD_ATMOSPHERE "contents";
+    std::string r;
+    if (DIR* d = opendir(dir.c_str())) {
+        while (dirent* e = readdir(d)) {
+            const std::string b = dir + "/" + e->d_name;
+            if (e->d_name[0] == '.' || !core::exists(b + "/flags/boot2.flag")) continue;
+            r += std::string("  ") + e->d_name;
+            Bytes t;
+            if (read_log(b + "/toolbox.json", t)) {
+                const std::string x(t.begin(), t.end());
+                size_t a = x.find("\"name\"");
+                if (a != std::string::npos && (a = x.find('"', x.find(':', a))) != std::string::npos)
+                    if (size_t z = x.find('"', a + 1); z != std::string::npos) r += " " + x.substr(a + 1, std::min<size_t>(z - a - 1, 60));
+            }
+            r += "\n";
+        }
+        closedir(d);
+    }
+    return r;
 }
 
 // Se quedan los cinco últimos reportes.
@@ -239,6 +264,7 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
     std::string full = tr_ui("REPORTE DE GONDOG\n\n", "GonDog diagnostic report\n\n") + s;
     if (title::running() == title::Game) full += tr_ui("OJO: Zelda estaba abierto al hacer el reporte\n", "Zelda was running when GonDog created this report.\n");
     full += tr_ui("Id instalado: ", "Installed content ID — ") + title::installed_cnmt() + "\n";
+    if (const std::string b = background(); !b.empty()) full += tr_ui("Programas de fondo encendidos:\n", "Background programs turned on:\n") + b;
     for (auto& l : log) {
         std::string t(l.b.begin(), l.b.end());
         full += std::string("\n== ") + l.name + (l.b.empty() ? tr_ui(": no está\n", " — missing\n") : "\n");
@@ -259,7 +285,7 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
     std::vector<std::pair<std::string, std::string>> more = {
         {"last-summary.txt", logs + "last-summary.txt"}, {"shaders-missing.txt", logs + "shaders-missing.txt"}, {"game.ini", st.folder + "/game.ini"}, {"settings.ini", st.folder + "/settings.ini"},
         {"gondog/pasos.txt", std::string(core::kData) + "/pasos.txt"}, {"gondog/pasos-anterior.txt", std::string(core::kData) + "/pasos-anterior.txt"},
-        {"gondog/registro.txt", std::string(core::kData) + "/registro.txt"}, {"atmosphere.log", crash_file()}};
+        {"gondog/registro.txt", std::string(core::kData) + "/registro.txt"}, {"atmosphere.log", crash_file(false)}, {"atmosphere-otro.log", crash_file(true)}};
     for (auto& m : more) {
         Bytes b;
         if (!m.second.empty() && read_log(m.second, b)) ok = ok && z.add(m.first, b.data(), b.size());

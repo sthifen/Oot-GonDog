@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <functional>
 #include <string>
 
@@ -20,5 +21,6 @@ bool teclado(const std::string& titulo, const std::string& guia, const std::stri
 // Los archivos del juego, desde la carpeta que eligió la persona. "" si todo salió bien.
 std::string mete_juego(const std::string& juego, const std::string& dir, const std::atomic<bool>& para);
 std::string junta_arboles(const std::string& dir, std::string& zip);
+std::string busca_arboles(const std::atomic<bool>& para); // un romfs original en las carpetas de la persona, o ""
 bool misma_imagen(const std::string& juego, const std::string& dir, std::string& partes, std::string& err);
 } // namespace gdpc

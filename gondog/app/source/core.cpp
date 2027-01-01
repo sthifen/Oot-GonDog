@@ -28,6 +28,7 @@ const Known kKnown[] = {
 
 constexpr const char* kZones = "prueba202"; // la primera con las zonas de Aventura: los ajustes y los shaders de ahora son para ella
 constexpr const char* kOneNsp = "un solo NSP"; // en known.inc: lee el juego desde el título
+constexpr const char* kOneBuild = "b2338391c0acb097"; // el programa de la 202 que lee del NSP: con sus propios shaders ya viene todo hecho
 
 std::string str(const json& j, const char* k) {
     auto it = j.find(k);
@@ -171,7 +172,7 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
            const std::string& label, const std::string& tag, bool edited, const Say& say, std::string& err) {
     Working w;
     Status st = status();
-    if (st.only_title && st.pending.empty()) { err = needs_nsp(st.behind); return false; }
+    if (st.only_title && st.pending.empty()) { err = needs_nsp(); return false; }
     const bool fresh = st.folder.empty(); // la primera vez: todavía no hay ajustes que guardar
     if (fresh && !make_dirs(st.folder = std::string(kGames) + "/oot-test")) { err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card."); return false; }
     if (title::running() == title::Game) { err = tr_ui("Zelda está abierto. Ciérralo desde el menú HOME.", "Close Zelda from the HOME Menu first."); return false; }
@@ -209,9 +210,12 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
 }
 } // namespace
 
-const char* needs_nsp(bool behind) {
-    return behind ? tr_ui("Tu Zelda viene entero en un solo NSP y las versiones nuevas leen el juego desde carpetas. GonDog te pide los archivos de tu copia y luego actualiza. Ocupa unos 20 GB más: si no te caben, borra antes Zelda desde el menú HOME. Tus partidas no se borran.", "Your Zelda is packed in a single NSP, and newer versions read the game from folders. GonDog asks for the files from your own copy and then updates. It takes about 20 GB more: if they don’t fit, delete Zelda from the HOME Menu first. Your saves are kept.")
-                           : tr_ui("Tienes el juego en un solo NSP, y esa versión no sabe leerlo: Zelda dejaría de abrir. Actualízalo con otro NSP.", "Your copy of Zelda is packaged as a single NSP. This build can’t load it. Use an update that includes the full game.");
+const char* needs_nsp() {
+#ifdef GD_PC
+    return tr_ui("Tienes el juego en un solo NSP. Actualízalo con GonDog en la consola: ahí no hay que copiar nada.", "Your copy of Zelda is packaged as a single NSP. Update it with GonDog on the console: nothing needs to be copied there.");
+#else
+    return tr_ui("Tienes el juego en un solo NSP, y esa versión no sabe leerlo: Zelda dejaría de abrir.", "Your copy of Zelda is packaged as a single NSP, and this build can’t load it.");
+#endif
 }
 
 void trace(const char* step) {
@@ -233,6 +237,14 @@ void trace(const char* step) {
 bool exists(const std::string& p) {
     struct stat st;
     return stat(p.c_str(), &st) == 0;
+}
+bool fan_tool() {
+#ifdef GD_PC
+    const char* f = "atmosphere/contents/00FF0000B378D640/flags/boot2.flag";
+#else
+    const char* f = "sdmc:/atmosphere/contents/00FF0000B378D640/flags/boot2.flag";
+#endif
+    return exists(f) && !exists(data("aviso-ventilador.txt")) && write_file(data("aviso-ventilador.txt"), Bytes{1});
 }
 bool make_dirs(const std::string& p) {
     for (size_t i = p.find('/') + 1; i; i = p.find('/', i) + 1)
@@ -301,7 +313,8 @@ bool parse_releases(const Bytes& b, std::vector<Release>& out, std::string& err)
             if (a.contains("size") && a["size"].is_number_unsigned()) s.size = a["size"].get<uint64_t>();
             if (dg.compare(0, 7, "sha256:") || dg.size() != 71 || s.url.compare(0, 19, "https://github.com/")) continue;
             s.sha = dg.substr(7);
-            if (ends(n, ".nsp")) { x.nsp = s; nsps++; }
+            if (ends(n, "-un-solo-nsp.bin")) x.one = s; // no se llama .nsp: las apps de antes esperan uno solo
+            else if (ends(n, ".nsp")) { x.nsp = s; nsps++; }
             else if (n == "game.ini") x.game = s;
             else if (n == "settings.ini") x.settings = s;
 #if defined(GD_PC) && defined(_WIN32)
@@ -348,7 +361,7 @@ bool parse_people(const Bytes& b, std::vector<Person>& out) {
 // Markdown de GitHub a texto: fuera adornos, enlaces y las secciones de instalar, que ya hace la app.
 std::vector<Note> parse_notes(const std::string& tag, const std::string& body) {
     for (auto& k : kKnown)
-        if (tag == k.tag && k.notes[0]) return {{'p', k.notes}};
+        if (tag == k.tag && k.notes[0] && strcmp(k.notes, kOneNsp)) return {{'p', k.notes}};
     std::vector<Note> v;
     bool skip = false, para = false;
     auto clean = [](std::string s) {
@@ -464,9 +477,10 @@ bool update_ini(const std::string& folder) {
 const uint8_t kGameMain[16] = {0xe0, 0xf3, 0xcc, 0xfa, 0xf5, 0x00, 0x65, 0xae, 0x4e, 0xa0, 0x1e, 0xb5, 0xae, 0xb1, 0x3b, 0x1a};
 GameCopy game_copy(const std::string& folder) {
     GameCopy g;
-    if (folder.empty()) return g;
     std::string path;
-    if (DIR* d = opendir((folder + "/updates").c_str())) {
+    if (const std::string t = title::reading(); !t.empty()) { path = t + "/updates/" + std::to_string(kGameUpdate) + "/exefs/main"; g.update = kGameUpdate; }
+    else if (folder.empty()) return g;
+    if (DIR* d = path.empty() ? opendir((folder + "/updates").c_str()) : nullptr) {
         while (dirent* e = readdir(d)) {
             std::string n = e->d_name;
             if (n.empty() || n.size() > 10 || n.find_first_not_of("0123456789") != std::string::npos) continue;
@@ -481,6 +495,7 @@ GameCopy game_copy(const std::string& folder) {
     for (const char* p : {"/base/exefs/main", "/exefs/main"})
         if (path.empty() && exists(folder + p)) path = folder + p;
     if (path.empty()) return g;
+    g.exefs = path.substr(0, path.rfind('/') + 1);
     uint8_t h[0x50] = {0};
     FILE* f = fopen(path.c_str(), "rb");
     bool ok = f && fread(h, 1, sizeof(h), f) == sizeof(h) && !memcmp(h, "NSO0", 4);
@@ -537,23 +552,32 @@ Status status() {
     s.folder = find_folder();
     if (!s.folder.empty()) s.new_pack = new_pack(s.folder);
     s.new_packs = !s.new_pack.empty();
-    s.game = game_copy(s.folder);
     std::string cnmt = title::installed_cnmt();
     s.installed = !cnmt.empty();
     json j;
     if (load_json(data("pendiente.json"), j)) s.pending = str(j, "backup");
-    if (!s.installed) { s.label = "Sin instalar"; return s; }
+    if (!s.installed) { title::read_data(false); s.game = game_copy(s.folder); s.label = "Sin instalar"; return s; }
     const Known* const kn = known(cnmt);
     json seen;
     if (!kn && load_json(data("vistas.json"), seen) && seen.contains(cnmt)) s.behind = newer(kZones, str(seen[cnmt], "tag"));
     if (kn) s.behind = !strncmp(kn->name, "EVT", 3) || newer(kZones, kn->name); // las EVT son las primeras, con su propia cuenta
+    bool from = false;
     if (title::has_data(1)) {
-        const bool reads = !kn || !strcmp(kn->notes, kOneNsp); // las conocidas que no son de un solo NSP leen las carpetas
-        const bool copy = !s.folder.empty() && diet::open_image(s.folder);
+        const bool one = kn && !strcmp(kn->notes, kOneNsp), card = diet::on_card(s.folder), now = one && !s.behind;
+        // Sin carpetas, el juego se lee del NSP y solo hace falta un programa que sepa hacerlo: no se copia nada.
+        Bytes own;
+        const std::string x = now ? title::extra_root() : "";
+        if (!x.empty()) read_file(x + "/build.txt", own);
+        from = kn && (now ? std::string(own.begin(), own.end()).compare(0, 16, kOneBuild) != 0 : !card) && core::exists(title::data_root() + "/romfs.img");
+        if (from && !one) s.behind = true; // el de carpetas no lo encontraría
         // Uno viejo con el juego también en carpetas se atiende por las carpetas: de ahí va a leer la versión nueva.
-        s.title_data = reads && !(s.behind && copy);
-        s.only_title = reads && !copy;
+        const bool reads = !from && (!kn || one);
+        s.title_data = reads && !(s.behind && card);
+        s.only_title = reads && !card;
     }
+    s.from_title = from;
+    title::read_data(from);
+    s.game = game_copy(s.folder);
     json e;
     // Lo que quedó anotado sin reconocer se vuelve a mirar: puede que ahora sí esté en la lista.
     const bool same = load_json(data("estado.json"), e) && str(e, "cnmt") == cnmt;
@@ -605,9 +629,11 @@ bool download(const Asset& a, Bytes& out, const std::atomic<bool>& cancel, std::
 bool install_release(const Release& r, const std::atomic<bool>& cancel, const Say& say, std::string& err) {
     Bytes nsp, game, settings;
     std::vector<File> files;
+    const Asset& program = status().from_title ? r.one : r.nsp;
+    if (!program) { err = needs_nsp(); return false; }
     say(tr_ui("Descargando ", "Downloading ") + gd_label(r.name) + "…");
     if (!download(r.game, game, cancel, err) || !download(r.settings, settings, cancel, err) ||
-        !download(r.nsp, nsp, cancel, err) || !parse_nsp(nsp, files, err))
+        !download(program, nsp, cancel, err) || !parse_nsp(nsp, files, err))
         return false;
     if (cancel) { err = tr_ui("Cancelado.", "Canceled."); return false; }
     return apply(files, game, settings, true, r.name, r.tag, false, say, err);
@@ -627,3 +653,9 @@ bool restore(const std::string& id, const Say& say, std::string& err) {
     return apply(files, game, settings, !b.settings_sha.empty(), label, b.tag, edited, say, err);
 }
 } // namespace core
+
+namespace title {
+static std::atomic<bool> g_data{false};
+void read_data(bool yes) { g_data = yes; }
+std::string reading() { return g_data ? data_root() : ""; }
+} // namespace title

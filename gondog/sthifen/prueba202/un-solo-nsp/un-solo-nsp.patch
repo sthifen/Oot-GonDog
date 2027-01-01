@@ -1,0 +1,450 @@
+--- a/include/o2n/boot.h
++++ b/include/o2n/boot.h
+@@ -89,3 +89,6 @@
+ /* 1 while a background reclaim pass has the supervisor below the game's
+    threads, 2 once the run watchdog gave it its priority back (reclaim.c). */
+ extern volatile uint32_t g_o2n_reclaim_low;
++
++/* This program's build ID, as the log names it (16 hex digits). */
++void o2n_own_build_id(char *hex, size_t hexsz);
+--- a/include/o2n/ipc.h
++++ b/include/o2n/ipc.h
+@@ -189,6 +189,8 @@
+    DLC's image; NULL or empty: aoc:u and 202 go to the system. Launcher
+    thread, before game entry; s stays. */
+ struct O2nDlcSet;
++/* CountAddOnContent and ListAddOnContent answer none (o2n/bundle.h). */
++void o2n_ipc_hide_aoc(void);
+ void o2n_ipc_set_dlc(const struct O2nDlcSet *s);
+ 
+ /* ldr:ro, answered by the runtime (src/runtime/ro.c). The game's session is
+--- a/include/o2n/romfs_io.h
++++ b/include/o2n/romfs_io.h
+@@ -44,6 +44,10 @@
+     /* A file (or part) opened when first read: its state, and session and
+        object are not used. NULL: opened at boot. */
+     struct O2nRomfsLazy *lazy;
++    /* Not a file but an IStorage (the installed title's data, o2n/bundle.h),
++       with the file's bytes from storage_base on. */
++    bool storage;
++    uint64_t storage_base;
+ } O2nRomfsHandle;
+ 
+ /* Files open from boot, and files opened when first read open at once. */
+--- a/src/game/main.c
++++ b/src/game/main.c
+@@ -6,6 +6,7 @@
+ #include <sys/stat.h>
+ 
+ #include "o2n/boot.h"
++#include "o2n/bundle.h"
+ #include "o2n/config.h"
+ #include "o2n/loader.h"
+ #include "o2n/log.h"
+@@ -98,6 +99,7 @@
+     (void)argv;
+     svcGetThreadId(&g_o2n_launcher_tid, CUR_THREAD_HANDLE);
+     o2n_loader_launcher_image(&g_o2n_self_start, &g_o2n_self_end);
++    mkdir("sdmc:/switch", 0777); /* an empty card */
+     mkdir(O2N_SD_ROOT, 0777);
+     mkdir(O2N_GAMES_DIR, 0777);
+     mkdir(O2N_LOG_DIR, 0777);
+@@ -107,7 +109,22 @@
+     char folder[O2N_NAME_MAX];
+     /* Static: with its patch and log tables it is too large for this stack. */
+     static O2nGameInfo gi;
+-    if (!find_game(pid, folder, sizeof(folder), &gi)) {
++    bool found = find_game(pid, folder, sizeof(folder), &gi);
++    /* One NSP (o2n/bundle.h): the files are in the title's add-on contents; on
++       the first start its folder and small files are made on the card, and on
++       the first start of a version that brings its own, those are renewed. */
++    char build[40];
++    o2n_own_build_id(build, sizeof(build));
++    const bool whole = o2n_bundle_start(pid), extra = o2n_bundle_extra_start(pid, build);
++    if ((whole || extra || o2n_bundle_any()) &&
++        (found || (whole && o2n_bundle_folder(folder, sizeof(folder))))) {
++        char dir[O2N_PATH_MAX];
++        snprintf(dir, sizeof(dir), "%s/%s", O2N_GAMES_DIR, folder);
++        mkdir(dir, 0777);
++        o2n_bundle_seed(dir);
++        found = find_game(pid, folder, sizeof(folder), &gi); /* game.ini may be a new one */
++    }
++    if (!found) {
+         char text[400];
+         snprintf(text, sizeof(text),
+                  "No game files for this title (program ID %016lx).\n\n"
+--- a/src/runtime/boot.c
++++ b/src/runtime/boot.c
+@@ -1,4 +1,5 @@
+ #include "o2n/boot.h"
++#include "o2n/bundle.h"
+ 
+ #include <switch.h>
+ 
+@@ -89,6 +90,11 @@
+     }
+ }
+ 
++void o2n_own_build_id(char *hex, size_t hexsz)
++{
++    own_build_id(hex, hexsz);
++}
++
+ #define STACK_GUARD 0x4000
+ #define CODE_GUARD 0x10000
+ #define SUPERVISOR_PRIORITY 24
+@@ -2619,7 +2625,19 @@
+     }
+     snprintf(path, sizeof(path), "%s/%s", O2N_GAMES_DIR, game);
+     o2n_nvn_set_game_dir(path); /* the shader pack is read from here */
+-    if (o2n_dump_discover(path, &g_b.dump, err, errsz) != 0) {
++    o2n_bundle_log();
++    if (o2n_bundle_any()) {
++        o2n_ipc_hide_aoc(); /* the game must not take its own data for a DLC */
++    }
++    int drc;
++    if (o2n_bundle_on()) {
++        drc = o2n_dump_discover(O2N_BUNDLE_ROOT, &g_b.dump, err, errsz);
++        o2n_strlcpy(g_b.dump.dir, path, sizeof(g_b.dump.dir)); /* DLC and the rest: the card */
++        o2n_strlcpy(g_b.dump.name, game, sizeof(g_b.dump.name));
++    } else {
++        drc = o2n_dump_discover(path, &g_b.dump, err, errsz);
++    }
++    if (drc != 0) {
+         O2N_ERR("boot failed: %s", err);
+         goto fail;
+     }
+--- a/src/runtime/ipc.c
++++ b/src/runtime/ipc.c
+@@ -2450,6 +2450,13 @@
+     return n;
+ }
+ 
++static bool g_aoc_hide;
++
++void o2n_ipc_hide_aoc(void)
++{
++    g_aoc_hide = true;
++}
++
+ static uint32_t aoc_bit(uint32_t cmd)
+ {
+     return cmd < 31 ? 1u << cmd : 1u << 31;
+@@ -2481,10 +2488,23 @@
+ {
+     const O2nDlcSet *s = dlc_served();
+     O2nIpcMsg m;
+-    if (!s || o2n_ipc_parse(msg, cap, O2N_IPC_REQUEST, &m) != 0 || !m.cmif) {
++    if ((!s && !g_aoc_hide) || o2n_ipc_parse(msg, cap, O2N_IPC_REQUEST, &m) != 0 || !m.cmif) {
+         return false;
+     }
+     uint32_t cmd = c->req.cmd;
++    if (g_aoc_hide && !s) {
++        /* Count and List: none (the one installed is the title's own data). */
++        const uint8_t none[4] = {0};
++        if ((cmd != 2 && cmd != 3) || !write_plain_reply(msg, cap, 0, none, 4, NULL, 0)) {
++            return false;
++        }
++        if (!(__atomic_fetch_or(&g_aoc_logged, 1u << cmd, __ATOMIC_RELAXED) & (1u << cmd))) {
++            O2N_INFO("ipc %s command %u: no DLC (the title's own data is not shown)", c->name,
++                     cmd);
++        }
++        c->local = true;
++        return true;
++    }
+     O2nAocReq r;
+     if (o2n_dlc_aoc(s, cmd, m.payload, m.payload ? m.payload_size : 0, &r) == O2N_AOC_FORWARD) {
+         return false;
+@@ -3373,7 +3393,7 @@
+                 sess_set_kind(h, SESS_BSD);
+             } else if (o2n_strcmp(c->sm_name, "hid") == 0) {
+                 sess_set_kind(h, SESS_HID);
+-            } else if (o2n_strcmp(c->sm_name, "aoc:u") == 0 && dlc_served()) {
++            } else if (o2n_strcmp(c->sm_name, "aoc:u") == 0 && (dlc_served() || g_aoc_hide)) {
+                 sess_set_kind(h, SESS_AOC);
+             }
+         } else if (!resp.domain) {
+--- a/src/runtime/nvn_dk.c
++++ b/src/runtime/nvn_dk.c
+@@ -50,6 +50,7 @@
+ #include "o2n/pack.h"
+ #include "o2n/rawtable.h"
+ #include "o2n/packcard.h"
++#include "o2n/bundle.h"
+ #include "o2n/blockkeep.h"
+ #include "o2n/cardq.h"
+ #include "o2n/linering.h"
+@@ -1624,7 +1625,9 @@
+     warm_read();
+     sn_read();
+     char path[O2N_PATH_MAX];
+-    if (snprintf(path, sizeof(path), "%s/%s", g_game_dir, O2N_PACK_FIX_NAME) < (int)sizeof(path) &&
++    /* This version's own, then the card's, then the installed title's
++       (o2n/bundle.h). */
++    if (o2n_bundle_path(path, sizeof(path), g_game_dir, O2N_PACK_FIX_NAME, false) &&
+         pack_open_part(path, false, &g_packs[g_npacks])) {
+         g_npacks++; /* searched first: its entries replace the parts' */
+         g_fix_open = true;
+@@ -1636,7 +1639,7 @@
+         } else {
+             snprintf(name, sizeof(name), O2N_PACK_PART_FMT, n);
+         }
+-        if (snprintf(path, sizeof(path), "%s/%s", g_game_dir, name) >= (int)sizeof(path)) {
++        if (!o2n_bundle_path(path, sizeof(path), g_game_dir, name, true)) {
+             O2N_ERR("NVN: shader pack path too long");
+             return;
+         }
+@@ -9131,8 +9134,8 @@
+         return;
+     }
+     g_prekey_tried = true;
+-    if (snprintf(g_prekey_path, sizeof(g_prekey_path), "%s/%s", g_game_dir, O2N_PREKEY_NAME) >=
+-        (int)sizeof(g_prekey_path)) {
++    if (!o2n_bundle_path(g_prekey_path, sizeof(g_prekey_path), g_game_dir, O2N_PREKEY_NAME,
++                         false)) {
+         return;
+     }
+     FILE *f = open_unbuffered(g_prekey_path);
+--- a/src/runtime/romfs_boot.c
++++ b/src/runtime/romfs_boot.c
+@@ -8,6 +8,7 @@
+ #include <string.h>
+ #include <sys/stat.h>
+ 
++#include "o2n/bundle.h"
+ #include "o2n/config.h"
+ #include "o2n/dlc.h"
+ #include "o2n/gfx.h"
+@@ -509,6 +510,36 @@
+     return 0;
+ }
+ 
++/* The image inside the installed title (o2n/bundle.h). */
++static int image_start_bundle(void)
++{
++    uint32_t session, object;
++    uint64_t base, size;
++    if (!o2n_bundle_image(&session, &object, &base, &size)) {
++        return -1;
++    }
++    g_image_parts[0] = (O2nRomfsHandle){
++        .session = session, .object = object, .storage = true, .storage_base = base};
++    g_image_sizes[0] = size;
++    g_image_nparts = 1;
++    g_image_size = size;
++    uint8_t head[16] = {0};
++    const uint32_t rc = image_read(0, (uint64_t)(uintptr_t)head, sizeof(head));
++    if (rc != 0 || o2n_rd64(head) != 0x50) {
++        O2N_ERR("romfs image: the installed title's image cannot be read (0x%x); not served", rc);
++        g_image_nparts = 0;
++        g_image_size = 0;
++        return 0;
++    }
++    g_storage.size = size;
++    g_storage.read = image_storage_read;
++    g_storage.ctx = NULL;
++    o2n_ipc_set_rom_storage(&g_storage);
++    O2N_INFO("romfs image: the installed title's, 0x%lx bytes; served for fsp-srv 200",
++             (unsigned long)size);
++    return 1;
++}
++
+ /* 1: the image is served; 0: there is one, and it cannot be served; -1: there is none. */
+ static int image_start(const char *dir, const char *dev)
+ {
+@@ -724,6 +755,10 @@
+ 
+ bool o2n_romfs_start(const char *dir, const char *const *hide, uint32_t nhide)
+ {
++    const int bundled = image_start_bundle();
++    if (bundled >= 0) {
++        return bundled == 1;
++    }
+     if (!dir || !dir[0]) {
+         O2N_INFO("romfs: the dump has no romfs folder; fsp-srv 200 goes to the service");
+         return false;
+@@ -1105,6 +1140,9 @@
+    its files, or the files without it, would not match the game's reads. */
+ static void image_overlay_start(const char *path)
+ {
++    if (o2n_bundle_on()) {
++        return; /* the image in the title already holds the movies */
++    }
+     const char *dev = "sdmc:";
+     FsFileSystem *sd = fsdevGetDeviceFileSystem("sdmc");
+     struct stat st;
+@@ -1214,31 +1252,59 @@
+              O2N_ROVL_NAME, kept, n, (unsigned long)bytes, ms);
+ }
+ 
++/* A mod's pack: a file of the card, or a range of an installed content. */
++typedef struct {
++    FsFile *f; /* NULL: the storage */
++    O2nRomfsHandle h;
++    uint64_t size;
++} ModSrc;
++
++static bool mod_read(const ModSrc *s, uint64_t off, void *to, uint64_t n)
++{
++    u64 got = 0;
++    if (off > s->size || n > s->size - off) {
++        return false;
++    }
++    if (s->f) {
++        return R_SUCCEEDED(fsFileRead(s->f, (s64)off, to, n, FsReadOption_None, &got)) && got == n;
++    }
++    return o2n_romfs_file_read(&s->h, off, (uint64_t)(uintptr_t)to, n, &got) == 0 && got == n;
++}
++
+ /* One mod's pack: its files placed from *virt on, two ranges each into ov
+    (the file, and its offset and size in the image's file table, from
+    words). Returns how many ranges, or -1 with err set. */
+-static int mod_open(const char *path, uint32_t src, const ImageTabs *tabs, uint64_t file_tab,
+-                    ImageOvl *ov, uint32_t nov, uint64_t *virt, uint64_t *bytes, char *err,
++static int mod_open(const char *path, const char *pack, uint32_t src, const ImageTabs *tabs,
++                    uint64_t file_tab, ImageOvl *ov, uint32_t nov, uint64_t *virt, uint64_t *bytes, char *err,
+                     size_t errsz)
+ {
+     static FsFile files[1u + O2N_MOD_MAX];
+     const char *dev = "sdmc:";
+     FsFileSystem *sd = fsdevGetDeviceFileSystem("sdmc");
+     FsFile *f = &files[src];
+-    if (!sd || strncmp(path, dev, strlen(dev)) != 0 ||
+-        R_FAILED(fsFsOpenFile(sd, path + strlen(dev), FsOpenMode_Read, f))) {
+-        snprintf(err, errsz, "it is not there");
+-        return -1;
++    ModSrc m = {0};
++    uint32_t session = 0, object = 0;
++    uint64_t at0 = 0, size = 0;
++    if (o2n_bundle_mod(pack, &session, &object, &at0, &size)) {
++        m.h = (O2nRomfsHandle){
++            .session = session, .object = object, .storage = true, .storage_base = at0};
++    } else {
++        s64 fsz = 0;
++        if (!sd || strncmp(path, dev, strlen(dev)) != 0 ||
++            R_FAILED(fsFsOpenFile(sd, path + strlen(dev), FsOpenMode_Read, f))) {
++            snprintf(err, errsz, "it is not there");
++            return -1;
++        }
++        m.f = f;
++        size = R_SUCCEEDED(fsFileGetSize(f, &fsz)) ? (uint64_t)fsz : 0;
++        m.h = (O2nRomfsHandle){.session = f->s.session, .object = f->s.object_id};
+     }
+-    s64 size = 0;
+-    u64 got = 0;
++    m.size = size;
+     uint8_t head[O2N_ROVL_HEADER], *tab = NULL, *buf = NULL;
+     uint64_t (*words)[2] = NULL;
+     int n = -1;
+     uint32_t count = 0;
+-    if (R_FAILED(fsFileGetSize(f, &size)) ||
+-        R_FAILED(fsFileRead(f, 0, head, sizeof(head), FsReadOption_None, &got)) ||
+-        got != sizeof(head) || memcmp(head, O2N_MODF_MAGIC, 8) != 0 ||
++    if (!mod_read(&m, 0, head, sizeof(head)) || memcmp(head, O2N_MODF_MAGIC, 8) != 0 ||
+         o2n_rd32(head + 12) != O2N_MODF_ENTRY || !(count = o2n_rd32(head + 8)) ||
+         count > O2N_MODF_FILES) {
+         snprintf(err, errsz, "it is not a mod pack of this version");
+@@ -1248,9 +1314,7 @@
+     tab = malloc(tabn);
+     buf = malloc(O2N_ROVL_CHECK);
+     words = calloc(count, sizeof(*words)); /* kept: the ranges point into it */
+-    if (!tab || !buf || !words ||
+-        R_FAILED(fsFileRead(f, O2N_ROVL_HEADER, tab, tabn, FsReadOption_None, &got)) ||
+-        got != tabn) {
++    if (!tab || !buf || !words || !mod_read(&m, O2N_ROVL_HEADER, tab, tabn)) {
+         snprintf(err, errsz, "its table cannot be read");
+         goto out;
+     }
+@@ -1264,7 +1328,7 @@
+                        was = o2n_rd64(e + 0x110), check = o2n_rd64(e + 0x118);
+         uint64_t old_at = 0, old = 0;
+         uint32_t eo = 0;
+-        if (!len || at > (uint64_t)size || len > (uint64_t)size - at) {
++        if (!len || at > size || len > size - at) {
+             snprintf(err, errsz, "file %u is outside the pack", i);
+             goto out;
+         }
+@@ -1295,7 +1359,7 @@
+         v = (v + len + 0x3FFFu) & ~0x3FFFull;
+         sum += len;
+     }
+-    g_image_src[src] = (O2nRomfsHandle){.session = f->s.session, .object = f->s.object_id};
++    g_image_src[src] = m.h;
+     *virt = v;
+     *bytes += sum;
+     n = (int)r;
+@@ -1304,7 +1368,9 @@
+     free(buf);
+     if (n < 0) {
+         free(words);
+-        fsFileClose(f);
++        if (m.f) {
++            fsFileClose(f);
++        }
+     }
+     return n;
+ }
+@@ -1344,14 +1410,15 @@
+         if (snprintf(path, sizeof(path), "%s/mods/%s.pack", dir, packs[i]) >= (int)sizeof(path)) {
+             continue;
+         }
+-        const int got = mod_open(path, 1u + i, &tabs, o2n_rd64(h), ov, n, &virt, &bytes, err,
++        const int got = mod_open(path, packs[i], 1u + i, &tabs, o2n_rd64(h), ov, n, &virt, &bytes, err,
+                                  sizeof(err));
+         if (got < 0) {
+             O2N_ERR("mods: %s is not used: %s", path, err);
+             continue;
+         }
+         n += (uint32_t)got;
+-        O2N_INFO("mods: %s: %u files of the game replaced", path, (uint32_t)got / 2u);
++        O2N_INFO("mods: %s: %u files of the game replaced%s", path, (uint32_t)got / 2u,
++                 g_image_src[1u + i].storage ? " (from this version's own files)" : "");
+     }
+     image_tabs_free(&tabs);
+     qsort(ov, n, sizeof(*ov), image_ovl_cmp);
+--- a/src/runtime/romfs_io.c
++++ b/src/runtime/romfs_io.c
+@@ -327,7 +327,8 @@
+     o2n_wr32(m, 4u | (1u << 24)); /* Request, one receive buffer */
+     /* Data words: 16 bytes of alignment slack, the domain header, the CMIF
+        header and 24 bytes of arguments. */
+-    o2n_wr32(m + 4, domain ? 18 : 14);
++    const uint32_t args = h->storage ? 16 : 24;
++    o2n_wr32(m + 4, (domain ? 12 : 8) + args / 4);
+     o2n_wr32(m + 8, (uint32_t)size);
+     o2n_wr32(m + 12, (uint32_t)addr);
+     o2n_wr32(m + 16, 1u | (uint32_t)(((addr >> 36) & 0x3FFFFF) << 2) |
+@@ -336,14 +337,19 @@
+     uint8_t *p = m + 32; /* the data words start at 20; 16-byte aligned */
+     if (domain) {
+         p[0] = 1;  /* SendMessage */
+-        p[2] = 40; /* CMIF header and arguments */
++        p[2] = (uint8_t)(16 + args); /* CMIF header and arguments */
+         o2n_wr32(p + 4, h->object);
+         p += 16;
+     }
+     o2n_wr32(p, MAGIC_SFCI);
+     o2n_wr32(p + 8, 0); /* Read */
+-    o2n_wr64(p + 24, off);
+-    o2n_wr64(p + 32, size);
++    if (h->storage) { /* IStorage Read: s64 offset, u64 size; all of it or an error */
++        o2n_wr64(p + 16, h->storage_base + off);
++        o2n_wr64(p + 24, size);
++    } else {
++        o2n_wr64(p + 24, off);
++        o2n_wr64(p + 32, size);
++    }
+     uint32_t rc = svcSendSyncRequest(h->session);
+     if (rc) {
+         return rc;
+@@ -355,7 +361,9 @@
+     if (r.result) {
+         return r.result;
+     }
+-    *got = r.payload && r.payload_size >= 8 ? o2n_rd64(r.payload) : 0;
++    *got = h->storage                             ? size
++           : r.payload && r.payload_size >= 8 ? o2n_rd64(r.payload)
++                                              : 0;
+     return 0;
+ }
+ 

@@ -31,6 +31,8 @@ std::string installed_cnmt() {
     return "";
 }
 bool has_data(int which) { const char* e = getenv("GONDOG_UNICO"); return e && atoi(e) >= which; }
+std::string data_root() { const char* e = getenv("GONDOG_UNICO_DIR"); return e && has_data(1) ? e : ""; }
+std::string extra_root() { const char* e = getenv("GONDOG_UNICO_EXTRA"); return e && has_data(2) ? e : ""; }
 Running running() { return getenv("GONDOG_RUNNING") ? Game : getenv("GONDOG_SELF") ? Self : No; }
 bool read(std::vector<core::File>& out, std::string&) {
     for (auto& n : list()) {

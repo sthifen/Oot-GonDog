@@ -219,6 +219,36 @@ bool has_data(int which) {
     return false;
 }
 
+// Un contenido adicional del NSP único, montado para leerlo.
+static bool mount(u64 id, const char* dev) {
+    Result rc = 0;
+    for (NcmStorageId s : {NcmStorageId_None, NcmStorageId_SdCard, NcmStorageId_BuiltInUser}) // como lo abre el juego (bundle.c)
+        if (R_SUCCEEDED(rc = romfsMountFromDataArchive(id, s, dev))) return true;
+    // Si así no se deja, por su contenido registrado, como se lee el ícono.
+    Ncm ncm;
+    Store st;
+    NcmContentMetaKey k;
+    NcmContentId c;
+    char path[FS_MAX_PATH] = {0};
+    FsFileSystem fs;
+    for (NcmStorageId s : {NcmStorageId_SdCard, NcmStorageId_BuiltInUser})
+        if (ncm.ok && st.open(s) && R_SUCCEEDED(ncmContentMetaDatabaseGetLatestContentMetaKey(&st.db, &k, id)) &&
+            R_SUCCEEDED(ncmContentMetaDatabaseGetContentIdByType(&st.db, &c, &k, NcmContentType_Data)) && R_SUCCEEDED(ncmContentStorageGetPath(&st.cs, path, sizeof(path), &c)) &&
+            R_SUCCEEDED(fsOpenFileSystemWithId(&fs, id, FsFileSystemType_ContentData, path, FsContentAttributes_All)) && fsdevMountDevice(dev, fs) >= 0) return true;
+    char t[64];
+    snprintf(t, sizeof(t), "%s: no se abre, %08X", dev, rc);
+    core::trace(t);
+    return false;
+}
+std::string data_root() {
+    static bool on = false;
+    return (on = on || mount(core::kTitleId + 0x1001, "zelda")) ? "zelda:" : "";
+}
+std::string extra_root() {
+    static bool on = false;
+    return (on = on || mount(core::kTitleId + 0x1002, "zeldax")) ? "zeldax:" : "";
+}
+
 Running running() {
     u64 pid = 0, id = 0, me = 0;
     bool yes = false;

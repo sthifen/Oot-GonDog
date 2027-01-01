@@ -58,6 +58,7 @@ const std::string kHecho = std::string(core::kData) + "/rapidos-avance.bin";
 const std::string kPropio = std::string(core::kData) + "/shaders-propios.pack";
 const std::string kVisto = std::string(core::kData) + "/rapidos-vistos.txt"; // qué faltaba la última vez que se miró
 const std::string kGuardado = std::string(core::kData) + "/shaders-de-gondog.pack"; // apartados mientras hay una versión vieja
+const std::string kMios = std::string(core::kData) + "/shaders-mios"; // la persona volvió a los suyos: no se tocan hasta que lo pida
 const std::string kSinPropio = std::string(core::kData) + "/shaders-propios.no"; // antes no había shaders.fix.pack
 
 constexpr const char* kListo = "/shaders.fix.pack.listo";
@@ -79,8 +80,10 @@ struct Receta {
     Bytes b;
     std::vector<std::pair<std::string, uint32_t>> files; // ruta y tamaño abierto
     const Fila* f = nullptr;
-    // En orden: los n1 que se usan al jugar; los demás del juego, hasta n; y al final los que solo hacen falta sin shaders.pack.
-    uint32_t n1 = 0, n = 0;
+    // En orden: los n1 que más se usan, con los que ya se juega bien; los que se usan a veces, hasta n2; los demás del juego,
+    // hasta n; y al final los que solo hacen falta sin shaders.pack.
+    uint32_t n1 = 0, n2 = 0, n = 0;
+    bool base = false; // está shaders.pack: el que falte se ve igual, solo pesa más
     std::vector<std::pair<const uint8_t*, uint32_t>> s{{nullptr, 0}};
     bool load(const std::string& game) {
         unsigned long long z = ZSTD_getFrameContentSize(kReceta, kRecetaSize);
@@ -99,8 +102,9 @@ struct Receta {
         }
         f = (const Fila*)p;
         struct stat st;
-        const bool base = !stat((game + "/shaders.pack").c_str(), &st) && st.st_size > (1 << 20);
+        base = !stat(((title::reading().empty() ? game : title::reading()) + "/shaders.pack").c_str(), &st) && st.st_size > (1 << 20);
         n1 = base ? h[3] : h[1]; // sin él, lo que falte no se dibuja: se hacen todos de una vez
+        n2 = base ? std::max(h[5], h[3]) : h[1];
         n = base ? h[4] : h[1];
         p += (size_t)h[1] * sizeof(Fila);
         const uint8_t* d = p + 4 * h[2];
@@ -514,7 +518,7 @@ bool igual(const Receta& r, const Fila& f, const Bytes& b) { // ¿este trozo del
 }
 // Compara uno por uno el shaders.fix.pack de ahora con la receta.
 // nuestros: lo que hay lo hizo la receta de una versión anterior de GonDog (o su comando de PC). No es de la persona: se actualiza.
-struct Mirada { uint32_t faltan = 0, distintos = 0, resto = 0, propios = 0; bool nuestros = false; std::unordered_set<uint64_t> bien; }; // resto: los que van después; propios: de los n1, cuántos están
+struct Mirada { uint32_t faltan = 0, distintos = 0, resto = 0, propios = 0, mueven = 0, mueven_no = 0; bool nuestros = false; std::unordered_set<uint64_t> bien; }; // resto: los que van después; propios: de los n1, cuántos están; mueven: de los n1, los que ponen cada cosa en su lugar y no son los de la receta; mueven_no: y no hay ninguno
 constexpr struct { uint64_t key, sha; } kAnteriores[] = {
 #include "anteriores.inc"
 };
@@ -551,19 +555,30 @@ Mirada mira(const Receta& r, const std::string& pack) {
     if (f) setvbuf(f, nullptr, _IOFBF, 1u << 20);
     Bytes b;
     size_t antes = 0;
+    for (const Fila* x = r.f; x < fin; x++) m.mueven += x->stage != 1;
+    m.mueven_no = m.mueven;
     for (auto& e : v) {
         auto i = q.find(e.key);
         if (i == q.end() || e.size > (8u << 20)) continue;
         b.resize(e.size);
         if (fseek(f, e.off, SEEK_SET) || fread(b.data(), 1, b.size(), f) != b.size()) continue;
-        if (igual(r, *i->second, b)) { m.bien.insert(e.key); m.propios += i->second < fin; }
-        else if (i->second < fin) { m.distintos++; antes += de_antes(e.key, b); }
+        const bool mueve = i->second < fin && i->second->stage != 1;
+        m.mueven_no -= mueve;
+        if (igual(r, *i->second, b)) { m.bien.insert(e.key); m.propios += i->second < fin; m.mueven -= mueve; }
+        else { m.distintos += i->second < fin; antes += de_antes(e.key, b); }
     }
     if (f) fclose(f);
     m.nuestros = antes * 10 >= std::size(kAnteriores) * 9;
     m.faltan = r.n1 - m.propios - m.distintos;
     m.resto = r.n - r.n1 - (m.bien.size() - m.propios);
     return m;
+}
+// Casi todos los que más se usan están, aunque sean de otra versión: con esos ya se juega. De ellos solo se exigen los que mueven cosas
+// (los de versiones viejas hacen temblar hojas, lianas y telas, y mezclados parpadean); los de color se ofrecen.
+bool probar() { return core::exists(std::string(core::kData) + "/probar-rapidos"); } // para probar el botón en una consola que ya los tiene: se crea a mano
+bool sirven(const Receta& r, uint32_t faltan, uint32_t distintos, uint32_t mueven_no) {
+    const uint32_t color = std::count_if(r.f, r.f + r.n1, [](const Fila& f) { return f.stage == 1; });
+    return r.base && faltan + distintos && (faltan - std::min(faltan, mueven_no)) < color / 4 && !probar();
 }
 // Un avance de antes de actualizar GonDog: se queda lo que la receta de ahora pide igual.
 void rescata(const Receta& r) {
@@ -593,8 +608,8 @@ void rescata(const Receta& r) {
     else unlink(tmp.c_str());
 }
 std::string anota_id(const Receta& r) { return receta_id() + kMotor + "/" + std::to_string(r.n1); } // con o sin shaders.pack no se pide lo mismo
-void anota(const Receta& r, const std::string& pack, uint32_t faltan, uint32_t distintos, uint32_t fallaron, bool nuestros, uint32_t resto) {
-    std::string t = anota_id(r) + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron) + (nuestros ? " 1 " : " 0 ") + std::to_string(resto);
+void anota(const Receta& r, const std::string& pack, uint32_t faltan, uint32_t distintos, uint32_t fallaron, bool nuestros, uint32_t resto, uint32_t mueven, uint32_t mueven_no) {
+    std::string t = anota_id(r) + " " + pack_id(pack) + " " + std::to_string(faltan) + " " + std::to_string(distintos) + " " + std::to_string(fallaron) + (nuestros ? " 1 " : " 0 ") + std::to_string(resto) + " " + std::to_string(mueven) + " " + std::to_string(mueven_no);
     core::write_file(kVisto, Bytes(t.begin(), t.end()));
 }
 bool copy(FILE* in, uint64_t off, uint32_t n, FILE* out, Bytes& b) {
@@ -664,6 +679,19 @@ bool assemble(const std::string& game, const std::unordered_map<uint64_t, Hecho>
     }
     return ok;
 }
+// Del avance queda solo esto: lo demás ya está en shaders.fix.pack.
+void deja(const std::unordered_map<uint64_t, Hecho>& m) {
+    const std::string tmp = kHecho + ".tmp";
+    FILE *a = m.empty() ? nullptr : fopen(kHecho.c_str(), "rb"), *o = a ? fopen(tmp.c_str(), "wb") : nullptr;
+    bool ok = o && fwrite(receta_id().data(), 1, 16, o) == 16;
+    Bytes b;
+    if (ok) for (auto& [k, h] : m) ok = ok && fwrite(&k, 1, 8, o) == 8 && fwrite(&h.size, 1, 4, o) == 4 && (!h.size || copy(a, h.off, h.size, o, b));
+    if (a) fclose(a);
+    if (o) ok = !fclose(o) && ok;
+    unlink(kHecho.c_str());
+    if (ok) cable::mueve(tmp.c_str(), kHecho.c_str());
+    else unlink(tmp.c_str());
+}
 uint64_t free_memory() {
 #ifdef __SWITCH__
     u64 t = 0, u = 0;
@@ -676,23 +704,48 @@ uint64_t free_memory() {
 }
 } // namespace
 
+// Los que trae por dentro un NSP único: el programa nuevo no los toma de ahí, pero sirven igual.
+static std::string dentro(const std::string& game) {
+    const std::string x = title::reading().empty() || game.empty() || core::exists(game + "/shaders.fix.pack") ? "" : title::extra_root();
+    return !x.empty() && size_of(x + "/shaders.fix.pack") > (16u << 20) ? x + "/shaders.fix.pack" : "";
+}
+uint64_t packed(const std::string& game) { const std::string d = dentro(game); return d.empty() ? 0 : size_of(d); }
+bool unpack(const std::string& game, std::atomic<uint64_t>& done, const std::atomic<bool>& stop) {
+    const std::string d = dentro(game), to = game + "/shaders.fix.pack", tmp = to + ".tmp";
+    if (d.empty()) return true;
+    FILE *a = fopen(d.c_str(), "rb"), *b = fopen(tmp.c_str(), "wb");
+    Bytes z(4u << 20);
+    bool ok = a && b;
+    uint64_t n = 0;
+    for (size_t k; ok && !stop && (k = fread(z.data(), 1, z.size(), a)); n += k, done += k) ok = fwrite(z.data(), 1, k, b) == k;
+    if (a) fclose(a);
+    if (b) ok = !fclose(b) && ok;
+    ok = ok && !stop && n == size_of(d) && !rename(tmp.c_str(), to.c_str());
+    if (!ok) unlink(tmp.c_str());
+    else if (!core::exists(kPropio) && !core::exists(kSinPropio)) { core::make_dirs(core::kData); core::write_file(kSinPropio, Bytes{'1'}); } // siguen en el NSP: no hace falta guardarlos aparte
+    return ok || stop;
+}
+
 Info check(const std::string& game) {
     Info i;
     if (game.empty()) { i.state = NoGame; return i; }
+    const std::string d = dentro(game);
+    i.inside = !d.empty();
     Receta r;
     if (!r.load(game)) return i;
-    const std::string fix = game + "/shaders.fix.pack", listo = game + kListo;
+    const std::string fix = i.inside ? d : game + "/shaders.fix.pack", listo = game + kListo;
     // Se apagó en medio del cambio.
-    if (core::exists(listo)) { unlink(fix.c_str()); cable::mueve(listo.c_str(), fix.c_str()); }
+    if (i.inside) {}
+    else if (core::exists(listo)) { unlink(fix.c_str()); cable::mueve(listo.c_str(), fix.c_str()); }
     else if (!core::exists(fix) && core::exists(kPropio)) cable::mueve(kPropio.c_str(), fix.c_str());
     i.own = core::exists(kPropio); // quien no tenía ninguno no tiene a cuáles volver: sería borrar horas de trabajo
     // Mirarlos es leer hasta 600 MB: se hace una vez y se anota mientras el archivo y la receta sean los mismos.
     core::Bytes b;
     char id[48] = "", pk[64] = "";
-    uint32_t falta = 0, dist = 0, mal = 0, nuestros = 0, resto = 0;
+    uint32_t falta = 0, dist = 0, mal = 0, nuestros = 0, resto = 0, mueven = 0, mueven_no = 0;
     bool sabido = core::read_file(kVisto, b);
     b.push_back(0);
-    sabido = sabido && sscanf((const char*)b.data(), "%47s %63s %u %u %u %u %u", id, pk, &falta, &dist, &mal, &nuestros, &resto) == 7 && anota_id(r) == id && pack_id(fix) == pk;
+    sabido = sabido && sscanf((const char*)b.data(), "%47s %63s %u %u %u %u %u %u %u", id, pk, &falta, &dist, &mal, &nuestros, &resto, &mueven, &mueven_no) == 9 && anota_id(r) == id && pack_id(fix) == pk;
     if (!sabido) {
         core::trace("comparar shaders");
         Mirada m = mira(r, fix);
@@ -700,25 +753,26 @@ Info check(const std::string& game) {
         dist = m.distintos;
         nuestros = m.nuestros;
         resto = m.resto;
+        mueven = m.mueven;
+        mueven_no = m.mueven_no;
         mal = 0;
         core::make_dirs(core::kData);
-        anota(r, fix, falta, dist, 0, nuestros, resto);
+        anota(r, fix, falta, dist, 0, nuestros, resto, mueven, mueven_no);
     }
     i.total = r.n1;
     i.need = falta + dist;
     i.failed = mal;
-    // Para probar el botón en una consola que ya los tiene: se crea este archivo a mano.
-    const bool probar = core::exists(std::string(core::kData) + "/probar-rapidos");
-    // Un juego completo de otros shaders (los de una prueba, o hechos por la persona) no se pisa.
-    if (i.need && !probar && !nuestros && falta < r.n1 / 10 && dist > r.n1 / 10) { i.state = Other; return i; }
+    if (i.need && core::exists(kMios)) { i.state = Other; return i; }
     i.rest = resto;
+    const bool solo = sirven(r, falta, dist, mueven_no);
+    if (solo) { i.total = i.need; i.rest += i.need - mueven; i.need = mueven; }
     if (!i.need && !i.rest) { i.state = Done; return i; }
     if (core::game_copy(game).state != core::GameCopy::Good) { i.state = i.need ? NoGame : Done; i.rest = 0; return i; }
     i.low = free_memory() < (1700u << 20);
     std::unordered_map<uint64_t, Hecho> m;
     uint64_t fin;
     uint32_t a = 0, z = 0; // ya hechos de cada parte
-    if (read_progress(m, fin)) for (uint32_t k = 0; k < r.n; k++) if (m.count(r.f[k].key)) (k < r.n1 ? a : z)++;
+    if (read_progress(m, fin)) for (uint32_t k = 0; k < r.n; k++) if (m.count(r.f[k].key)) (k < r.n1 && !(solo && r.f[k].stage == 1) ? a : z)++;
     i.state = !i.need ? Done : i.low ? LowMemory : a ? Halfway : Ready;
     i.need -= std::min(i.need, a);
     if (i.rest) i.rest -= std::min(i.rest - 1, z); // hechos todos pero sin armar: queda uno por contar
@@ -733,10 +787,13 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
     const std::string fix = game + "/shaders.fix.pack";
     core::make_dirs(core::kData);
     Mirada tiene = mira(r, fix);
-    if (core::exists(std::string(core::kData) + "/probar-rapidos")) tiene = {}; // hacerlos todos
+    const bool solo = !rest && sirven(r, tiene.faltan, tiene.distintos, tiene.mueven_no);
+    auto toca = [&](const Fila& f) { return !solo || f.stage != 1; };
+    if (probar()) tiene = {}; // hacerlos todos
+    unlink(kMios.c_str());
     const uint32_t hasta = rest ? r.n : r.n1;
     uint32_t pide = 0;
-    for (uint32_t i = 0; i < hasta; i++) pide += !tiene.bien.count(r.f[i].key);
+    for (uint32_t i = 0; i < hasta; i++) pide += toca(r.f[i]) && !tiene.bien.count(r.f[i].key);
     total = pide;
     const uint64_t cabe_mb = (pide * 34000ull >> 20) + (size_of(fix) >> 20) + 250; // el avance y el archivo final, antes de borrar el de ahora
     struct statvfs sv;
@@ -752,7 +809,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
     setvbuf(out, nullptr, _IOFBF, 1u << 20);
     if (!sigue) { hecho.clear(); fwrite(receta_id().data(), 1, 16, out); }
     uint32_t van = 0;
-    for (uint32_t i = 0; i < hasta; i++) van += hecho.count(r.f[i].key);
+    for (uint32_t i = 0; i < hasta; i++) van += toca(r.f[i]) && hecho.count(r.f[i].key);
     done = van;
     Juego j;
     Dict dic;
@@ -779,7 +836,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         for (uint32_t i = 0; i < hasta && !o.parar();) {
             uint16_t file = r.f[i].file;
             std::vector<const Fila*> fs;
-            for (const bool uno = i < r.n1; i < hasta && r.f[i].file == file && (i < r.n1) == uno; i++) if (falta(&r.f[i])) fs.push_back(&r.f[i]);
+            for (const bool uno = i < r.n1; i < hasta && r.f[i].file == file && (i < r.n1) == uno; i++) if (toca(r.f[i]) && falta(&r.f[i])) fs.push_back(&r.f[i]);
             if (fs.empty()) continue;
             if (file == 0xffff) {
                 for (auto f : fs) { auto p = std::make_unique<Pieza>(); p->f = f; if (!o.pon(std::move(p))) break; }
@@ -798,7 +855,7 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
 #else
     const int juntos = 1;
 #endif
-    if (std::any_of(r.f, r.f + hasta, [&](const Fila& f) { return grande(&f); }))
+    if (std::any_of(r.f, r.f + hasta, [&](const Fila& f) { return toca(f) && grande(&f); }))
         for (size_t mb : {2200, 2100, 2040, 2000, 1970, 1800, 1650}) if ((primero = motor_inicia(juntos, mb << 20))) { core::trace(("shaders grandes: " + std::to_string(mb) + " MB de " + std::to_string(free_memory() >> 20)).c_str()); break; }
     if (primero) {
         o.ultima = true;
@@ -825,12 +882,26 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
     bool ok = !fclose(out);
     if (o.fail) res.err = o.err;
     else if (!ok) res.err = tr_ui("No se pudo escribir en la SD.", "Could not write to the SD card.");
-    else if (stop && done < pide) res.rc = 1;
+    else if (stop && done < pide) {
+        res.rc = 1;
+        // Lo hecho hasta aquí ya se usa. Los que calculan posiciones van juntos con los de su archivo: dos pasadas del mismo
+        // dibujo con cuentas distintas parpadean. Los que falten por eso siguen en el avance.
+        hecho.clear();
+        read_progress(hecho, fin);
+        auto grupo = [&](uint32_t i) { return (i < r.n1 ? 0u : i < r.n2 ? 1u << 16 : 2u << 16) | r.f[i].file; };
+        std::unordered_set<uint32_t> cortado;
+        for (uint32_t i = 0; i < r.n; i++) if (!r.f[i].stage && !tiene.bien.count(r.f[i].key) && !hecho.count(r.f[i].key)) cortado.insert(grupo(i));
+        std::unordered_map<uint64_t, Hecho> van_ya, quedan;
+        for (uint32_t i = 0; i < r.n; i++) if (auto x = hecho.find(r.f[i].key); x != hecho.end()) (!x->second.size || (!r.f[i].stage && cortado.count(grupo(i))) ? quedan : van_ya).insert(*x);
+        std::string e;
+        if (r.base && !van_ya.empty() && assemble(game, van_ya, !tiene.nuestros && tiene.propios < r.n1 * 9ull / 10, res.made, e)) deja(quedan);
+        if (!e.empty()) core::trace(("pausa: " + e).c_str());
+    }
     else {
         hecho.clear();
         read_progress(hecho, fin);
         uint32_t made = 0;
-        for (uint32_t i = 0; i < hasta; i++) { auto x = hecho.find(r.f[i].key); made += x != hecho.end() && x->second.size; }
+        for (uint32_t i = 0; i < hasta; i++) if (toca(r.f[i])) { auto x = hecho.find(r.f[i].key); made += x != hecho.end() && x->second.size; }
         res.skipped = pide - std::min(pide, made);
         const bool ajenos = !tiene.nuestros && tiene.propios < r.n1 * 9ull / 10; // los que había no eran estos: se guardan
         // Si casi nada salió, algo está mal en esta copia: mejor no tocar lo que ya funciona.
@@ -838,7 +909,8 @@ Result run(const std::string& game, std::atomic<uint64_t>& done, std::atomic<uin
         else if (assemble(game, hecho, ajenos, res.made, res.err)) {
             res.rc = 0;
             unlink(kHecho.c_str());
-            anota(r, fix, 0, 0, res.skipped, true, rest ? 0 : tiene.resto); // los que no salieron no se vuelven a pedir hasta que cambie la receta
+            if (solo) anota(r, fix, tiene.faltan - tiene.mueven_no, tiene.distintos - (tiene.mueven - tiene.mueven_no), res.skipped, tiene.nuestros, tiene.resto, 0, 0);
+            else anota(r, fix, 0, 0, res.skipped, true, rest ? 0 : tiene.resto, 0, 0); // los que no salieron no se vuelven a pedir hasta que cambie la receta
         }
     }
 #ifdef __SWITCH__
@@ -890,6 +962,7 @@ bool undo(const std::string& game, std::string& err) {
     if (core::exists(kPropio)) {
         unlink(fix.c_str());
         if (cable::mueve(kPropio.c_str(), fix.c_str())) { err = tr_ui("No se pudieron poner los de antes.", "Could not restore your previous shaders."); return false; }
+        core::write_file(kMios, Bytes{'1'});
         return true;
     }
     if (!core::exists(kSinPropio)) { err = tr_ui("No hay shaders guardados.", "There are no saved shaders."); return false; }

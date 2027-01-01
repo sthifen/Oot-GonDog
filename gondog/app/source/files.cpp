@@ -76,8 +76,10 @@ std::string refuse(const std::string& path, const uint8_t* b, size_t n) {
     return "";
 }
 
+static const std::string kPlaces[] = {kUp + "romfs", "base/romfs", "romfs"}; // donde el juego busca sus archivos
 std::vector<Piece> check(const std::string& game) {
     std::vector<Piece> v;
+    if (!title::reading().empty()) return v; // está todo en el NSP instalado
     const std::string dir = home(game) + "/";
     auto add = [&](const std::string& path, uint64_t want = 0) {
         Piece p{path, Missing, ""};
@@ -91,15 +93,19 @@ std::vector<Piece> check(const std::string& game) {
         v.push_back(p);
     };
     // La copia que arrancaría puede estar en otra carpeta válida: si sirve, no se pide nada.
-    const bool good = core::game_copy(game).state == core::GameCopy::Good;
+    const core::GameCopy copy = core::game_copy(game);
+    const bool good = copy.state == core::GameCopy::Good;
+    auto rel = [&](const std::string& p, const std::string& si_no) { return p.compare(0, dir.size(), dir) ? si_no : p.substr(dir.size()); };
+    const std::string exe = good ? rel(copy.exefs, kUp + "exefs/") : kUp + "exefs/";
     for (const char* n : {"main", "main.npdm", "rtld", "sdk", "subsdk0"}) {
-        add(kUp + "exefs/" + n);
+        add(exe + n);
         if (good && v.back().name() == "main" && v.back().why.find("incompleto") == std::string::npos) v.back() = {v.back().path, Ok, ""};
     }
-    if (!diet::open_image(game) && (core::exists(dir + kUp + "romfs/Pack/ZsDic.pack.zs") || core::exists(dir + "romfs/Pack/ZsDic.pack.zs"))) {
-        // el juego en archivos sueltos: también arranca
+    const std::string here = diet::image_dir(game);
+    if (here.empty() && std::any_of(std::begin(kPlaces), std::end(kPlaces), [&](const std::string& p) { return core::exists(dir + p + "/Pack/ZsDic.pack.zs") || core::exists(dir + p + ".o2n-pack/index"); })) {
+        // el juego en archivos sueltos, o en un paquete: también arranca
     } else {
-        const std::string img = kUp + "romfs.o2n-image/";
+        const std::string img = rel(here.empty() ? "" : here + "/", kUp + "romfs.o2n-image/");
         // Cuánto debe medir en total: donde termina el último archivo del juego.
         uint64_t h[10] = {0}, need = 0, least = 0; // least: hasta donde llega la lista de archivos, si no se pudo leer entera
         if (head(dir + img + "0", 0, h, sizeof(h)) && h[0] == 0x50 && h[8] < (64u << 20)) {
@@ -107,7 +113,7 @@ std::vector<Piece> check(const std::string& game) {
             least = h[7] + h[8];
             uint64_t at = h[7];
             size_t got = 0;
-            for (int i = 0; i < 8 && got < t.size(); i++) {
+            for (int i = 0; i < 64 && got < t.size(); i++) {
                 const uint64_t z = size_of(dir + img + std::to_string(i));
                 if (!z) break;
                 if (at < z) {
@@ -129,7 +135,12 @@ std::vector<Piece> check(const std::string& game) {
         }
         const uint64_t before = 4 * kPart;
         const int n = need ? (int)((need + kPart - 1) / kPart) : 5;
-        for (int i = 0; i < n; i++) add(img + std::to_string(i), i + 1 < n ? kPart : need ? need - (uint64_t)(n - 1) * kPart : least > before ? least - before : 1);
+        // Partida de otra manera, pero entera: el juego la lee igual.
+        uint64_t sum = 0;
+        int k = 0;
+        for (uint64_t z; k < 64 && (z = size_of(dir + img + std::to_string(k))); k++) sum += z;
+        if (need && sum >= need) for (int i = 0; i < k; i++) add(img + std::to_string(i));
+        else for (int i = 0; i < n; i++) add(img + std::to_string(i), i + 1 < n ? kPart : need ? need - (uint64_t)(n - 1) * kPart : least > before ? least - before : 1);
     }
     add("shaders.pack", 1u << 20);
     v.back().extra = true; // la receta de rapidos.bin tiene todos los del juego

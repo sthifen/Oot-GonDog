@@ -5,8 +5,11 @@
 #include <unistd.h>
 #include <zstd.h>
 
+#include <fcntl.h>
+
 #include <algorithm>
 #include <map>
+#include <mutex>
 
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +38,7 @@ bool is_dir(const std::string& p) {
     return !stat(p.c_str(), &st) && S_ISDIR(st.st_mode);
 }
 // La misma carpeta que elige el NSP: la actualización más alta, luego base, luego el juego.
+} // namespace
 std::string image_dir(const std::string& game) {
     std::string best;
     uint64_t ver = 0;
@@ -52,6 +56,7 @@ std::string image_dir(const std::string& game) {
     if (best.empty() && has(game + "/romfs")) best = game + "/romfs";
     return !best.empty() && is_dir(best + ".o2n-image") ? best + ".o2n-image" : "";
 }
+namespace {
 uint32_t texture_size(const std::string& game) {
     core::Bytes b;
     if (!core::read_file(game + "/settings.ini", b)) return 0;
@@ -85,7 +90,18 @@ struct Image {
     int n = 0;
     O2nDietIo io = {this, 0, rd, wr, fl};
 
+    int fd = -1; // la que viene en el NSP instalado: un solo archivo, y de leer
+    std::mutex mu;
+    static constexpr const char* kTitle = "/romfs.img";
+
     explicit Image(const std::string& dir, bool only_read = false) {
+        const size_t t = strlen(kTitle);
+        struct stat ts;
+        if (dir.size() > t && !dir.compare(dir.size() - t, t, kTitle)) {
+            if (stat(dir.c_str(), &ts) || (fd = open(dir.c_str(), O_RDONLY | O_BINARY)) < 0) return;
+            size[n++] = io.size = ts.st_size;
+            return;
+        }
 #ifdef __SWITCH__
         FsFileSystem* sd = fsdevGetDeviceFileSystem("sdmc");
         while (sd && n < 64) {
@@ -107,6 +123,7 @@ struct Image {
         }
     }
     ~Image() {
+        if (fd >= 0) { close(fd); return; }
         while (n--)
 #ifdef __SWITCH__
             fsFileClose(&f[n]);
@@ -115,6 +132,17 @@ struct Image {
 #endif
     }
     int move(uint64_t off, uint8_t* b, size_t len, bool write) {
+        if (fd >= 0) {
+            std::lock_guard<std::mutex> l(mu);
+            if (write || off > size[0] || len > size[0] - off || lseek(fd, (off_t)off, SEEK_SET) != (off_t)off) return 1;
+            while (len) {
+                const ssize_t m = read(fd, b, std::min<size_t>(len, 4u << 20));
+                if (m <= 0) return 1;
+                b += m;
+                len -= m;
+            }
+            return 0;
+        }
         for (int k = 0; k < n && len; k++) {
             if (off >= size[k]) { off -= size[k]; continue; }
             size_t m = len < size[k] - off ? len : (size_t)(size[k] - off);
@@ -276,8 +304,16 @@ bool progress(void* c, uint64_t d, uint64_t t) {
 }
 } // namespace
 
+static std::string where(const std::string& game) {
+    const std::string t = title::reading();
+    return t.empty() ? image_dir(game) : t + Image::kTitle;
+}
+bool on_card(const std::string& game) {
+    const std::string dir = game.empty() ? "" : image_dir(game);
+    return !dir.empty() && open_parts(dir);
+}
 void* image_open(const std::string& game) {
-    std::string dir = image_dir(game);
+    std::string dir = where(game);
     if (dir.empty()) return nullptr;
     Image* i = new Image(dir, true);
     if (i->n) return i;
@@ -301,7 +337,7 @@ std::shared_ptr<Opened> open_parts(const std::string& dir) {
     return o->img.n ? o : nullptr;
 }
 std::shared_ptr<Opened> open_image(const std::string& game) {
-    std::string dir = image_dir(game);
+    std::string dir = where(game);
     return dir.empty() ? nullptr : open_parts(dir);
 }
 uint32_t limit(const std::string& game) { return texture_size(game); }
@@ -333,6 +369,7 @@ static std::string diet_error(const char* e) {
 }
 State check(const std::string& game) {
     g_found = false;
+    if (!title::reading().empty()) return InTitle;
     if (game.empty()) return Unknown;
     if (o2n_diet_pending(game.c_str())) return Halfway;
     std::string dir = image_dir(game);

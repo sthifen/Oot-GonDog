@@ -32,6 +32,8 @@ bool has_data(int which) { // un solo NSP con todo adentro
     if (cable::modo() != cable::Switch) return false;
     return cable::instalado().size > (which > 1 ? 20ull << 30 : 1ull << 30);
 }
+std::string data_root() { return ""; } // por DBI no se ve lo de adentro
+std::string extra_root() { return ""; }
 Running running() { return No; }
 bool read(std::vector<core::File>& out, std::string& err) {
     std::vector<uint8_t> n;

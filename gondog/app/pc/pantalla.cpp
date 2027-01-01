@@ -8,7 +8,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <chrono>
+#include <deque>
 #include <mutex>
+#include <set>
 #include <thread>
 
 #include "archive.h"
@@ -273,6 +276,45 @@ std::string junta_arboles(const std::string& dir, std::string& zip) {
     ok = archive_write_close(a) == ARCHIVE_OK && ok;
     archive_write_free(a);
     return ok ? "" : tr_ui("No se pudieron leer los árboles.", "Could not read the trees.");
+}
+
+// Por niveles y con tope: unos segundos como mucho. Dentro de un romfs no se entra, tiene 186 mil archivos.
+std::string busca_arboles(const std::atomic<bool>& para) {
+#ifdef _WIN32
+    const char* h = getenv("USERPROFILE");
+#else
+    const char* h = getenv("HOME");
+#endif
+    std::deque<std::pair<std::string, int>> q;
+    if (h) for (const char* s : {"/Downloads", "/Descargas", "/Desktop", "/Escritorio", "/Documents", "/Documentos", ""}) q.push_back({std::string(h) + s, 0});
+    const auto fin = std::chrono::steady_clock::now() + std::chrono::seconds(12);
+    std::set<std::string> ya;
+    while (!q.empty() && !para && std::chrono::steady_clock::now() < fin) {
+        auto [d, hondo] = q.front();
+        q.pop_front();
+        struct stat s;
+        if (!ya.insert(d).second) continue;
+        if (!stat((d + "/Model").c_str(), &s)) {
+            size_t n = 0;
+            for (size_t i = 0; i < mods::kTreesCount; i++) n += !stat((d + "/Model/" + mods::kTrees[i].file).c_str(), &s) && (uint64_t)s.st_size == mods::kTrees[i].size;
+            if (n == mods::kTreesCount) return d;
+            if (n || !stat((d + "/Tex").c_str(), &s)) continue;
+        }
+        DIR* o = hondo > 7 ? nullptr : opendir(d.c_str());
+        if (!o) continue;
+        int van = 0;
+        while (dirent* e = readdir(o)) {
+            if (e->d_name[0] == '.' || ++van > 4000) continue;
+#ifdef _DIRENT_HAVE_D_TYPE
+            if (e->d_type != DT_DIR) continue;
+#else
+            if (stat((d + "/" + e->d_name).c_str(), &s) || !S_ISDIR(s.st_mode)) continue;
+#endif
+            q.push_back({d + "/" + e->d_name, hondo + 1});
+        }
+        closedir(o);
+    }
+    return "";
 }
 
 bool misma_imagen(const std::string& juego, const std::string& dir, std::string& partes, std::string& err) {

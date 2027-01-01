@@ -638,6 +638,49 @@ const Tree kTrees[] = {
 };
 const size_t kTreesCount = std::size(kTrees);
 
+static std::vector<std::string> inside() {
+    std::vector<std::string> v;
+    const std::string x = title::reading().empty() ? "" : title::extra_root();
+    if (!x.empty()) for (auto& n : all_packs()) if (n != "malon" && core::exists(x + "/mod." + n + ".pack")) v.push_back(n);
+    return v;
+}
+
+static std::vector<std::string> names_in(const std::string& dir) {
+    std::vector<std::string> v;
+    if (DIR* d = opendir(dir.c_str())) {
+        while (dirent* e = readdir(d)) if (e->d_name[0] != '.') v.push_back(e->d_name);
+        closedir(d);
+    }
+    return v;
+}
+static bool trees_in(const std::string& romfs) {
+    struct stat s;
+    for (auto& t : kTrees) if (stat((romfs + "/Model/" + t.file).c_str(), &s) || (uint64_t)s.st_size != t.size) return false;
+    return true;
+}
+static bool trees_in(const Done& p) {
+    std::map<std::string, uint64_t> z;
+    for (auto& e : p.e) z[e.name] = e.len;
+    return std::all_of(std::begin(kTrees), std::end(kTrees), [&](const Tree& t) { auto i = z.find(std::string("Model/") + t.file); return i != z.end() && i->second == t.size; });
+}
+// ¿Ya los tiene? Un paquete de mods o un romfs suelto, en cualquier carpeta de juego de Ounce2NX, o dentro del NSP instalado.
+static std::string trees_near(const std::string& game) {
+    std::vector<std::string> packs, dirs;
+    if (title::has_data(2)) if (const std::string x = title::extra_root(); !x.empty()) packs = {x + "/mod.arboles.pack", x + "/mod.suelo-5.pack"};
+    const std::string root = std::string(core::kGames).substr(0, std::string(core::kGames).rfind('/'));
+    for (auto& a : names_in(root)) for (auto& b : names_in(root + "/" + a)) {
+        const std::string g = root + "/" + a + "/" + b;
+        if (g != game) for (auto& n : names_in(g + "/mods")) if (ends(n, ".pack")) packs.push_back(g + "/mods/" + n);
+        for (auto& n : names_in(g + "/updates")) dirs.push_back(g + "/updates/" + n + "/romfs");
+        dirs.push_back(g + "/base/romfs");
+        dirs.push_back(g + "/romfs");
+    }
+    for (auto& p : packs) { Done d; if (core::exists(p) && d.load(p) && trees_in(d)) return p; }
+    for (auto& d : dirs) if (trees_in(d)) return d;
+    return "";
+}
+static std::atomic<bool> trees_failed{false}; // ya se intentó y no salió: no insistir hasta abrir otra vez
+
 unsigned have(const std::string& game) {
     unsigned h = 0;
     auto is = [&](const std::string& n) { return core::exists(pack_path(game, n)); };
@@ -765,6 +808,7 @@ Info check(const std::string& game, diet::State d) {
     static const char kZone[] = "\nzone = "; // las zonas de Aventura: nacieron con la 202
     r.shaders = r.version && std::search(b.begin(), b.end(), kZone, kZone + sizeof(kZone) - 1) != b.end();
     r.have = have(game);
+    r.inside = inside().size() == all_packs().size() - 1;
     r.keys = keyed(game);
     r.originals = d == diet::Ready && !core::exists(game + "/texture-diet.list");
     r.listed = ini(b, r.have, extras(game)) == b;
@@ -773,6 +817,7 @@ Info check(const std::string& game, diet::State d) {
     if ((r.have || !mine.empty() || !trees) && r.image) try {
             Game g(diet::open_image(game));
             if (!trees) for (auto& t : kTrees) { auto i = g.f.find(std::string("Model/") + t.file); r.trees = r.trees || (i != g.f.end() && i->second.size < t.size); }
+            r.trees_here = r.trees && !trees_failed && !trees_near(game).empty();
             Bytes t = g.packed(g.table);
             for (auto& n : packs_of(game)) {
                 Done p;
@@ -816,6 +861,32 @@ Result run(const std::string& game, diet::State d, std::atomic<uint64_t>& done, 
             std::string f = pack_path(game, n);
             if (core::exists(f) && !p.load(f) && (n == "malon" || in.originals)) unlink(f.c_str());
         }
+        // Los que trae el NSP de una versión anterior: el programa nuevo no los toma de ahí. Van antes que Malon: seal() junta después las tablas.
+        uint64_t size = 0;
+        std::vector<std::string> bring;
+        for (auto& n : inside()) {
+            Done p;
+            uint64_t z = 0;
+            if (!core::exists(pack_path(game, n)) && p.load(title::extra_root() + "/mod." + n + ".pack", &z)) { bring.push_back(n); size += z; }
+        }
+        if (size && free_space(game) < size + need)
+            fail(tr_ui("Hacen falta ", "You need ") + std::to_string((size + need) >> 20) + tr_ui(" MB libres en la SD.", " MB of free space on the SD card."));
+        total = size;
+        for (auto& n : bring) {
+            const std::string to = pack_path(game, n), tmp = to + ".tmp";
+            std::unique_ptr<FILE, int (*)(FILE*)> a(fopen((title::extra_root() + "/mod." + n + ".pack").c_str(), "rb"), fclose), b(fopen(tmp.c_str(), "wb"), fclose);
+            Bytes z(4u << 20);
+            bool ok = a && b;
+            for (size_t k; ok && (k = fread(z.data(), 1, z.size(), a.get()));) {
+                ok = fwrite(z.data(), 1, k, b.get()) == k;
+                done += k;
+                if (stop) { b.reset(); unlink(tmp.c_str()); throw Stopped(); }
+            }
+            ok = ok && !ferror(a.get()) && !fclose(b.release());
+            Done p;
+            if (!ok || !p.load(tmp) || rename(tmp.c_str(), to.c_str())) { b.reset(); unlink(tmp.c_str()); fail(tr_ui("No se pudo escribir en la SD. ¿Está llena?", "Could not write to the SD card. Check how much space is available.")); }
+        }
+        done = total = 0;
         unsigned h = have(game);
         if (!(h & Malon)) j.malon();
         if (in.originals && (h & (Hd | Floor)) != (Hd | Floor)) {
@@ -1359,4 +1430,42 @@ std::string use(const std::string& game, const std::string& id, bool on) {
     return core::update_ini(game) && choose(game, "ext", "si") ? "" : unsaved;
 }
 #endif
+
+Added add_trees(const std::string& game, const std::string& name, const std::atomic<bool>& stop, const std::string& dir) {
+    Added r;
+    const std::string from = dir.empty() ? trees_near(game) : dir, zip = std::string(core::kData) + "/arboles.zip";
+    Done p;
+    const bool pack = ends(from, ".pack");
+    core::make_dirs(core::kData);
+    std::unique_ptr<FILE, int (*)(FILE*)> f(pack && p.load(from) ? fopen(from.c_str(), "rb") : nullptr, [](FILE* x) { return x ? fclose(x) : 0; });
+    archive* a = archive_write_new();
+    archive_write_set_format_zip(a);
+    archive_write_zip_set_compression_store(a);
+    bool ok = !from.empty() && archive_write_open_filename(a, zip.c_str()) == ARCHIVE_OK;
+    for (auto& t : kTrees) {
+        if (!ok) break;
+        Bytes b;
+        if (pack) {
+            for (auto& e : p.e) if (e.name == std::string("Model/") + t.file) { b.resize(e.len); ok = f && !fseeko(f.get(), e.at, SEEK_SET) && fread(b.data(), 1, b.size(), f.get()) == b.size(); }
+        } else ok = core::read_file(from + "/Model/" + t.file, b);
+        ok = ok && b.size() == t.size;
+        if (!ok) break;
+        archive_entry* e = archive_entry_new();
+        archive_entry_set_pathname(e, (std::string("romfs/Model/") + t.file).c_str());
+        archive_entry_set_size(e, b.size());
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0644);
+        ok = archive_write_header(a, e) == ARCHIVE_OK && archive_write_data(a, b.data(), b.size()) == (la_ssize_t)b.size();
+        archive_entry_free(e);
+    }
+    ok = archive_write_close(a) == ARCHIVE_OK && ok;
+    archive_write_free(a);
+    std::atomic<uint64_t> n{0};
+    if (ok) r = add(game, zip, name, n, stop, Kind::Extra, kTreesPage);
+    else r.err = tr_ui("No se pudieron leer los árboles.", "Could not read the trees.");
+    unlink(zip.c_str());
+    if (!r.err.empty() && !stop) trees_failed = true;
+    core::trace(("arboles: " + from + (r.err.empty() ? "" : " " + r.err)).c_str());
+    return r;
+}
 } // namespace mods

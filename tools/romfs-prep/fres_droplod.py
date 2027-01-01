@@ -21,6 +21,9 @@ import sys
 ALIGN = 0x100   # GPU data inside the pool (what the files use)
 FALIGN = 0x1000  # the pool's end (file alignment 2^12)
 IDX_SIZE = {0: 1, 1: 2, 2: 4}
+# Indices. The last level of the pines, hedges and small trees is 1 to 4 triangles: in the game a
+# flat picture takes their place before that level shows, so made the nearest one they vanish.
+NEAR_NOTHING = 12
 
 
 def al(x, a):
@@ -150,6 +153,11 @@ def drop(data, K=1):
                 continue
             if any(subs[kk] > subs[j] for j in range(kk)):
                 why = "level 1 has more submeshes"
+                continue
+            n = [U32(ma + j * 0x38 + 0x2C) for j in range(kk + 1)]
+            if n[kk] <= NEAR_NOTHING and max(n) >= 5 * NEAR_NOTHING and n[kk] * 10 < max(n):
+                why = "the level is almost nothing"
+                st["kept"] = st.get("kept", 0) + 1
                 continue
             break
         else:
