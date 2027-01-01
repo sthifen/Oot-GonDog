@@ -72,7 +72,11 @@ struct Carpeta : Consola {
         return true;
     }
     bool lee_inst(const std::string& p, uint64_t off, void* b, size_t n, uint64_t) override { return trozo(p, off, b, n); }
-    bool instala(const std::string& nsp, const Va& va) override { return viva() && copia(nsp, r + "/instalado.nsp", va); }
+    bool instala(const std::string& nsp, const Va& va) override {
+        const bool ok = viva() && copia(nsp, r + "/instalado.nsp", va);
+        if (ok && getenv("GONDOG_CIERRA")) fclose(fopen((r + "/sin-cable").c_str(), "w")); // como DBI abierto con el icono de Zelda
+        return ok;
+    }
 };
 } // namespace
 std::unique_ptr<Consola> en_carpeta(const std::string& raiz, double mb) { return std::make_unique<Carpeta>(raiz, mb); }

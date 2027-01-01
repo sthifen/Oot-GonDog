@@ -384,7 +384,7 @@ struct Conecta : Screen {
             y += std::max(34.f, rd::text_wrap(s, X1 + 88, y + 2, 21, T.text, W1 - 130, 29)) + 24;
         };
         paso(tr_ui("Conecta la Switch a esta PC con un cable USB que pase datos.", "Connect your Switch to this computer with a USB data cable."));
-        paso(tr_ui("En la Switch, cierra Zelda y abre DBI.", "On your Switch, close Zelda and open DBI."));
+        paso(tr_ui("En la Switch, cierra Zelda y abre DBI, pero no con el icono de Zelda.", "On your Switch, close Zelda and open DBI, but not from Zelda’s icon."));
         paso(tr_ui("Elige «Run MTP responder» y déjalo abierto hasta terminar.", "Choose “Run MTP responder” and leave it open until you finish."));
         if (app::time() - desde > 20) {
 #ifdef _WIN32

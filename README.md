@@ -97,7 +97,7 @@ Un botón deja el juego listo. Todo sale de tu copia, en la propia consola.
 La misma app, para Windows y Linux. Hace el trabajo con tu computadora y lo pasa a la Switch por el cable USB. No hay que instalarla.
 
 1. Baja de la [última versión](../../releases/latest) `GonDog-Windows.exe` (Windows 10 u 11) o `GonDog-Linux-x86_64.AppImage`. En Linux, márcalo como ejecutable.
-2. En la Switch, con Zelda cerrado, abre **DBI** y elige **Run MTP responder**. Conecta el cable.
+2. En la Switch, con Zelda cerrado, abre **DBI** y elige **Run MTP responder**. Conecta el cable. No abras DBI con el icono de Zelda: al instalar se cerraría.
 3. Abre GonDog en la PC: la encuentra sola. Entra a **Preparar** y pulsa **Preparar todo**.
 
 - **Sin cable:** mete la tarjeta SD en la PC y elígela al abrir.

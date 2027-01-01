@@ -599,13 +599,26 @@ bool pasa(const Di& di, const std::atomic<bool>& para, std::string& err) {
     auto instala = [&] {
         puesto = true;
         di(tr_ui("Instalando Zelda en la Switch…", "Installing Zelda on your Switch…"));
-        if (!insiste([&] { return C->instala(kNsp, va); })) { if (para || !C->viva()) { err = para ? "" : corte; return false; } err = tr_ui("No se pudo instalar. Mira si DBI muestra un aviso en la consola.", "The installation failed. Check whether DBI shows a message on the console."); return false; }
+        const char* const de_siempre = suelto;
+        suelto = tr_ui("DBI se cerró al instalar: pasa si lo abriste con el icono de Zelda. Ábrelo otra vez y sigue solo.", "DBI closed during the install: that happens if you opened it from Zelda’s icon. Open it again and it continues.");
+        bool otra = false;
+        if (!insiste([&] {
+                if (otra) { // ¿alcanzó a quedar?
+                    mira_instalado();
+                    if (inst_.sabe && inst_.cnmt == instalar_cnmt && inst_.size == est(kNsp).size) return true;
+                }
+                otra = true;
+                if (!C->instala(kNsp, va)) return false;
+                for (int i = 0; i < 20; i++) { // se lee de vuelta: es la que quedó
+                    mira_instalado();
+                    if (!inst_.sabe || inst_.cnmt == instalar_cnmt) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                }
+                if (!inst_.sabe) std::this_thread::sleep_for(std::chrono::seconds(2));
+                return C->viva(); // si se soltó justo al final no se sabe cómo quedó
+            })) { if (para || !C->viva()) { err = para ? "" : corte; return false; } err = tr_ui("No se pudo instalar. Mira si DBI muestra un aviso en la consola.", "The installation failed. Check whether DBI shows a message on the console."); return false; }
+        suelto = de_siempre;
         van += est(kNsp).size;
-        for (int i = 0; i < 20; i++) { // se lee de vuelta: es la que quedó
-            mira_instalado();
-            if (!inst_.sabe || inst_.cnmt == instalar_cnmt) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        }
         if (inst_.sabe && inst_.cnmt != instalar_cnmt) { err = tr_ui("DBI no terminó de instalar Zelda. Mira la consola y vuelve a intentarlo.", "DBI did not finish installing Zelda. Check the console and try again."); return false; }
         if (!inst_.sabe) inst_ = {true, instalar_cnmt, est(kNsp).size};
         instalar_cnmt.clear();
