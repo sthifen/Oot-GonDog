@@ -16,6 +16,19 @@
 namespace rd {
 namespace {
 constexpr int W = plat::W, H = plat::H;
+#ifdef GD_PC
+#define P plat::vista.p
+void view() { glViewport(plat::vista.x, plat::vista.y, plat::vista.w, plat::vista.h); }
+void cut(const SDL_Rect& r) {
+    const float y = H - (r.y + r.h);
+    const int x0 = (int)floorf(r.x * P), y0 = (int)floorf(y * P);
+    glScissor(plat::vista.x + x0, plat::vista.y + y0, std::max(0, (int)ceilf((r.x + r.w) * P) - x0), std::max(0, (int)ceilf((y + r.h) * P) - y0));
+}
+#else
+constexpr float P = 1;
+void view() { glViewport(0, 0, W, H); }
+void cut(const SDL_Rect& r) { glScissor(r.x, H - (r.y + r.h), std::max(0, r.w), std::max(0, r.h)); }
+#endif
 
 const char* kVS = R"(#version 330 core
 layout(location=0) in vec2 aPos;
@@ -192,7 +205,7 @@ TTF_Font* font(int size, int face) {
     if (face < System) n = own[face].size();
     TTF_Font* f = n ? TTF_OpenFontRW(SDL_RWFromConstMem(data, (int)n), 1, face < System ? (int)lroundf(size * 1.13f) : size) : nullptr;
     if (f && face == SystemBold) TTF_SetFontStyle(f, TTF_STYLE_BOLD);
-    if (f) TTF_SetFontHinting(f, size >= 28 ? TTF_HINTING_NONE : TTF_HINTING_LIGHT);
+    if (f) TTF_SetFontHinting(f, size >= 28 || P > 1 ? TTF_HINTING_NONE : TTF_HINTING_LIGHT);
     return g_fonts[k] = f;
 }
 bool covers(TTF_Font* f, const std::string& s) {
@@ -347,8 +360,16 @@ void shutdown() {
 
 void begin_frame() {
     g_frame++;
+#ifdef GD_PC
+    static float was = 1;
+    if (was != P) { // cambió el tamaño de la ventana: las letras se hacen otra vez
+        was = P;
+        for (auto& e : g_text) destroy(e.second.tex);
+        g_text.clear();
+    }
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, W, H);
+    view();
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glUseProgram(g_prog);
@@ -395,7 +416,7 @@ void backdrop_end(float strength) {
     }
     glEnable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, W, H);
+    view();
     // Se copia la escena nítida a la pantalla.
     Tex sc{g_scene.tex, W, H};
     push(0, 0);
@@ -491,7 +512,7 @@ static TextEntry& text_entry(const std::string& s, int size, bool bold) {
         return it->second;
     }
     TextEntry e{{}, 0, 0, g_frame};
-    TTF_Font* f = font(size, !bold ? Body : size >= 24 && s.find_first_of("0123456789/") == std::string::npos ? Title : Strong);
+    TTF_Font* f = font(size, !bold ? Body : size >= 24 * P && s.find_first_of("0123456789/") == std::string::npos ? Title : Strong);
     if (!covers(f, s)) f = font(size, bold ? SystemBold : System);
     if (f) {
         e.dy = (int)lroundf(size * 1.069f) - TTF_FontAscent(f);
@@ -522,7 +543,7 @@ static TextEntry& text_entry(const std::string& s, int size, bool bold) {
 // El texto se rasteriza al tamaño real en pantalla (nítido aunque haya escala).
 float text_w(const std::string& s, float size, bool bold) {
     if (s.empty()) return 0;
-    float sc = xf().s;
+    float sc = xf().s * P;
     return text_entry(s, std::max(1, (int)lroundf(size * sc)), bold).w / sc;
 }
 
@@ -540,13 +561,13 @@ static std::string ellipsize(const std::string& s, float size, float max_w, bool
 float text(const std::string& s0, float x, float y, float size, Color c, Align al, float max_w, bool bold) {
     if (s0.empty()) return 0;
     std::string s = ellipsize(s0, size, max_w, bold);
-    float sc = xf().s;
+    float sc = xf().s * P;
     TextEntry& e = text_entry(s, std::max(1, (int)lroundf(size * sc)), bold);
     if (!e.tex.id) return 0;
     float lw = e.w / sc;
     float dx = al == Left ? x : al == Center ? x - lw / 2.0f : x - lw;
-    float X = dx * sc + xf().tx, Y = y * sc + xf().ty + e.dy, Wd = e.w, Hd = e.h;
-    X = roundf(X); Y = roundf(Y);
+    float X = dx * sc + xf().tx * P, Y = y * sc + xf().ty * P + e.dy, Wd = e.w / P, Hd = e.h / P;
+    X = roundf(X) / P; Y = roundf(Y) / P;
     set_common(6, X, Y, Wd, Hd, 0, c, c, 1);
     glUniform4f(u.uv, 0, 0, 1, 1);
     glActiveTexture(GL_TEXTURE0);
@@ -602,7 +623,7 @@ void clip_push(float x, float y, float w, float h) {
     }
     g_clip.push_back(r);
     glEnable(GL_SCISSOR_TEST);
-    glScissor(r.x, H - (r.y + r.h), std::max(0, r.w), std::max(0, r.h));
+    cut(r);
 }
 
 void clip_pop() {
@@ -610,7 +631,7 @@ void clip_pop() {
     if (g_clip.empty()) glDisable(GL_SCISSOR_TEST);
     else {
         SDL_Rect r = g_clip.back();
-        glScissor(r.x, H - (r.y + r.h), std::max(0, r.w), std::max(0, r.h));
+        cut(r);
     }
 }
 

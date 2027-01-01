@@ -19,18 +19,19 @@ Un juego hecho para una consola con unas 4 veces más gráficos y el triple de R
 
 ## Cómo va
 
-La versión actual es la **130**. En nuestra consola, jugando:
+La versión actual es la **202**. En nuestra consola, jugando:
 
 | Dónde | FPS |
 |---|---|
-| En la mano, calidad **Rendimiento** | **27 a 28** |
-| En el dock, calidad **Dock** | **27 a 30** en zonas normales |
-| En el dock, calidad **Extremo** | 16 a 19 |
+| En la mano, calidad **Rendimiento** | **27 a 30** |
+| En la mano, calidad **Aventura**, la recomendada | **26 a 29** |
+| En la mano, calidad **Extremo** | 15 a 20 |
+| En el dock, calidad **Tele** | 27 a 30 en zonas normales, medido con la 130 |
 
-Medido con las texturas comprimidas y con **shaders de prueba más nuevos que los que genera el programa público**, así que a ti puede irte algo más lento. Sin [shaders rápidos](#shaders-rápidos-un-comando) puede ir bastante más lento, y al cargar zonas siempre baja.
+Medido con las texturas comprimidas y con todos los shaders rápidos, que son los mismos que hace [GonDog](#gondog-la-app) en tu consola. Sin ellos puede ir bastante más lento, y al cargar zonas siempre baja.
 
 > [!WARNING]
-> **La 130 sube los relojes sola mientras juegas:** CPU a 1785 MHz, y GPU a 614 en la mano o 921 en el dock. Gasta más batería y calienta más. Para quitarlo, borra las líneas `cpu_mhz`, `gpu_mhz` y `gpu_mhz_docked` de `game.ini`.
+> **El juego sube los relojes solo mientras juegas:** CPU a 1785 MHz, y GPU a 614 en la mano o 921 en el dock. Gasta más batería y calienta más. Para quitarlo, borra las líneas `cpu_mhz`, `gpu_mhz` y `gpu_mhz_docked` de `game.ini`.
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
@@ -43,48 +44,67 @@ Medido con las texturas comprimidas y con **shaders de prueba más nuevos que lo
 3. **Cambia la calidad con izquierda y derecha** de la cruceta. Se nota al momento, sin reiniciar. Con arriba y abajo vas a las otras filas.
 4. **Cierra con B**, o con + y − otra vez. Queda guardado.
 
-| Calidad | Resolución | Objetos y árboles | Plantas | Sombra de hojas |
-|---|---|---|---|---|
-| **Rendimiento** (empieza aquí) | 546×307 o más | Cerca | Pocas | No |
-| **Medio** | 640×360 | Media | Medias | No |
-| **Calidad** | Automática | Lejos | Muchas | Sí |
-| **Dock** (para la tele) | 640×360 o más | Media | Medias | No |
-| **Extremo** (el más pesado) | 1024×576 | Máxima | Todas | Sí |
+| Calidad | Para qué | Resolución | Plantas |
+|---|---|---|---|
+| **Mínimo** | Solo velocidad | La más pequeña | Ninguna |
+| **Rendimiento** | La más estable | 546×307 o más | Pocas |
+| **Medio** | Un poco más bonita | Cambia según la zona | Medias |
+| **Aventura** (empieza aquí) | Se ajusta sola en cada zona | Cambia según la zona | Todas |
+| **Extremo** | Todo al máximo, la más pesada | 1024×576 | Todas |
+| **Tele** | Para el dock | 640×360 o más | Medias |
 
-- **El dock y la mano guardan cada uno su calidad.** La primera vez, ponla en el dock, abre el menú y elige **Dock**.
+- **Aventura** mira cuánto trabajo da la zona y cambia la imagen poco a poco: bajo el agua y en interiores se ve mejor, y en los campos grandes cuida los FPS.
+- **Ajustes finos:** ábrelos para cambiar cada cosa por separado. Cada opción dice para qué sirve.
+- **El dock y la mano guardan cada uno su calidad.** La primera vez, ponla en el dock, abre el menú y elige **Tele**.
 - **El juego no se pausa** con el menú abierto. Link se queda quieto, pero los enemigos no.
-- Sube de una en una y mira los FPS arriba del menú. Extremo dio 16 a 19 FPS en el dock.
-- **¿Se cierra o ya no abre después de subir la calidad?** Borra `menu.txt` y `menu-dock.txt` de `switch/ounce2nx/games/oot-test/` y vuelve a Rendimiento.
+- Los FPS salen arriba del menú.
+- **¿Se cierra o ya no abre después de subir la calidad?** Borra `menu.txt` y `menu-dock.txt` de `switch/ounce2nx/games/oot-test/` y vuelve a Aventura.
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
-## Shaders rápidos: un comando
+## Shaders rápidos: un botón
 
-**Es lo que más FPS da, y no viene en la descarga:** los shaders salen de tu copia del juego, así que los haces tú en una PC con **Windows o Linux de 64 bits**. Solo hace falta [Python 3.10 o más nuevo](https://www.python.org/downloads/).
+**Es lo que más FPS da, y no viene en la descarga:** los shaders salen de tu copia del juego. Desde GonDog 1.4 los hace la propia Switch, sin PC.
 
-1. Baja [`hacer_shaders.py`](../../releases/latest/download/hacer_shaders.py).
-2. Apaga la Switch y mete su tarjeta en la PC.
-3. Abre una terminal donde lo bajaste y escribe `python hacer_shaders.py` (en Linux, `python3`).
+1. Abre GonDog con Zelda cerrado y la consola enchufada.
+2. Entra a **Preparar** y pulsa **Preparar todo**. La primera parte tarda alrededor de hora y media, y con ella ya puedes jugar.
+3. Sigue sola con los demás, más o menos lo mismo: son de lugares a los que casi no se entra. Pausa con **B** cuando quieras y otro día sigue donde quedó.
 
-Busca el juego en la tarjeta, baja las herramientas (unos 40 MB) y hace los shaders: de 10 a 15 minutos en un PC de 12 hilos. Al final pregunta si los copia, y guarda los que tenías. [Detalles y problemas](gondog/sthifen/shaders-rapidos/LEEME.md).
+**¿Más rápido?** Con [GonDog para PC](#gondog-para-pc-más-rápido) los hace tu computadora en menos de una hora y los pasa a la Switch por el cable.
 
-**Si ya los hiciste para la 100, hazlos otra vez:** el arreglo de la Caverna de los Dodongos va en los shaders.
+Son los mismos que usamos nosotros, comprobados uno por uno. **Si los hiciste con una versión anterior o con el programa de PC,** GonDog hace solo los que cambiaron.
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
 ## GonDog, la app
 
-Actualizar ya no es copiar archivos a mano.
+Un botón deja el juego listo. Todo sale de tu copia, en la propia consola.
 
-| Cambia de versión | Malon, texturas y suelo | Reporta un problema |
+| Preparar | Mods | Portada |
 |---|---|---|
-| <img src="docs/gondog/app-versiones.png" alt="Pantalla de versiones de GonDog"> | <img src="docs/gondog/app-adicionales.png" alt="Pantalla de adicionales de GonDog, todo listo"> | <img src="docs/gondog/app-reportar.png" alt="Pantalla para reportar un problema"> |
+| <img src="docs/gondog/app-preparar.png" alt="Pantalla Preparar de GonDog, con todo listo"> | <img src="docs/gondog/app-mods.png" alt="Lista de mods de GonDog"> | <img src="docs/gondog/app-portada.png" alt="Pantalla para elegir la portada del juego"> |
 
+- **Preparar:** instala la versión recomendada, aligera las texturas, agrega el suelo nítido y las texturas altas de Link, y hace los shaders rápidos. Si falta algo, lo pide: lo sueltas desde la PC en la página que abre la Switch.
+- **Mods:** 13 mods de [GameBanana](https://gamebanana.com) con un botón: otros Links, espadas, escudos y enemigos. Se bajan de la página de su autor. También puedes subir el tuyo desde el celular o la PC, y usarlos o apagarlos ahí mismo.
+- **Árboles completos:** al preparar el juego en la PC, los pinos y setos de cerca quedan en un triángulo. En **Mods** los recuperas con la carpeta `romfs` de tu copia.
+- **Portada:** cambia el icono de Zelda en el menú HOME, con las nuestras o con una imagen tuya.
 - **Versiones:** instala la que quieras, con respaldo de la anterior.
-- **Adicionales:** con un botón agrega a Malon, las texturas altas de Link y el suelo nítido, y aligera el juego. Todo sale de tu copia, en la propia consola.
-- **¿Ya habías comprimido?** Pulsa **Agregar lo que falta** y suelta solo los archivos `3` y `4` de tu `romfs.o2n-image` original en la página que abre la Switch.
 - **Reportar:** junta los registros y los bajas al celular con un QR.
 - **Avisos:** te dice cuando sale algo nuevo, también de la app.
+
+### GonDog para PC, más rápido
+
+La misma app, para Windows y Linux. Hace el trabajo con tu computadora y lo pasa a la Switch por el cable USB. No hay que instalarla.
+
+1. Baja de la [última versión](../../releases/latest) `GonDog-Windows.exe` (Windows 10 u 11) o `GonDog-Linux-x86_64.AppImage`. En Linux, márcalo como ejecutable.
+2. En la Switch, con Zelda cerrado, abre **DBI** y elige **Run MTP responder**. Conecta el cable.
+3. Abre GonDog en la PC: la encuentra sola. Entra a **Preparar** y pulsa **Preparar todo**.
+
+- **Sin cable:** mete la tarjeta SD en la PC y elígela al abrir.
+- **¿Se soltó el cable?** Lo hecho queda en la PC. Al volver a conectarla, sigue donde iba. No abras Zelda hasta que termine.
+- Hacen falta 20 GB libres en la PC mientras aligera el juego; al terminar se borran. Con la tarjeta metida en la PC, no.
+- La **portada** se cambia desde la consola.
+- Windows puede avisar que no conoce el programa: **Más información** y **Ejecutar de todas formas**.
 
 <p align="center"><img src="docs/gondog/adorno.svg" width="320" alt=""></p>
 
@@ -94,9 +114,9 @@ Paso a paso, con animaciones: **[sthifen.github.io/Oot-GonDog](https://sthifen.g
 
 1. Ten el juego funcionando con [Ounce2NX para Zelda](OUNCE2NX.md) y tu propia copia.
 2. Baja `gondog.nro` de la [última versión](../../releases/latest) y ponlo en `switch/gondog/` de la SD.
-3. Ábrelo desde el menú homebrew, con Zelda cerrado, y en **Versiones** instala la recomendada.
-4. **No te saltes este:** genera los [shaders rápidos](#shaders-rápidos-un-comando) en tu PC, con un comando. Son lo que más FPS da.
-5. Ya dentro del juego, pulsa **+ y − a la vez** para [elegir la calidad](#calidad-gráfica-pulsa--y--a-la-vez).
+3. Ábrelo desde el menú homebrew, con Zelda cerrado, internet y la consola enchufada.
+4. Entra a **Preparar** y pulsa **Preparar todo**: instala la versión, aligera el juego y hace los [shaders rápidos](#shaders-rápidos-un-botón).
+5. Ya dentro del juego, pulsa **+ y − a la vez** para [elegir la calidad](#calidad-gráfica-pulsa--y--a-la-vez). Empieza con **Aventura**.
 
 Antes de comprimir texturas, guarda una copia de `romfs.o2n-image`: no se puede deshacer desde la app.
 
@@ -119,7 +139,7 @@ Antes de comprimir texturas, guarda una copia de `romfs.o2n-image`: no se puede 
 | 🎞️ | **Cuadros generados** | Crea una imagen intermedia entre dos reales | Su costo bajó de 8,6 a 4,4 ms. Apagado desde la 100: sin él queda más GPU para el juego | sthifen |
 | ⏱️ | **Velocidad real** | El juego avanza según el tiempo que pasó, hasta 30 FPS | Emulado en PC: con 37 ms por cuadro da 27 FPS a velocidad normal | sthifen |
 | 🔁 | **Menos órdenes repetidas** | No vuelve a enviar a la GPU lo que ya tiene puesto | 4000 → 1700 llamadas por cuadro | Ounce2NX |
-| 🎚️ | **Menú + y −** | Cambia resolución, distancia y plantas con el juego abierto | 5 calidades; Rendimiento es la de la tabla de arriba | sthifen |
+| 🎚️ | **Menú + y −** | Cambia resolución, distancia y plantas con el juego abierto | 6 calidades | sthifen |
 | 🧺 | **Mallas en lotes** | Agrupa mallas pequeñas en un solo envío | Sin medir por separado | WhiteCoreWebUI, sthifen |
 
 Las medidas salen de pruebas distintas, así que no se suman. Lo que se probó, lo que sirvió y lo que no está en la [historia completa](gondog/sthifen/historial/HISTORIA.md).

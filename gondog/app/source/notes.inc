@@ -1,6 +1,30 @@
 // English summaries for known releases. Keep new releases in their original language.
 static std::vector<core::Note> english_notes(const std::string& tag, const std::vector<core::Note>& original) {
     if (!gd_en) return original;
+    if (tag == "prueba202") return {
+        {'h', "Start with Aventura, the recommended preset"},
+        {'p', "Aventura checks which area you’re in and adjusts the picture by itself: sharper underwater and indoors, lighter in the big fields. On our Switch it runs at 26–29 FPS in handheld mode."},
+        {'p', "New installs already start with it. If you had the game before, press + and − together while playing and pick it at the top, under Quality."},
+        {'h', "What’s new"},
+        {'-', "Six presets in order: Minimum, Performance, Medium, Aventura, Extreme and TV. A line below tells you what each one does."},
+        {'-', "Fine settings stay closed so they’re out of the way. Open them to change things one by one."},
+        {'-', "Minimum has the smallest picture and almost no plants, for speed above all."},
+        {'-', "New options for fog, leaves and grass, and distant objects in handheld mode."},
+        {'-', "Houses and shadows no longer vanish at the edges of the screen."},
+        {'-', "Fixed: shaking leaves, leaves missing when you cut bushes, black plants, a dark Link, and the Forest Temple paintings that lowered the frame rate."},
+        {'-', "Fewer hitches: the game reads ahead and tidies memory in quiet moments."},
+        {'h', "No computer needed for the shaders"},
+        {'p', "Open Prepare and select Set up everything. GonDog makes the shaders from your own copy, on the Switch. Keep it plugged in."},
+        {'p', "They come in two parts. The first takes about an hour and a half, and then you can play. The other takes about as long and is for places you rarely visit. Press B to pause and continue another day. If you already had shaders from an earlier version, GonDog keeps the ones that didn’t change."},
+        {'h', "Battery life"},
+        {'p', "While you play, the CPU runs at 1785 MHz and the GPU at 614 MHz in handheld mode or 921 MHz when docked. It uses more battery and gets warmer. To turn that off, delete cpu_mhz, gpu_mhz and gpu_mhz_docked from game.ini."},
+        {'h', "Known issues"},
+        {'-', "Some floors show thin black lines."},
+        {'-', "The graphics menu inside Zelda is only in Spanish for now."},
+        {'-', "You may notice hitches during the first seconds in a new area."},
+        {'-', "Extreme is very heavy: 15–20 FPS."},
+        {'-', "Don’t keep Swiscord open while you play: our test Switch froze twice with it."},
+        {'-', "If something goes wrong, select Report before you play again. You can go back to Build 130 under Versions."}};
     if (tag == "prueba130") return {
         {'h', "Graphics settings"},
         {'p', "Press + and − together while playing to open the graphics menu. Your Switch remembers separate settings for handheld and docked play. The first time you dock it, try the Docked preset."},

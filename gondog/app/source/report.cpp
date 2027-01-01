@@ -1,12 +1,14 @@
 #include "language.hpp"
 #include "report.hpp"
 
+#ifndef GD_PC
 #include <arpa/inet.h>
-#include <dirent.h>
-#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#endif
+#include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <zlib.h>
@@ -22,6 +24,7 @@
 #include <thread>
 
 #include "net.hpp"
+#include "cable.hpp"
 
 namespace report {
 const char* issue_name(int index) {
@@ -84,6 +87,7 @@ struct Zip {
 // Un registro enorme: el principio y el final, que es lo que se mira.
 bool read_log(const std::string& p, Bytes& b) {
     constexpr long kHead = 1 << 20, kTail = 7 << 20;
+    cable::need(p);
     FILE* f = fopen(p.c_str(), "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END);
@@ -116,6 +120,7 @@ std::string mb(uint64_t n) { return std::to_string(n >> 20) + " MB"; }
 // Cuántos shaders y una huella de su lista (claves y tamaños), para comparar con otro. No incluye su código.
 std::string pack_info(const std::string& p) {
     struct stat st;
+    cable::need(p);
     FILE* f = fopen(p.c_str(), "rb");
     if (!f) return tr_ui("no está", "missing");
     uint8_t h[16];
@@ -157,13 +162,23 @@ std::string console_info() {
     if (sd && R_SUCCEEDED(fsFsGetFreeSpace(sd, "/", &free))) s += tr_ui("Libre en la SD: ", "Free space on SD card — ") + mb(free) + "\n";
     return s;
 #else
+#if defined(GD_PC) && defined(_WIN32)
+    return tr_ui("Hecho desde la PC (Windows)\n", "Created on a computer (Windows)\n");
+#elif defined(GD_PC)
+    return tr_ui("Hecho desde la PC (Linux)\n", "Created on a computer (Linux)\n");
+#else
     return tr_ui("Consola: PC (prueba)\n", "Console — PC test build\n");
+#endif
 #endif
 }
 
 // El informe de cierre de Atmosphere más nuevo de este juego.
 std::string crash_file() {
+#ifdef GD_PC
+    const std::string dir = "atmosphere/crash_reports";
+#else
     const std::string dir = "sdmc:/atmosphere/crash_reports";
+#endif
     std::string best;
     if (DIR* d = opendir(dir.c_str())) {
         while (dirent* e = readdir(d)) {
@@ -216,6 +231,7 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
         s += std::string(tr_ui("Juego: ", "Game — ")) + gs[st.game.state] + tr_ui(", actualización ", ", update ") + std::to_string(st.game.update) + ", id " + (st.game.id.empty() ? "?" : st.game.id) + "\n";
         s += "shaders.pack: " + pack_info(st.folder + "/shaders.pack") + "\n";
         s += "shaders.fix.pack: " + pack_info(st.folder + "/shaders.fix.pack") + "\n";
+        s += std::string("shaders.prekey: ") + (mods::keyed(st.folder) ? tr_ui("sí", "yes") : tr_ui("falta", "missing")) + "\n";
     }
     s += console_info() + tr_ui("Fecha: ", "Date — ") + when + "\n";
     r.summary = s;
@@ -259,6 +275,23 @@ bool make(const Answers& a, const core::Status& st, diet::State textures, Report
     return true;
 }
 
+#ifdef GD_PC
+// En la PC el archivo ya está a mano: solo hace falta la dirección para contarlo en GitHub.
+bool serve(const Report& r, std::string& url, std::string& err) {
+    std::string o;
+    char t[4];
+    auto pon = [&](const std::string& s) { for (unsigned char c : s) { if (isalnum(c) || strchr("-_.~", c)) o += c; else { snprintf(t, sizeof(t), "%%%02X", c); o += t; } } };
+    o = std::string(core::kRepo) + "/issues/new?title=";
+    pon(r.title);
+    o += "&body=";
+    pon(r.summary + tr_ui("\nAdjunta aquí el archivo ", "\nPlease attach ") + r.name + tr_ui("\n", " to this issue.\n"));
+    url = o;
+    err.clear();
+    return false;
+}
+void stop() {}
+int downloads() { return 0; }
+#else
 // ── Página ──
 namespace {
 constexpr int kPort = 8099;
@@ -414,4 +447,5 @@ void stop() {
     g_listen = -1;
 }
 int downloads() { return g_downloads; }
+#endif
 } // namespace report

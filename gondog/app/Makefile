@@ -66,7 +66,7 @@ LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*
 
 # mbedtls propio (con CMAC) para hactool; curl usa el SSL del sistema.
 # El motor de los shaders rapidos: lo arma motor/hacer.sh
-LIBS	:=	$(wildcard $(TOPDIR)/motor/nx/*.o) $(TOPDIR)/motor/nx/libtraductor.a `$(PREFIX)pkg-config --libs SDL2_ttf sdl2 libcurl` -lzstd -lz -lglad -lEGL -lglapi -ldrm_nouveau \
+LIBS	:=	$(wildcard $(TOPDIR)/motor/nx/*.o) $(TOPDIR)/motor/nx/libtraductor.a `$(PREFIX)pkg-config --libs SDL2_ttf sdl2 libcurl` -larchive -lbz2 -llzma -llz4 -lzstd -lz -lglad -lEGL -lglapi -ldrm_nouveau \
 			-lnx
 
 #---------------------------------------------------------------------------------

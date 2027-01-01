@@ -1,5 +1,6 @@
 #include "language.hpp"
 #include "files.hpp"
+#include "cable.hpp"
 
 #include <sys/stat.h>
 
@@ -15,6 +16,7 @@ uint64_t size_of(const std::string& p) {
     return stat(p.c_str(), &st) ? 0 : (uint64_t)st.st_size;
 }
 bool head(const std::string& p, uint64_t at, void* b, size_t n) {
+    if (!cable::need(p, at, n)) return false;
     FILE* f = fopen(p.c_str(), "rb");
     bool ok = f && !fseek(f, (long)at, SEEK_SET) && fread(b, 1, n, f) == n;
     if (f) fclose(f);
@@ -130,11 +132,12 @@ std::vector<Piece> check(const std::string& game) {
         for (int i = 0; i < n; i++) add(img + std::to_string(i), i + 1 < n ? kPart : need ? need - (uint64_t)(n - 1) * kPart : least > before ? least - before : 1);
     }
     add("shaders.pack", 1u << 20);
+    v.back().extra = true; // la receta de rapidos.bin tiene todos los del juego
     // Los videos son opcionales: solo se avisa si están a medias.
     if (size_of(dir + "movies.pack")) add("movies.pack");
     return v;
 }
 size_t left(const std::vector<Piece>& v) {
-    return std::count_if(v.begin(), v.end(), [](const Piece& p) { return p.state != Ok; });
+    return std::count_if(v.begin(), v.end(), [](const Piece& p) { return p.state == Bad || (p.state == Missing && !p.extra); });
 }
 } // namespace files

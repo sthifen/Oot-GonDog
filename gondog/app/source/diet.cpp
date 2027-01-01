@@ -23,6 +23,7 @@
 #endif
 
 #include "core.hpp"
+#include "cable.hpp"
 extern "C" {
 #include "o2n/texdiet.h"
 }
@@ -78,6 +79,7 @@ struct Image {
     FsFile f[64];
 #else
     int f[64];
+    std::string where;
 #endif
     uint64_t size[64];
     int n = 0;
@@ -93,6 +95,7 @@ struct Image {
             if (R_FAILED(fsFsOpenFile(sd, p, only_read ? FsOpenMode_Read : FsOpenMode_Read | FsOpenMode_Write, &f[n]))) break;
             if (R_FAILED(fsFileGetSize(&f[n], &z)) || z <= 0) { fsFileClose(&f[n]); break; }
 #else
+        where = dir + "/";
         while (n < 64) {
             struct stat st;
             if ((f[n] = open((dir + "/" + std::to_string(n)).c_str(), (only_read ? O_RDONLY : O_RDWR) | O_BINARY)) < 0) break;
@@ -121,6 +124,7 @@ struct Image {
                               : fsFileRead(&f[k], (s64)off, b, m, FsReadOption_None, &got);
             if (R_FAILED(rc) || got != m) return 1;
 #else
+            if (!cable::need(where + std::to_string(k), off, m)) return 1;
             if ((write ? pwrite(f[k], b, m, off) : pread(f[k], b, m, off)) != (ssize_t)m) return 1;
 #endif
             b += m;

@@ -1,5 +1,7 @@
 # Shaders rápidos: un comando
 
+> **Desde GonDog 1.4 no hace falta esto:** la propia Switch hace los shaders, todos y más nuevos. Abre GonDog, entra a **Preparar** y pulsa **Preparar todo**. Este programa hace los de la Prueba 130; si ya los tienes, GonDog completa los que cambiaron.
+
 Hace en tu PC, **desde tu propia copia del juego**, el `shaders.fix.pack` que más FPS da. Aquí no hay nada del juego, solo la receta: qué pasos lleva cada shader y la huella del resultado.
 
 ## Qué necesitas
@@ -34,8 +36,6 @@ Si conectas la consola por cable (MTP), copia antes esa carpeta a la PC: pesa un
 - Shaders recompilados con mejor orden de instrucciones, unos con el compilador de este repo y otros con el de [Ounce2NX-Boost](https://github.com/RalphElMurr/Ounce2NX-Boost) (MIT).
 - Una sonda de luz en vez de ocho en modelos y follaje; plantas lejanas quietas y con menos hojas.
 - Desde la prueba130, un tope en diez shaders que suman en memoria compartida: uno que no terminaba bajaba la Caverna de los Dodongos a 6 FPS.
-
-En nuestra consola usamos además shaders de prueba que todavía no están en esta receta.
 
 **No compartas el `.pack` que salga: es contenido de tu juego.**
 

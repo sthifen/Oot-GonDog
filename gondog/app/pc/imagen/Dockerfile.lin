@@ -1,0 +1,5 @@
+FROM docker.io/library/ubuntu:22.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends g++-12 gcc-12 make pkg-config python3 ca-certificates file libssl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libwayland-bin libdecor-0-dev libegl-dev libgl-dev libgles-dev libdbus-1-dev libibus-1.0-dev squashfs-tools desktop-file-utils >/dev/null && ln -sf gcc-12 /usr/bin/gcc && ln -sf g++-12 /usr/bin/g++ && ln -sf gcc-12 /usr/bin/cc
+COPY deps.sh /deps.sh
+COPY fuentes /f
+RUN bash /deps.sh lin

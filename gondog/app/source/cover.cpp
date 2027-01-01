@@ -137,18 +137,14 @@ bool build(const Bytes& base, const Bytes& nacp, const Bytes& jpg, Bytes& out, s
     return true;
 }
 
-bool to_icon(const Bytes& img, Bytes& jpg) {
-    int w = 0, h = 0, c = 0;
-    if (!stbi_info_from_memory(img.data(), (int)img.size(), &w, &h, &c) || w < 16 || h < 16 || (int64_t)w * h > 40000000) return false;
-    stbi_uc* px = stbi_load_from_memory(img.data(), (int)img.size(), &w, &h, &c, 4);
-    if (!px) return false;
-    // El cuadrado del centro, promediando los puntos que caen en cada uno de los 256x256.
-    constexpr int N = 256;
-    const double side = std::min(w, h), x0 = (w - side) / 2, y0 = (h - side) / 2, k = side / N;
-    Bytes rgb(N * N * 3);
-    for (int y = 0; y < N; y++)
-        for (int x = 0; x < N; x++) {
-            const double ax = x0 + x * k, bx = ax + k, ay = y0 + y * k, by = ay + k;
+namespace {
+// Un trozo de la imagen, promediando los puntos que caen en cada uno de los W x H.
+Bytes scaled(const stbi_uc* px, int w, int h, double x0, double y0, double sw, double sh, int W, int H) {
+    const double kx = sw / W, ky = sh / H;
+    Bytes rgb((size_t)W * H * 3);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const double ax = x0 + x * kx, bx = ax + kx, ay = y0 + y * ky, by = ay + ky;
             double s[3] = {}, all = 0;
             for (int j = (int)ay; j < std::min<double>(h, by); j++)
                 for (int i = (int)ax; i < std::min<double>(w, bx); i++) {
@@ -158,12 +154,42 @@ bool to_icon(const Bytes& img, Bytes& jpg) {
                     for (int q = 0; q < 3; q++) s[q] += f * p[q] * p[3] / 255.0; // lo transparente queda negro
                     all += f;
                 }
-            for (int q = 0; q < 3; q++) rgb[(y * N + x) * 3 + q] = (uint8_t)std::clamp(all > 0 ? s[q] / all + 0.5 : 0.0, 0.0, 255.0);
+            for (int q = 0; q < 3; q++) rgb[((size_t)y * W + x) * 3 + q] = (uint8_t)std::clamp(all > 0 ? s[q] / all + 0.5 : 0.0, 0.0, 255.0);
         }
+    return rgb;
+}
+stbi_uc* open_picture(const Bytes& img, int& w, int& h) {
+    int c = 0;
+    if (!stbi_info_from_memory(img.data(), (int)img.size(), &w, &h, &c) || w < 16 || h < 16 || (int64_t)w * h > 40000000) return nullptr;
+    return stbi_load_from_memory(img.data(), (int)img.size(), &w, &h, &c, 4);
+}
+void to_jpg(const Bytes& rgb, int w, int h, int q, Bytes& jpg) {
+    jpg.clear();
+    stbi_write_jpg_to_func([](void* o, void* p, int n) { auto& b = *(Bytes*)o; b.insert(b.end(), (uint8_t*)p, (uint8_t*)p + n); }, &jpg, w, h, 3, rgb.data(), q);
+}
+} // namespace
+
+bool shrink(const Bytes& img, int wide, Bytes& jpg) {
+    int w = 0, h = 0;
+    stbi_uc* px = open_picture(img, w, h);
+    if (!px) return false;
+    const int W = std::min(w, wide), H = std::max(1, (int)((int64_t)h * W / w));
+    const Bytes rgb = scaled(px, w, h, 0, 0, w, h, W, H);
+    stbi_image_free(px);
+    to_jpg(rgb, W, H, 88, jpg);
+    return !jpg.empty();
+}
+
+bool to_icon(const Bytes& img, Bytes& jpg) {
+    int w = 0, h = 0;
+    stbi_uc* px = open_picture(img, w, h);
+    if (!px) return false;
+    constexpr int N = 256;
+    const double side = std::min(w, h); // el cuadrado del centro
+    const Bytes rgb = scaled(px, w, h, (w - side) / 2, (h - side) / 2, side, side, N, N);
     stbi_image_free(px);
     for (int q : {93, 85, 70, 50}) {
-        jpg.clear();
-        stbi_write_jpg_to_func([](void* o, void* p, int n) { auto& b = *(Bytes*)o; b.insert(b.end(), (uint8_t*)p, (uint8_t*)p + n); }, &jpg, N, N, 3, rgb.data(), q);
+        to_jpg(rgb, N, N, q, jpg);
         if (!jpg.empty() && jpg.size() <= kMaxIcon) return true;
     }
     return false;
@@ -191,6 +217,7 @@ std::vector<Item> list() {
     }
     return v;
 }
+bool forget(const std::string& id) { return !id.compare(0, 4, "mia:") && id.find('/') == std::string::npos && !unlink((mine() + "/" + id.substr(4)).c_str()); }
 std::string current() {
     Bytes b;
     const std::string s = core::read_file(data("cual.txt"), b) ? std::string(b.begin(), b.end()) : "";

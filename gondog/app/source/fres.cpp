@@ -586,6 +586,114 @@ Bytes hide(const Bytes& model) {
     return d;
 }
 
+bool inside(Bytes& d) {
+    const Model m(d);
+    bool any = false;
+    for (auto& s : m.shapes)
+        for (uint32_t l = 0; l < s.nmesh; l++) {
+            const uint64_t me = m.q(s.a + 0x18) + 0x38ull * l;
+            const uint32_t f = m.u4(me + 0x28), w = f == 0 ? 1 : f == 1 ? 2 : 4, n = m.u4(me + 0x2C), base = m.u4(me + 0x30);
+            const uint64_t p = m.P + m.u4(me + 0x20);
+            need(p <= m.rlt && (uint64_t)n * w <= m.rlt - p, tr_ui("triángulos", "triangles"));
+            auto at = [&](uint32_t i) -> uint64_t { return w == 1 ? d[p + i] : w == 2 ? rd<uint16_t>(d, p + 2ull * i) : rd<uint32_t>(d, p + 4ull * i); };
+            uint64_t lo = ~0ull, hi = 0;
+            for (uint32_t i = 0; i < n; i++) lo = std::min(lo, at(i)), hi = std::max(hi, at(i));
+            if (!n || hi + base < s.n) continue;
+            any = true;
+            if (lo >= base && hi < s.n) { wr<uint32_t>(d, me + 0x30, 0); continue; } // ya la traían sumada
+            for (uint32_t i = 0; i < n; i += 3) {
+                bool out = false;
+                for (uint32_t k = i; k < std::min(n, i + 3); k++) out = out || at(k) + base >= s.n;
+                if (out) memset(&d[p + (uint64_t)i * w], 0, (uint64_t)(std::min(n, i + 3) - i) * w);
+            }
+            if (base >= s.n) wr<uint32_t>(d, me + 0x30, 0);
+        }
+    return any;
+}
+
+Bytes weights(const Bytes& model, const Bytes& like) {
+    const Model m(model), L(like);
+    Bytes d = model;
+    auto material = [](const Model& x, const Shape& s) { return x.str(x.q(x.q(x.fm + 0x40) + 16 + 16 * (x.u2(s.a + 0x52) + 1ull))); };
+    for (auto& s : m.shapes) {
+        if (s.nsk <= 4 || s.at.count("_w1") || s.at.count("_i1") || !s.at.count("_w0") || !s.at.count("_b0")) continue;
+        // El material no mira los binormales (ninguna malla del juego con él los trae): ese sitio sirve para los pesos.
+        bool seen = false, uses = false;
+        for (auto& o : L.shapes)
+            if (material(L, o) == material(m, s)) { seen = true; uses = uses || o.at.count("_b0"); }
+        if (!seen || uses) continue;
+        const uint64_t A = m.q(s.v + 8), D = m.q(s.v + 0x10);
+        const uint32_t na = rd<uint8_t>(d, s.v + 0x4C), nb = rd<uint8_t>(d, s.v + 0x4D);
+        std::vector<std::string> names;
+        for (uint32_t j = 0; j < na; j++) names.push_back(m.str(m.q(A + 16 * j)));
+        const uint32_t k = std::find(names.begin(), names.end(), "_b0") - names.begin(), buf = m.u2(A + 16 * k + 14);
+        uint64_t at = s.base, size = 0;
+        uint32_t stride = 0;
+        for (uint32_t i = 0; i <= buf && i < nb; i++) {
+            at = al(at + size, 8);
+            size = m.u4(m.q(s.v + 0x30) + 16 * i);
+            stride = m.u4(m.q(s.v + 0x38) + 16 * i);
+        }
+        uint32_t with = 0;
+        for (uint32_t j = 0; j < na; j++) with += m.u2(A + 16 * j + 14) == buf;
+        static const char tag[] = "\3\0_w1";
+        auto w = std::search(d.begin(), d.begin() + m.P, tag, tag + 6); // con su cero final
+        if (stride != 4 || with != 1 || w == d.begin() + m.P || size != 4ull * s.n || at + size > m.rlt) continue;
+        const uint64_t text = w - d.begin();
+        names[k] = "_w1";
+        const auto nodes = trie(names);
+        memset(&d[at], 0, size);
+        wr<uint64_t>(d, A + 16 * k, text);
+        wr<uint16_t>(d, A + 16 * k + 8, 0x0B01); // cuatro pesos de un byte
+        for (uint32_t i = 0; i <= na; i++) {
+            wr<uint32_t>(d, D + 8 + 16 * i, nodes[i].bit);
+            wr<uint16_t>(d, D + 12 + 16 * i, nodes[i].l);
+            wr<uint16_t>(d, D + 14 + 16 * i, nodes[i].r);
+        }
+        wr<uint64_t>(d, D + 16 + 16 * (k + 1), text);
+        for (uint32_t i = 0; i < na; i++) need(find(nodes, names, names[i]) == (int)i, tr_ui("atributos", "attributes"));
+    }
+    return d;
+}
+
+bool keep_dressed(Bytes& d) {
+    // MaterialNameList de Player_Adult en EquipmentUserParam.
+    static const std::set<std::string> kClothes = {"Mt_Angin", "Mt_Angin_Acs", "Mt_Angin_Acs_AlphaMask", "Mt_Boots", "Mt_Boots_Far", "Mt_Boots_Far_AlphaMask", "Mt_Boots_Metal", "Mt_Feather", "Mt_Glove",
+                                                   "Mt_Glove_Metal", "Mt_Inner", "Mt_Leater_Upper", "Mt_Leather_Upper_Metal", "Mt_Vest"};
+    const Model m(d);
+    const uint64_t dm = m.q(m.fm + 0x40), fmat = m.q(m.fm + 0x38);
+    const uint32_t n = m.u4(dm + 4);
+    need(n && n < 256 && dm + 24 + 16ull * n <= d.size() && fmat + 0xB0ull * n <= d.size(), tr_ui("materiales", "materials"));
+    std::vector<std::string> mats;
+    for (uint32_t i = 0; i < n; i++) mats.push_back(m.str(m.q(dm + 16 + 16 * (i + 1))));
+    std::set<uint32_t> used;
+    for (auto& s : m.shapes) used.insert(m.u2(s.a + 0x52));
+    if (used.empty() || std::any_of(used.begin(), used.end(), [&](uint32_t i) { return i >= n || !kClothes.count(mats[i]); })) return false;
+    std::vector<uint32_t> spare;
+    for (uint32_t i = 0; i < n; i++) if (!kClothes.count(mats[i]) && mats[i] != "Mt_Hairs") spare.push_back(i);
+    std::stable_sort(spare.begin(), spare.end(), [&](uint32_t a, uint32_t b) { return (mats[a] == "Mt_Teeth") > (mats[b] == "Mt_Teeth"); });
+    if (spare.size() < used.size()) return false;
+    size_t k = 0;
+    for (uint32_t i : used) {
+        const uint32_t j = spare[k++];
+        const uint64_t a = m.q(dm + 16 + 16 * (i + 1)), b = m.q(dm + 16 + 16 * (j + 1));
+        need(m.q(fmat + 0xB0 * i + 8) == a && m.q(fmat + 0xB0 * j + 8) == b, "FMAT");
+        std::swap(mats[i], mats[j]);
+        for (auto [at, v] : {std::pair<uint32_t, uint64_t>{i, b}, {j, a}}) {
+            wr<uint64_t>(d, fmat + 0xB0 * at + 8, v);
+            wr<uint64_t>(d, dm + 16 + 16 * (at + 1), v);
+        }
+    }
+    const auto nodes = trie(mats);
+    for (uint32_t i = 0; i <= n; i++) {
+        wr<uint32_t>(d, dm + 8 + 16 * i, nodes[i].bit);
+        wr<uint16_t>(d, dm + 12 + 16 * i, nodes[i].l);
+        wr<uint16_t>(d, dm + 14 + 16 * i, nodes[i].r);
+    }
+    for (uint32_t i = 0; i < n; i++) need(find(nodes, mats, mats[i]) == (int)i, tr_ui("índice de materiales", "material index"));
+    return true;
+}
+
 std::vector<std::string> strings(const Bytes& model) {
     const Model m(model);
     std::vector<std::string> v;

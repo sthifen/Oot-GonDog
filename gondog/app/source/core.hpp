@@ -166,15 +166,32 @@ enum : unsigned { Malon = 1, Hd = 2, Floor = 4 };
 struct Info {
     bool image = false;     // está la imagen del juego, y sin nada a medias
     bool version = false;   // el NSP instalado sabe usarlos
+    bool shaders = false;   // y es de la Prueba 202 o más nueva: los shaders rápidos de ahora son para ella
     bool originals = false; // las texturas de la SD están sin comprimir: se pueden hacer Hd y Floor
     bool fresh = true;      // hechos sobre la tabla de tamaños que tiene el juego ahora
     bool listed = true;     // salen en el menú del juego
+    bool keys = false;      // está shaders.prekey
+    bool trees = false;     // al preparar la imagen en la PC se recortaron los árboles, y siguen así
     unsigned have = 0;
 };
 unsigned have(const std::string& game_folder);
 Info check(const std::string& game_folder, diet::State d);
 bool ini_ok(const core::Bytes& game_ini);
-core::Bytes ini(const core::Bytes& game_ini, unsigned have);
+// Un mod que trajo la persona: mods/<id>.pack y su nombre en mods/<id>.txt. Los de Modelo cambian a Link y se usa uno a la
+// vez; los extra (espadas, escudos, enemigos…) van todos juntos, se elija el Link que se elija.
+struct Extra {
+    std::string id, name;
+    uint64_t size = 0;
+    bool extra = false;
+    int page = 0;       // el de GameBanana, si GonDog lo bajó
+    bool off = false;   // de Extras, apagado desde GonDog: no va en game.ini
+    bool on = false;    // se verá al abrir el juego, contando lo elegido en su menú
+    bool fixed = false; // del juego o de Adicionales: no se quita desde Mods
+};
+std::vector<Extra> extras(const std::string& game_folder);
+std::vector<Extra> shelf(const std::string& game_folder); // esos, y con ellos el Link del juego y Malon
+std::string use(const std::string& game_folder, const std::string& id, bool on); // ponerlo o apagarlo; "" si salió bien
+core::Bytes ini(const core::Bytes& game_ini, unsigned have, const std::vector<Extra>& own = {});
 std::string reseal(const std::string& game_folder); // después de comprimir; "" si salió bien
 struct Result {
     int rc = -1; // 0 listo, 1 en pausa, -1 error
@@ -184,4 +201,22 @@ struct Result {
 // originals: la imagen sin comprimir, cuando la del juego ya lo está (vacío = la del juego).
 Result run(const std::string& game_folder, diet::State d, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total,
            const std::atomic<bool>& stop, std::shared_ptr<diet::Opened> originals = nullptr);
+// Un mod como se descarga (.zip, .rar, .7z): solo se usan los archivos de Model y Tex que el juego ya tiene.
+struct Added {
+    std::string id, err;    // err: "" si quedó puesto
+    uint32_t files = 0, left = 0; // los que se usan, y los que traía de otras carpetas
+    bool extra = false;           // quedó en Extras, no en Modelo
+};
+enum class Kind { Any, Model, Extra }; // Any: según lo que cambie
+// Los árboles y setos que la herramienta de PC deja en un par de triángulos: su archivo original, de la copia de cada quien.
+struct Tree { const char* file; uint32_t size; }; // en Model/, y lo que pesa el original
+extern const Tree kTrees[];
+extern const size_t kTreesCount;
+constexpr int kTreesPage = 1; // el «número de página» con que se anotan
+Added add(const std::string& game_folder, const std::string& archive, const std::string& name, std::atomic<uint64_t>& done, const std::atomic<bool>& stop, Kind kind = Kind::Any, int page = 0);
+bool remove(const std::string& game_folder, const std::string& id);
+// shaders.prekey: dónde está cada shader en los archivos del juego y con qué nombre lo busca el NSP. Con ella el juego
+// suelta al cargar el código que no usa, unos 250 MB. Se hace aquí con la copia de cada quien. "" si salió bien.
+bool keyed(const std::string& game_folder);
+std::string key_shaders(const std::string& game_folder, std::atomic<uint64_t>& done, std::atomic<uint64_t>& total, const std::atomic<bool>& stop);
 } // namespace mods

@@ -17,10 +17,15 @@ struct Input {
     bool touching = false, touch_start = false, touch_end = false, tap = false, dragging = false;
     float tx = 0, ty = 0, sx = 0, sy = 0; // posición actual / inicial del toque
     float dt = 1 / 60.0f;
+    float wheel = 0; // rueda del ratón, en la PC
 };
 
 namespace plat {
 constexpr int W = 1280, H = 720;
+#ifdef GD_PC
+struct Vista { int x = 0, y = 0, w = W, h = H; float p = 1; }; // dónde cae la pantalla de 1280x720 dentro de la ventana
+extern Vista vista;
+#endif
 bool init(std::string& err);
 void exit();
 void request_reboot(); // al salir, reiniciar la consola

@@ -18,6 +18,15 @@
 #include <SDL2/SDL.h>
 
 #include "app.hpp"
+#ifdef GD_PC
+#include <algorithm>
+#include <cmath>
+#include "../pc/pantalla.hpp"
+#include "../pc/pc.hpp"
+#include "gl.hpp"
+#include "logo.inc"
+#include "stb_image.h"
+#endif
 
 #include <fstream>
 #include <map>
@@ -217,7 +226,7 @@ std::multimap<int, std::string> g_script; // fotograma -> acción
 std::string g_shot;
 uint32_t g_script_held = 0;
 bool g_mouse = false;
-float g_mx = 0, g_my = 0;
+float g_mx = 0, g_my = 0, g_wheel = 0;
 
 uint32_t key_btn(SDL_Keycode k) {
     switch (k) {
@@ -247,19 +256,68 @@ uint32_t name_btn(const std::string& s) {
 }
 } // namespace
 
+#ifdef GD_PC
+Vista vista;
+static void mide() { // la pantalla de siempre, lo más grande que quepa en la ventana
+    int w = W, h = H;
+    SDL_GL_GetDrawableSize(g_win, &w, &h);
+    vista.p = std::max(0.25f, std::min((float)w / W, (float)h / H));
+    vista.w = (int)lroundf(W * vista.p);
+    vista.h = (int)lroundf(H * vista.p);
+    vista.x = (w - vista.w) / 2;
+    vista.y = (h - vista.h) / 2;
+}
+static void raton(int x, int y) { // de la ventana a la pantalla de 1280x720
+    int ww = W, wh = H, dw = W, dh = H;
+    SDL_GetWindowSize(g_win, &ww, &wh);
+    SDL_GL_GetDrawableSize(g_win, &dw, &dh);
+    g_mx = ((float)x * dw / std::max(1, ww) - vista.x) / vista.p;
+    g_my = ((float)y * dh / std::max(1, wh) - (dh - vista.h - vista.y)) / vista.p;
+}
+#endif
 bool init(std::string& err) {
+#ifdef GD_PC
+    SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, "0");
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+    SDL_setenv("SDL_VIDEO_X11_WMCLASS", "GonDog", 1);
+    SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", "GonDog", 1);
+#endif
     if (SDL_Init(SDL_INIT_VIDEO) < 0) { err = SDL_GetError(); return false; }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#ifdef GD_PC
+    int w = W, h = H;
+    SDL_Rect u;
+    if (!getenv("GONDOG_SCRIPT") && !SDL_GetDisplayUsableBounds(0, &u)) { // en pantallas grandes, ventana grande
+        const float k = std::clamp(std::min(u.w * 0.85f / W, u.h * 0.85f / H), 0.6f, 2.0f);
+        w = W * k; h = H * k;
+    }
+    g_win = SDL_CreateWindow("GonDog", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+#else
     g_win = SDL_CreateWindow("GonDog (PC)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_OPENGL);
+#endif
     if (!g_win) { err = SDL_GetError(); return false; }
     g_gl = SDL_GL_CreateContext(g_win);
     if (!g_gl) { err = SDL_GetError(); return false; }
     SDL_GL_SetSwapInterval(1);
+#ifdef GD_PC
+#ifdef _WIN32
+    if (!gd_gl_carga()) { err = tr_ui("La tarjeta de video de esta PC no tiene OpenGL 3.3.", "This computer’s graphics card doesn’t support OpenGL 3.3."); return false; }
+#endif
+    SDL_SetWindowMinimumSize(g_win, 768, 432);
+    mide();
+    int iw, ih, ic;
+    if (stbi_uc* px = stbi_load_from_memory(kLogo, sizeof(kLogo), &iw, &ih, &ic, 4)) {
+        if (SDL_Surface* s = SDL_CreateRGBSurfaceWithFormatFrom(px, iw, ih, 32, iw * 4, SDL_PIXELFORMAT_RGBA32)) { SDL_SetWindowIcon(g_win, s); SDL_FreeSurface(s); }
+        stbi_image_free(px);
+    }
+    { auto b = gdpc::recurso("tema/AlegreyaSans-Regular.ttf"); g_fontbuf.assign(b.begin(), b.end()); }
+#else
     const char* fp = getenv("GONDOG_FONT");
     std::ifstream f(fp ? fp : "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf", std::ios::binary);
     g_fontbuf.assign(std::istreambuf_iterator<char>(f), {});
+#endif
     if (g_fontbuf.empty()) { err = tr_ui("Sin fuente", "Could not load the font."); return false; }
     // Guion de pruebas: "20:DOWN;40:A;60:shot=a.png;80:quit"
     if (const char* sc = getenv("GONDOG_SCRIPT")) {
@@ -291,12 +349,22 @@ Input poll() {
         if (e.type == SDL_QUIT) g_quit = true;
         if (e.type == SDL_KEYDOWN && !e.key.repeat) g_keys_held |= key_btn(e.key.keysym.sym);
         if (e.type == SDL_KEYUP) g_keys_held &= ~key_btn(e.key.keysym.sym);
+#ifdef GD_PC
+        if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)) mide();
+        if (e.type == SDL_DROPFILE) { std::string p = e.drop.file; for (auto& c : p) if (c == '\\') c = '/'; gdpc::pon_soltado(p); SDL_free(e.drop.file); }
+        if (e.type == SDL_MOUSEWHEEL) g_wheel += e.wheel.y;
+        if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button != SDL_BUTTON_LEFT) continue;
+#endif
         if (e.type == SDL_MOUSEBUTTONDOWN) g_mouse = true;
         if (e.type == SDL_MOUSEBUTTONUP) g_mouse = false;
         if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN) {
             int x, y;
             SDL_GetMouseState(&x, &y);
+#ifdef GD_PC
+            raton(x, y);
+#else
             g_mx = x; g_my = y;
+#endif
         }
     }
     auto range = g_script.equal_range(g_frame);
@@ -315,6 +383,7 @@ Input poll() {
     in.lx = (ks[SDL_SCANCODE_L] ? 1.f : 0.f) - (ks[SDL_SCANCODE_J] ? 1.f : 0.f);
     in.ly = (ks[SDL_SCANCODE_I] ? 1.f : 0.f) - (ks[SDL_SCANCODE_K] ? 1.f : 0.f);
     finish_input(in, g_mouse, g_mx, g_my);
+    if (g_wheel) { in.wheel = g_wheel; g_wheel = 0; }
     return in;
 }
 
@@ -329,7 +398,12 @@ const void* font_data(size_t& size) {
     size = g_fontbuf.size();
     return g_fontbuf.data();
 }
-bool keyboard(const std::string& header, const std::string&, const std::string& initial, std::string& out, int) {
+bool keyboard(const std::string& header, const std::string& guide, const std::string& initial, std::string& out, int maxlen) {
+#ifdef GD_PC
+    g_keys_held = 0;
+    return gdpc::teclado(header, guide, initial, out, maxlen);
+#endif
+    (void)guide; (void)maxlen;
     const char* k = getenv("GONDOG_KBD");
     out = k ? k : initial;
     printf(tr_ui("[teclado] %s -> %s\n", "[keyboard] %s -> %s\n"), header.c_str(), out.c_str());
@@ -350,6 +424,9 @@ namespace plat {
 std::vector<uint8_t> asset(const std::string& name) {
 #ifdef __SWITCH__
     std::string p = "romfs:/tema/" + name;
+#elif defined(GD_PC)
+    if (auto r = gdpc::recurso("tema/" + name); !r.empty()) return r;
+    std::string p = name;
 #else
     char e[4096];
     ssize_t n = readlink("/proc/self/exe", e, sizeof(e));

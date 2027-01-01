@@ -11,6 +11,7 @@ struct Piece {
     std::string path; // dentro de la carpeta del juego
     State state = Missing;
     std::string why;  // si está mal
+    bool extra = false; // se puede seguir sin él
     std::string name() const { return path.substr(path.rfind('/') + 1); }
 };
 std::string home(const std::string& game); // la carpeta del juego, o la de siempre si aún no existe

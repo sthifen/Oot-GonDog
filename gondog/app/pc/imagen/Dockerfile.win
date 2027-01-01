@@ -1,0 +1,5 @@
+FROM docker.io/library/debian:trixie
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix make pkg-config python3 ca-certificates file meson ninja-build bison flex python3-mako >/dev/null
+COPY deps.sh /deps.sh
+COPY fuentes /f
+RUN bash /deps.sh win

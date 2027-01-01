@@ -13,6 +13,7 @@
 #include <ctime>
 
 #include "json.hpp"
+#include "cable.hpp"
 #include "net.hpp"
 
 using nlohmann::json;
@@ -182,7 +183,7 @@ bool apply(const std::vector<File>& files, const Bytes& game, const Bytes& setti
     say(tr_ui("Instalando…", "Installing…"));
     bool ok = files.empty() || title::install(files, err);
     // Los Personajes hechos aquí siguen en el menú al cambiar de versión.
-    if (ok && !put_ini(st.folder, mods::ini(game, mods::have(st.folder)), settings, has_settings)) {
+    if (ok && !put_ini(st.folder, mods::ini(game, mods::have(st.folder), mods::extras(st.folder)), settings, has_settings)) {
         ok = false;
         err = tr_ui("No se pudieron escribir los ajustes.", "Could not save your settings.");
     }
@@ -237,6 +238,7 @@ bool make_dirs(const std::string& p) {
 }
 bool read_file(const std::string& p, Bytes& out) {
     out.clear();
+    if (!cable::need(p)) return false;
     FILE* f = fopen(p.c_str(), "rb");
     if (!f) return false;
     uint8_t buf[16384];
@@ -298,7 +300,13 @@ bool parse_releases(const Bytes& b, std::vector<Release>& out, std::string& err)
             if (ends(n, ".nsp")) { x.nsp = s; nsps++; }
             else if (n == "game.ini") x.game = s;
             else if (n == "settings.ini") x.settings = s;
+#if defined(GD_PC) && defined(_WIN32)
+            else if (n == "GonDog-Windows.exe") x.app = s;
+#elif defined(GD_PC)
+            else if (n == "GonDog-Linux-x86_64.AppImage") x.app = s;
+#else
             else if (n == "gondog.nro") x.app = s;
+#endif
         }
         if (nsps == 1 && x.game && x.settings) out.push_back(x);
     }
@@ -418,6 +426,7 @@ std::string new_pack(const std::string& folder) {
     for (int i = 1; i < 8; i++) names.push_back("shaders." + std::to_string(i) + ".pack");
     for (auto& n : names) {
         char m[8] = {0};
+        cable::need(folder + "/" + n, 0, 8);
         FILE* f = fopen((folder + "/" + n).c_str(), "rb");
         if (!f) continue;
         bool newer = fread(m, 1, 8, f) == 8 && !memcmp(m, "O2NSHPK", 7) && m[7] > '1';
@@ -431,7 +440,7 @@ bool update_ini(const std::string& folder) {
     std::string p = folder + "/game.ini";
     Bytes old;
     if (!read_file(p, old)) return false;
-    Bytes now = mods::ini(old, mods::have(folder));
+    Bytes now = mods::ini(old, mods::have(folder), mods::extras(folder));
     if (now == old) return true;
     std::string was = sha_hex(old.data(), old.size());
     if (!write_file(p, now)) return false;

@@ -1,15 +1,16 @@
 # Oot GonDog: Zelda OoT (Switch 2) en Switch 1
 
-Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 27/12/2026, **prueba130**.
+Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/arthur-moebios/Ounce2NX). Estado al 1/1/2027, **prueba202**.
 
-> **Usa la 130.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
+> **Usa la 202.** Es un solo NSP, un `game.ini` y un `settings.ini`. No uses la 71 ni la 72: pueden cerrarse por un fallo de GPU.
 
 | Carpeta | Qué tiene |
 |---|---|
-| la raíz del repo | Todo el código, con lo de la prueba130 |
-| `gondog/app` | **GonDog**, la app de Switch que instala las versiones y comprime las texturas (GPL-3.0; el resto del repo es MIT) |
+| la raíz del repo | Todo el código, con lo de la prueba202 |
+| `gondog/app` | **GonDog**, la app de Switch que instala las versiones, prepara el juego, hace los shaders y pone mods (GPL-3.0; el resto del repo es MIT) |
 | `gondog/banco-de-pruebas` | Pruebas en PC, revisor de `game.ini` y lectores de logs |
-| `gondog/sthifen/shaders-rapidos` | `hacer_shaders.py`: un comando que hace los shaders rápidos desde tu copia, en Windows o Linux |
+| `gondog/sthifen/shaders-rapidos` | `hacer_shaders.py`: un comando que hace los shaders de la 130 en Windows o Linux. Desde GonDog 1.4 los hace la consola |
+| `gondog/sthifen/prueba202` | `game.ini` y `settings.ini` de la 202 |
 | `gondog/sthifen/prueba130` | `game.ini` y `settings.ini` de la 130 |
 | `gondog/sthifen/prueba100` | `game.ini` y `settings.ini` de la 100 |
 | `gondog/sthifen/prueba90` | `game.ini` y `settings.ini` de la 90 |
@@ -17,7 +18,7 @@ Trabajo conjunto de sthifen y gonplop, basado en [Ounce2NX](https://github.com/a
 | `gondog/sthifen/comprimir-texturas` | Recorta las texturas de tu copia a lo que se dibuja: lo que más RAM libera |
 | `gondog/sthifen/prueba74` | `settings.ini` y tres `game.ini`: normal, `-fps` (mitad de pasto) y `-paredes` (para saber por qué faltan paredes) |
 | `gondog/sthifen/prueba72` | Los ajustes de la 72, como referencia |
-| Releases | NSP y ajustes de la 130. Los registros de consola no están aquí: pídelos a sthifen |
+| Releases | NSP y ajustes de la 202, y el código del motor de shaders de GonDog. Los registros de consola no están aquí: pídelos a sthifen |
 | `gondog/sthifen/historial` | `HISTORIA.md` (qué se probó, qué sirvió y qué no), ajustes de cada prueba, capturas y parches de diagnóstico |
 | `gondog/gonplop` | Revisión de los parches de gonplop; su zip está pendiente |
 
@@ -33,7 +34,7 @@ No hay archivos del juego, claves ni paquetes de shaders (`.pack`): cada quien g
 ```
 cd gondog/banco-de-pruebas
 ./probar.sh ../..                                  # pruebas del repo
-./validar.sh ../.. ../sthifen/prueba130/game.ini    # debe acabar en "bad 0"
+./validar.sh ../.. ../sthifen/prueba202/game.ini    # debe acabar en "bad 0"
 python3 comparar-ini.py uno.ini otro.ini
 python3 analizar-logs/jugando.py <logs>/logs77-prueba71/last.log   # FPS y GPU solo jugando
 python3 analizar-logs/tramos.py  <logs>/logs77-prueba71/last.log   # por tramo: FPS, GPU, tarjeta SD, memoria, relojes

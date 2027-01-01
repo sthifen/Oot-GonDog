@@ -22,5 +22,15 @@ struct Inbox {
     virtual std::string now() = 0; // el que está llegando
     virtual std::vector<files::Piece> pieces() = 0;
 };
+// Un archivo suelto desde el navegador de un celular o una PC: una portada o un mod.
+enum Kind { Photo, Mod, Trees }; // Trees: los árboles originales, sueltos o dentro de la carpeta del juego
+struct Mail {
+    std::atomic<bool> ready{false};
+    std::atomic<uint64_t> got{0}, size{0};
+    virtual ~Mail() {}
+    virtual std::string file() = 0; // portada: su nombre en la carpeta; mod: la ruta del archivo
+    virtual std::string name() = 0;
+};
+std::shared_ptr<Mail> mail(Kind kind, std::string& url, std::string& err);
 std::shared_ptr<Inbox> receive(const std::string& game, std::string& url, std::string& err);
 } // namespace lan

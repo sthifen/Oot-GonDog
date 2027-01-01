@@ -2,6 +2,7 @@
 #include "app.hpp"
 
 #include <cmath>
+#include <cstring>
 #include <unistd.h>
 #include <mutex>
 #include <thread>
@@ -209,37 +210,86 @@ static void draw_toast() {
 }
 } // namespace app
 
+#ifdef GD_PC
+#include "../pc/motor_pc.hpp"
+#include "../pc/pantalla.hpp"
+#include "../pc/pc.hpp"
+#include <unistd.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+#endif
 int main(int argc, char** argv) {
     using namespace app;
+#ifdef _WIN32
+    _fmode = _O_BINARY; // los archivos, tal cual
+#endif
+#ifdef GD_PC
+    if (argc > 1 && !strcmp(argv[1], "--motor")) return motor_hijo();
+    if (argc > 1 && !strcmp(argv[1], "--version")) { printf("GonDog %s\n", core::kVersion); return 0; }
+#ifdef _WIN32
+    char yo[4096];
+    GetModuleFileNameA(nullptr, yo, sizeof(yo));
+    g_self = yo;
+#else
+    if (const char* a = getenv("APPIMAGE")) g_self = a;
+    else { char yo[4096]; const ssize_t n = readlink("/proc/self/exe", yo, sizeof(yo)); g_self.assign(yo, n > 0 ? n : 0); }
+#endif
+    if (chdir(gdpc::casa().c_str())) return 1;
+#endif
     if (argc > 0 && argv[0] && !std::string(argv[0]).compare(0, 6, "sdmc:/")) g_self = argv[0];
 #ifdef __SWITCH__
     romfsInit();
 #endif
     gd_system_es = gd_system_spanish();
+#ifdef GD_PC
+    gd_system_es = gdpc::espanol();
+#endif
     core::Bytes lang;
+#ifdef GD_PC
+    if (core::read_file("language.txt", lang))
+#else
     if (core::read_file(std::string(core::kData) + "/language.txt", lang))
+#endif
         gd_mode = gd_preference(reinterpret_cast<const char*>(lang.data()), lang.size());
     gd_en = !gd_use_spanish(gd_mode, gd_system_es);
+#ifndef GD_PC
     core::trace("abrir pantalla");
+#endif
     std::string err;
     if (!plat::init(err)) {
         fprintf(stderr, "init: %s\n", err.c_str());
         return 1;
     }
+#ifndef GD_PC
     core::trace("abrir red");
+#endif
     net_init();
+#ifndef GD_PC
     core::trace("preparar dibujo");
+#endif
     if (!rd::init(err)) {
         fprintf(stderr, "render: %s\n", err.c_str());
         return 1;
     }
     ui::init_tokens();
+#ifdef GD_PC
+    g_stack.push_back({std::unique_ptr<Screen>(make_connect_screen()), 1, false});
+#else
     core::trace("menu");
     g_stack.push_back({std::unique_ptr<Screen>(make_home_screen()), 1, false});
+#endif
 
     while (plat::loop() && !g_quit) {
         Input in = plat::poll();
         ui::g_time = plat::now();
+        // Una consola se quedó en negro a los 2 s de abrir, con «preguntar a GitHub» de último paso: así se sabe si el
+        // dibujo seguía vivo y hasta cuándo.
+        static int drawn = 0;
+#ifndef GD_PC
+        for (int n : {2, 30, 90, 180, 360, 720}) if (drawn == n) core::trace(("cuadro " + std::to_string(n)).c_str());
+#endif
+        drawn++;
         float dt = in.dt;
 
         // Entrada: tarea > diálogo > pantalla superior.
@@ -256,6 +306,9 @@ int main(int argc, char** argv) {
             update_dialog(in);
         } else if (!g_stack.empty() && !g_stack.back().closing) {
             g_stack.back().s->update(in);
+#ifdef GD_PC
+            if (!g_busy.active && !g_dlg.active) gdpc::tick();
+#endif
         }
         for (auto& f : g_pending) f();
         g_pending.clear();
@@ -306,6 +359,9 @@ int main(int argc, char** argv) {
         }
         Entry& top = g_stack.back();
         if (!g_busy.active && !(g_dlg.active && !g_dlg.closing)) ui::hints(top.s->hints(), ui::ease_out(top.t));
+#ifdef GD_PC
+        if (g_stack.size() > 1) gdpc::estado();
+#endif
         if (g_dlg.active) draw_dialog(dt);
         draw_busy(dt);
         draw_toast();
@@ -321,6 +377,9 @@ int main(int argc, char** argv) {
     rd::shutdown();
     bool stuck = net_stuck();
     if (!stuck) net_exit();
+#ifdef GD_PC
+    cable::cierra();
+#endif
     plat::exit();
 #ifdef __SWITCH__
     romfsExit(); // suelta el .nro antes de cambiarlo
