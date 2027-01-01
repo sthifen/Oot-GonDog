@@ -42,7 +42,7 @@ function tabs(group, pick) {
 }
 
 // ── Dónde va cada archivo ──
-let nsp = 'oot-prueba130.nsp';
+let nsp = 'oot-prueba202.nsp';
 const board = $('#board'), tray = $('#tray');
 const ways = {
   easy: () => [
@@ -96,12 +96,12 @@ const flows = {
     { t: 'Abre GonDog', d: 'Si hay algo nuevo te avisa. Elige <b>Ver</b>.', a: 1 },
     { t: 'Mira qué trae', d: 'La recomendada sale primero. Presiona A en <b>Actualizar</b> o <b>Instalar</b>.', a: 1 },
     { t: 'Confirma', d: 'Se guarda la versión que tenías y tus partidas no se tocan.', a: 1 },
-    { t: 'Lista', d: 'Pulsa <b>Preparar</b> para agregar los adicionales y aligerar el juego.' } ] },
-  t: { warn: '¿Ya habías comprimido? Malon se agrega igual. Para las texturas y el suelo, pulsa «Agregar lo que falta» y suelta solo los archivos 3 y 4 de tu romfs.o2n-image original en la página que te indica la Switch.', steps: [
-    { t: 'Entra a Adicionales', d: 'Con la Prueba 130 ya instalada. Pulsa <b>Preparar</b>.', a: 1 },
+    { t: 'Lista', d: 'Pulsa <b>Preparar</b> para hacer lo que falta.' } ] },
+  t: { warn: '¿Ya habías comprimido? Si faltan las texturas y el suelo, GonDog lo dice: suelta solo los archivos 3 y 4 de tu romfs.o2n-image original en la página que te indica la Switch.', steps: [
+    { t: 'Entra a Preparar', d: 'Pulsa <b>Preparar todo</b>. Hace solo lo que te falte.', a: 1 },
     { t: 'Confirma', d: 'Guarda antes en tu PC una copia de <b>romfs.o2n-image</b>: comprimir no se deshace desde la app.', a: 1 },
-    { t: 'Déjala trabajar', d: 'Tarda varios minutos. Conecta el cargador. Con B se pausa y luego sigue donde quedó.' },
-    { t: 'Listo', d: 'Dentro de Zelda, pulsa <b>+</b> y <b>−</b> a la vez y elígelos en Personaje.' } ] },
+    { t: 'Déjala trabajar', d: 'Los shaders son lo más largo: alrededor de hora y media y ya puedes jugar. Conecta el cargador. Puedes pausar y luego sigue donde quedó.' },
+    { t: 'Listo', d: 'Dentro de Zelda, pulsa <b>+</b> y <b>−</b> a la vez y elige <b>Aventura</b>.' } ] },
   r: { warn: 'Hazlo antes de volver a jugar: solo se guardan los registros de las dos últimas partidas.', steps: [
     { t: 'Di qué pasó', d: 'Entra a <b>Reportar</b> y elige lo que más se parezca.', a: 1 },
     { t: 'Di dónde', d: 'Es opcional, pero ayuda mucho.', a: 1 },
@@ -124,11 +124,11 @@ tabs($('.app .tabs'), b => pickApp(b.dataset.app));
 pickApp('v');
 
 // ── El menú del juego: + y − a la vez ──
-const sections = [['', ['Calidad']], ['Imagen', ['Resolución', 'Nitidez', 'Fluidez', 'Tope de Fluidez']], ['Paisaje', ['Objetos', 'Árboles', 'Plantas', 'Plantas lejanas', 'Sombra de hojas']]];
+const sections = [['', ['Calidad', 'Ajustes finos']], ['Imagen', ['Resolución', 'Nitidez', 'Fluidez', 'Tope de Fluidez']], ['Paisaje', ['Objetos', 'Árboles', 'Plantas', 'Plantas lejanas', 'Hojas y pasto', 'Sombra de hojas', 'Niebla']]];
 // Cada valor lleva las flechas que tiene en el juego: < si hay uno antes, > si hay uno después.
 const looks = {
-  Rendimiento: { Calidad: 'Rendimiento>', Resolución: '546x307 o más>', Nitidez: '<Media>', Fluidez: 'No>', 'Tope de Fluidez': '30>', Objetos: 'Cerca>', Árboles: 'Cerca>', Plantas: 'Pocas>', 'Plantas lejanas': '<Simples>', 'Sombra de hojas': 'No>' },
-  Medio: { Calidad: '<Medio>', Resolución: '<640x360>', Nitidez: '<Media>', Fluidez: 'No>', 'Tope de Fluidez': '30>', Objetos: '<Media>', Árboles: '<Media>', Plantas: '<Medias>', 'Plantas lejanas': '<Simples>', 'Sombra de hojas': 'No>' },
+  Aventura: { Calidad: '<Aventura>', 'Ajustes finos': '<Abiertos', Resolución: '<Según la zona>', Nitidez: '<Media>', Fluidez: 'No>', 'Tope de Fluidez': '30>', Objetos: '<Máxima', Árboles: '<Máxima', Plantas: '<Todas', 'Plantas lejanas': '<Simples>', 'Hojas y pasto': 'Completo>', 'Sombra de hojas': '<Sí', Niebla: '<Poca>' },
+  Medio: { Calidad: '<Medio>', 'Ajustes finos': '<Abiertos', Resolución: '<Según la zona>', Nitidez: '<Media>', Fluidez: 'No>', 'Tope de Fluidez': '30>', Objetos: '<Portátil>', Árboles: '<Lejos>', Plantas: '<Medias>', 'Plantas lejanas': '<Automática', 'Hojas y pasto': '<Menos>', 'Sombra de hojas': 'No>', Niebla: '<Poca>' },
 };
 function qmenu(q) {
   $('#qmenu').hidden = !q; if (!q) return;
@@ -145,9 +145,9 @@ player($('#qsteps'), $('#qplay'), $('#qscreen'), s => {
   if (s.to !== undefined) still ? qmenu(s.to) : qtimer = setTimeout(() => qmenu(s.to), 1100);
 }, 4200)([
   { t: 'Entra a tu partida', d: 'El menú funciona dentro del juego, no en el HOME.', hint: 'Estás jugando' },
-  { t: 'Pulsa + y − a la vez', d: 'Los dos <b>juntos</b>: el − está a la izquierda y el + a la derecha.', press: ['#btnminus', '#btnplus'], to: 'Rendimiento', hint: '+ y − juntos' },
-  { t: 'Elige la calidad', d: 'Cruceta: arriba y abajo cambia de fila; <b>izquierda y derecha</b> cambia el valor. Se nota al momento.', from: 'Rendimiento', press: ['#qpad i:nth-child(4)'], to: 'Medio', hint: 'Cruceta a la derecha' },
-  { t: 'Cierra con B', d: 'O con + y − otra vez. Queda guardado para la próxima.', from: 'Medio', press: ['#btnb'], to: '', hint: 'B, y a jugar' },
+  { t: 'Pulsa + y − a la vez', d: 'Los dos <b>juntos</b>: el − está a la izquierda y el + a la derecha.', press: ['#btnminus', '#btnplus'], to: 'Medio', hint: '+ y − juntos' },
+  { t: 'Elige la calidad', d: 'Cruceta: arriba y abajo cambia de fila; <b>izquierda y derecha</b> cambia el valor. Se nota al momento.', from: 'Medio', press: ['#qpad i:nth-child(4)'], to: 'Aventura', hint: 'Cruceta a la derecha' },
+  { t: 'Cierra con B', d: 'O con + y − otra vez. Queda guardado para la próxima.', from: 'Aventura', press: ['#btnb'], to: '', hint: 'B, y a jugar' },
 ]);
 
 // ── Enlaces a lo último publicado; si GitHub no responde quedan los escritos en la página ──
@@ -163,6 +163,7 @@ fetch('https://api.github.com/repos/sthifen/Oot-GonDog/releases?per_page=20').th
     $$(`[data-size="${n}"]`).forEach(x => x.textContent = size(a.size));
   };
   put(app, 'gondog.nro');
+  for (const f of ['GonDog-Windows.exe', 'GonDog-Linux-x86_64.AppImage']) { const r = rs.find(r => has(r, f)); if (r) put(r, f); }
   if (!port) return;
   ['nsp', 'game.ini', 'settings.ini'].forEach(n => put(port, n));
   const name = has(port, 'nsp').name;
