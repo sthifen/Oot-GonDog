@@ -388,6 +388,10 @@ std::vector<Note> parse_notes(const std::string& tag, const std::string& body) {
     return v;
 }
 
+bool newer(const std::string& tag, const std::string& than) {
+    auto num = [](const std::string& s) { const size_t i = s.find_first_of("0123456789"); return i == std::string::npos ? -1 : atoi(s.c_str() + i); };
+    return num(tag) < 0 || num(than) < 0 ? tag != than : num(tag) > num(than);
+}
 const Release* newest(const std::vector<Release>& v) {
     for (auto& r : v)
         if (!r.old) return &r;

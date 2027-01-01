@@ -44,6 +44,7 @@ struct Release {
 // Solo las que traen NSP, game.ini y settings.ini con su huella. Orden de GitHub: la más nueva primero.
 bool parse_releases(const Bytes& json, std::vector<Release>& out, std::string& err);
 const Release* newest(const std::vector<Release>& v);
+bool newer(const std::string& tag, const std::string& than); // por el número: prueba202 es más nueva que prueba130
 extern const char* const kBuilt; // cuándo se compiló esta app, en el mismo formato
 const Release* newest_app(const std::vector<Release>& v); // la más nueva que trae gondog.nro
 

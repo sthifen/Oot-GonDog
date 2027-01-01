@@ -463,7 +463,7 @@ struct Home : Screen {
     // Solo si lo instalado está publicado: una versión propia puede ser más nueva que la recomendada.
     void announce() {
         const core::Release* top = core::newest(g.rel);
-        if (!top || !g.st.installed || g.st.tag.empty() || g.st.tag == top->tag) return;
+        if (!top || !g.st.installed || g.st.tag.empty() || !core::newer(top->tag, g.st.tag)) return;
         app::dialog(tr_ui("Hay una versión nueva: ", "New build available — ") + gd_label(top->name), tr_ui("Mira qué trae e instálala cuando quieras.", "See what’s new before you install this build."), {tr_ui("Luego", "Later"), tr_ui("Ver", "View details")},
                     [this](int b) { if (b == 1) { sec = Versions; in_content = true; } });
     }
@@ -728,7 +728,7 @@ struct Home : Screen {
         if (g.ver.empty()) return tr_ui("Buscar otra vez", "Try again");
         const Version& v = g.ver[ver];
         if (v.installed) return v.published && g.st.edited ? tr_ui("Reponer ajustes", "Reset settings") : "";
-        return v.best && !g.st.tag.empty() ? tr_ui("Actualizar", "Update") : tr_ui("Instalar", "Install");
+        return v.best && !g.st.tag.empty() && core::newer(v.rel.tag, g.st.tag) ? tr_ui("Actualizar", "Update") : tr_ui("Instalar", "Install");
     }
     // Un solo botón para todo, y siempre en el mismo orden: comprimir borra las texturas de las que sale lo demás.
     static bool must_make() {
