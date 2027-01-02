@@ -1,3 +1,5 @@
+<p align="center"><b>Español</b> | <a href="README.en.md">English</a></p>
+
 <p align="center"><img src="docs/gondog/banner.webp" alt="Oot GonDog: Ocarina of Time de Switch 2, en una Switch 1"></p>
 
 <p align="center">
